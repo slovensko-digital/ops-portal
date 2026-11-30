@@ -7,6 +7,11 @@ on:
         description: staging or production, also the Kamal destination (config/deploy.<environment>.yml)
         required: true
         type: string
+      skip_push:
+        description: Pull the image CI already built for this commit instead of building it
+        required: false
+        type: boolean
+        default: false
 
 jobs:
   # Settings of each environment, the only place that maps them
@@ -45,6 +50,11 @@ jobs:
     needs: settings
     runs-on: ubuntu-latest
     environment: ${{ needs.settings.outputs.github_environment }}
+    # One deploy per environment at a time, the next one waits instead of failing on the Kamal lock.
+    # GitHub keeps only one waiting: a newer deploy cancels the waiting one.
+    concurrency:
+      group: deploy-${{ inputs.environment }}
+      cancel-in-progress: false
 
     steps:
       - name: Checkout code
@@ -100,4 +110,5 @@ jobs:
           PORTAL_PASSWORD: ${{ secrets.PORTAL_PASSWORD }}
           RAILS_LOG_LEVEL: ${{ vars.RAILS_LOG_LEVEL }}
 
-        run: kamal deploy -d ${{ inputs.environment }}
+        # Kamal tags the image with the checked out commit, so --skip-push pulls the one CI built for it
+        run: kamal deploy -d ${{ inputs.environment }} ${{ inputs.skip_push && '--skip-push' || '' }}

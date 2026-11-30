@@ -78,6 +78,17 @@ class Issue < ApplicationRecord
     photo.variant :normal, resize_to_fill: [ 800, 800 ]# , preprocessed: true
     photo.variant :small, resize_to_fill: [ 360, 360 ]# , preprocessed: true
     photo.variant :thumb, resize_to_fill: [ 160, 160 ]# , preprocessed: true
+    # Share preview: the photo sits in the card of a 1200x630 frame (the yellow
+    # illustration, logo and a "Podnet" sticker) whose photo window at 57,57 is
+    # transparent. The frame is rendered from
+    # explorations/20261130130922_issue_share_image/overlay/og-issue-frame.html.
+    # The variant key ignores the PNG's contents, so change an option here when
+    # the frame changes.
+    photo.variant :og,
+      resize_to_fill: [ 736, 446 ],
+      embed: [ 57, 57, 1200, 630 ],
+      composite: Rails.root.join("app/assets/images/og-issue-frame.png").to_s,
+      saver: { quality: 90 }
   end
 
   validates :triage_external_id, uniqueness: true, allow_nil: true
@@ -207,9 +218,9 @@ class Issue < ApplicationRecord
   end
 
   def self.relevant_for(user)
-    return where(municipality: user.municipality) if user&.municipality
+    return self if user.municipalities.empty? && user.municipality_districts.empty?
 
-    self
+    where(municipality: user.municipalities).or(where(municipality_district: user.municipality_districts))
   end
 
   def self.within_distance_from_point(lat, lon, distance)
