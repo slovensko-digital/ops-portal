@@ -197,6 +197,28 @@ class Legacy::RedirectsControllerTest < ActionDispatch::IntegrationTest
     assert_redirected_to issue_path(issues(:legacy1))
   end
 
+  test "should redirect legacy issue URL without municipality to new issue page" do
+    get "/r/podnety/12345"
+
+    assert_response :moved_permanently
+
+    assert_redirected_to issue_path(issues(:legacy1))
+  end
+
+  test "should redirect legacy issue URL without municipality but with slug to new issue page" do
+    get "/r/podnety/12345/any-slug"
+
+    assert_response :moved_permanently
+
+    assert_redirected_to issue_path(issues(:legacy1))
+  end
+
+  test "should return 404 when issue from legacy URL without municipality not found" do
+    get "/r/podnety/99999"
+
+    assert_response :not_found
+  end
+
   test "should return 404 when issue with legacy_id not found" do
     get "/r/bratislava/podnety/99999/any-slug"
 
