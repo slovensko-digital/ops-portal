@@ -209,7 +209,6 @@ jobs:
           path: ${{ github.workspace }}/coverage
           if-no-files-found: ignore
 
-  # Builds the image once the unit tests pass, while the system tests run. The deploy then only pulls it.
   build:
     name: Build image
     if: github.event_name == 'push' && github.ref == 'refs/heads/main'

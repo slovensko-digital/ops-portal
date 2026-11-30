@@ -1,6 +1,5 @@
 name: Deploy to DEV
 
-# Builds the image of the dispatched branch. CI on main deploys through deploy.yml with the image it built.
 on:
   workflow_dispatch:
 
