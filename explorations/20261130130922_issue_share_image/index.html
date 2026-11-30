@@ -1,0 +1,78 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>Issue share image</title>
+  <link rel="stylesheet" href="assets/app.css">
+  <link rel="stylesheet" href="assets/proto.css">
+</head>
+<body>
+<nav class="proto-bar"><a href="/explorations">Explorations</a><a href="index.html" aria-current="page"><strong>Prototyp · Obrázok na zdieľanie podnetu</strong></a><a href="0-current.html">0 · Dnes</a><a href="a-panel.html">A · Žltý panel vpravo</a><a href="a2-band.html">A2 · Žltý pás dole</a><a href="b-illustration.html">B · Fotka v ilustrácii</a><a href="b2-illustration-side.html">B2 · Fotka vľavo, ilustrácia vpravo</a><a href="b3-illustration-side-button-font.html">B3 · B2 s písmom tlačidla</a><a href="c-title-card.html">C · Karta s názvom a stavom</a><a href="d-generic.html">D · Len ilustrácia (ako predtým)</a></nav>
+<div class="proto-page">
+  <div class="proto-index proto-doc">
+    <h1>Issue share image</h1>
+    <p class="proto-meta">
+      Started 2026-11-30 13:09 UTC · Page: issue detail, <code>og:image</code>
+      (<code>Issue</code> photo variant <code>:og</code>, <code>app/views/issues/show.html.erb</code>) ·
+      Status: <strong>chosen</strong> — B2, implemented on branch <code>feat/og-issue-frame</code>
+    </p>
+
+    <h2>Prompt</h2>
+    <pre class="proto-prompt">let's explore options for og:image of the issue detail. now we surface the issue picture and with a watermark with logo.
+
+problems:
+- there might be some bad pictures with photo of vularism and it's not clear that we are accually an 'issue tracker' for the problem.
+- watermark with logo is not eanough for the context.
+
+options:
+- we would like to combine some simple graphic with the issue picture.
+- we previously had this picture for all the shared links https://novy.odkazprestarostu.sk/assets/og-image-40df5f05.png</pre>
+
+    <h2>Problems</h2>
+    <ul>
+      <li>The share image is just the reporter's photo. A photo of vandalism (graffiti, a wreck) looks like the content itself, not like a reported problem on an issue tracker.</li>
+      <li>The small white logo in the corner doesn't explain what the link is; on light photos it nearly disappears, and in square previews (WhatsApp, iMessage) it is cropped away.</li>
+    </ul>
+
+    <h2>Ideas</h2>
+    <ul>
+      <li><em>User:</em> combine a simple graphic with the issue photo. → A, A2, B, B2</li>
+      <li><em>User:</em> the previous generic image for all shared links. → D, and as the frame in B, B2</li>
+      <li><em>Suggested:</em> a card with the issue's state, title and place next to the photo, like the issue card on the web. → C</li>
+    </ul>
+
+    <h2>Options</h2>
+    <p class="proto-hint">Every page shows the 1200×630 image, a Facebook/LinkedIn card and a WhatsApp-style
+      square centre crop. Pick one of six sample issues (graffiti and the wreck show the problem,
+      the street lamp has a very long title, two photos are portrait).
+      A–B2 are one static overlay PNG composited onto the photo, like today; C needs text rendered per issue.</p>
+    <ol>
+      <li><a class="proto-card" href="0-current.html"><strong>0 · Dnes</strong><span>Production baseline: the photo cropped to 1200×630 with a small white logo bottom right.</span></a></li>
+      <li><a class="proto-card" href="a-panel.html"><strong>A · Žltý panel vpravo</strong><span>Photo on the left, yellow panel on the right: „Podnet od občana · Pozrite sa, ako ho rieši samospráva“, logo on a green hill. Not chosen.</span></a></li>
+      <li><a class="proto-card" href="a2-band.html"><strong>A2 · Žltý pás dole</strong><span>Full-width photo, yellow band at the bottom with the logo and the same sentence. Not chosen.</span></a></li>
+      <li><a class="proto-card" href="b-illustration.html"><strong>B · Fotka v ilustrácii</strong><span>The previous yellow illustration as a frame, the photo in a card in the middle, pink „Podnet“ sticker. Not chosen.</span></a></li>
+      <li><a class="proto-card proto-chosen" href="b2-illustration-side.html"><strong>B2 · Fotka vľavo, ilustrácia vpravo ✓ chosen</strong><span>B with a bigger photo on the left; the tram, broom and logo stay visible on the right.</span></a></li>
+      <li><a class="proto-card" href="b3-illustration-side-button-font.html"><strong>B3 · B2 s písmom tlačidla</strong><span>B2 with the „Podnet“ sticker in the font of the „Nahlásiť podnet“ button: General Sans Medium instead of Bold. Not chosen: B2 kept.</span></a></li>
+      <li><a class="proto-card" href="c-title-card.html"><strong>C · Karta s názvom a stavom</strong><span>Suggested. Photo on the left; state, title and place on the right. Most context, but dynamic text. Not chosen.</span></a></li>
+      <li><a class="proto-card" href="d-generic.html"><strong>D · Len ilustrácia (ako predtým)</strong><span>The previous generic image for every link, no issue photo. Not chosen.</span></a></li>
+    </ol>
+
+    <h2>Decision</h2>
+    <p><strong>B2</strong>, with the bold „Podnet“ sticker (B3, the button font, was tried and dropped).</p>
+    <ul>
+      <li>The brand is obvious even when the photo shows vandalism, and the photo stays big enough to read.</li>
+      <li>Built the same way as before: one static overlay PNG, <code>app/assets/images/og-issue-frame.png</code>, rendered from <a href="overlay/og-issue-frame.html">overlay/og-issue-frame.html</a> (render command inside). The photo is resized to 736×446 and embedded at 57,57 (<code>resize_to_fill</code> + <code>embed</code>) before the composite.</li>
+      <li>Known trade-off: in the square WhatsApp crop the photo is cut on the right.</li>
+    </ul>
+
+    <h2>Rounds</h2>
+    <ol class="proto-rounds" reversed>
+      <li><time>2026-11-30 13:19</time> <strong>B2 chosen</strong> after all; B3 dropped. Implemented in the app: frame PNG rendered from <code>overlay/og-issue-frame.html</code>, <code>:og</code> variant changed, <code>og-watermark.png</code> removed.</li>
+      <li><time>2026-11-30 13:17</time> <strong>B2 chosen</strong>, refined as <strong>B3</strong>: the „Podnet“ sticker uses the „Nahlásiť podnet“ button font (General Sans, weight 500 instead of 700). White on red 3.32:1 still passes AA as large text (26 px).</li>
+      <li><time>2026-11-30 13:09</time> Round 1: 0, A, A2, B, B2, C, D. WCAG check of new pairs: navy on yellow 9.17:1, white on navy pill 13.12:1, navy on state colours ≥ 7.45:1 (pass AA). White on the red sticker 3.32:1 and the white logo on green 3.33:1 pass only as large text/graphics (AA ≥ 3:1).</li>
+    </ol>
+  </div>
+</div>
+</body>
+</html>

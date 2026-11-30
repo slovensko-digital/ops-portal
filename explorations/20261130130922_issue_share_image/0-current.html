@@ -1,0 +1,66 @@
+<!DOCTYPE html>
+<html lang="sk">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>0 · Dnes</title>
+  <link rel="stylesheet" href="assets/app.css">
+  <link rel="stylesheet" href="assets/proto.css">
+  <script type="module" src="js/app.js"></script>
+</head>
+<body>
+<nav class="proto-bar"><a href="/explorations">Explorations</a><a href="index.html"><strong>Prototyp · Obrázok na zdieľanie podnetu</strong></a><a href="0-current.html" aria-current="page">0 · Dnes</a><a href="a-panel.html">A · Žltý panel vpravo</a><a href="a2-band.html">A2 · Žltý pás dole</a><a href="b-illustration.html">B · Fotka v ilustrácii</a><a href="b2-illustration-side.html">B2 · Fotka vľavo, ilustrácia vpravo</a><a href="b3-illustration-side-button-font.html">B3 · B2 s písmom tlačidla</a><a href="c-title-card.html">C · Karta s názvom a stavom</a><a href="d-generic.html">D · Len ilustrácia (ako predtým)</a></nav>
+<div class="proto-page">
+  <div class="proto-wide">
+    <div class="proto-note">
+      <strong>0 · Dnes</strong> — Fotka podnetu orezaná na 1200×630 a malé biele logo vpravo dole.
+      <ul>
+        <li>Skúste grafity: nie je jasné, že ide o nahlásený problém, nie o reklamu alebo fotku z dovolenky.</li>
+        <li>Na svetlej fotke (lavička) logo skoro zmizne.</li>
+        <li>Vo WhatsApp náhľade (štvorec zo stredu) logo vypadne úplne.</li>
+        <li>Technicky: <code>resize_to_fill</code> + <code>composite</code> statického PNG.</li>
+      </ul>
+    </div>
+
+    <p class="og-section-title">Podnet (vyberte fotku)</p>
+    <div class="og-samples" id="og-samples"></div>
+
+    <p class="og-section-title">Obrázok 1200×630</p>
+    <div id="og-full"></div>
+
+    <div class="og-contexts">
+      <div>
+        <p class="og-section-title">Facebook, LinkedIn (1.91 : 1)</p>
+        <div class="mock-fb">
+          <div id="og-fb-image"></div>
+          <div class="mock-fb-meta">
+            <div class="mock-fb-domain">novy.odkazprestarostu.sk</div>
+            <div class="mock-fb-title" id="og-fb-title"></div>
+            <div class="mock-fb-desc" id="og-fb-desc"></div>
+          </div>
+        </div>
+      </div>
+      <div>
+        <p class="og-section-title">WhatsApp, iMessage (štvorec zo stredu)</p>
+        <div class="mock-chat">
+          <div class="mock-chat-card">
+            <div id="og-chat-image"></div>
+            <div class="mock-chat-text">
+              <div class="mock-chat-title" id="og-chat-title"></div>
+              <div class="mock-chat-domain">novy.odkazprestarostu.sk</div>
+            </div>
+          </div>
+          <div class="mock-chat-msg">Pozri, toto je pri nás <a href="#">https://novy.odkazprestarostu.sk/podnety/123456</a></div>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+<template id="og-template">
+<div class="og og-0">
+  <img class="og-photo" data-og="photo" alt="">
+  <img class="og-cover" src="assets/img/og-watermark.png" alt="">
+</div>
+</template>
+</body>
+</html>
