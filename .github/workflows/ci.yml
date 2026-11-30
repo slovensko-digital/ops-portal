@@ -84,6 +84,8 @@ jobs:
       RAILS_ENV: test
       DATABASE_URL: postgres://postgres:postgres@localhost:5432/ops_test
       TEST_TIMINGS_FILE: tmp/test-timings.json
+      # Same order when a job is re-run, a new order on every push
+      SEED: ${{ github.run_id }}
 
     steps:
       # Chrome, curl and psql come with the runner. The -dev packages compile native gems when the bundler cache misses.
@@ -144,6 +146,8 @@ jobs:
       RAILS_ENV: test
       DATABASE_URL: postgres://postgres:postgres@localhost:5432/ops_test
       TEST_TIMINGS_FILE: tmp/test-timings.json
+      # Same order when a job is re-run, a new order on every push
+      SEED: ${{ github.run_id }}
 
     steps:
       # Chrome's first start on a fresh runner takes up to 10 s, start it once while the job sets up

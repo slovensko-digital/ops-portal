@@ -1,26 +1,18 @@
 #!/usr/bin/env ruby
-# Prints the system test files of one CI shard, balanced by how long each file took in CI
-# (script/ci/system_test_timings.json, refreshed with script/ci/update_system_test_timings).
+# Prints the system test files of one CI shard, balanced by the number of tests in each file.
 # Usage: script/ci/system_test_shard INDEX TOTAL   (INDEX counts from 1)
-
-require "json"
 
 index, total = ARGV.map { Integer(it) }
 abort "Usage: #{$PROGRAM_NAME} INDEX TOTAL" if index.nil? || total.nil? || !index.between?(1, total)
 
-timings_file = File.join(__dir__, "system_test_timings.json")
-timings = File.exist?(timings_file) ? JSON.parse(File.read(timings_file)) : {}
+files = Dir["test/system/**/*_test.rb"].sort.to_h do |file|
+  [ file, File.read(file).scan(/^\s*test\s+["']/).size ]
+end
 
-tests = Dir["test/system/**/*_test.rb"].to_h { [ it, File.read(it).scan(/^\s*test\s+["']/).size ] }
-timed = tests.slice(*timings.keys)
-seconds_per_test = timed.values.sum.positive? ? timings.slice(*timed.keys).values.sum / timed.values.sum : 1.0
-
-seconds = tests.to_h { |file, count| [ file, timings.fetch(file) { count * seconds_per_test } ] }
-
-shards = Array.new(total) { { seconds: 0.0, files: [] } }
-seconds.sort_by { |file, time| [ -time, file ] }.each do |file, time|
-  shard = shards.min_by { it[:seconds] }
-  shard[:seconds] += time
+shards = Array.new(total) { { tests: 0, files: [] } }
+files.sort_by { |file, tests| [ -tests, file ] }.each do |file, tests|
+  shard = shards.min_by { it[:tests] }
+  shard[:tests] += tests
   shard[:files] << file
 end
 
