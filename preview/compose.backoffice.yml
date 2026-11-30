@@ -1,0 +1,76 @@
+# PR preview environment: the Backoffice of Malacky. preview/preview loads it after docker-compose.yml of the
+# ops-backoffice-saas checkout, as the compose project preview-<id>-backoffice, see preview/README.md. Like a dev
+# Backoffice on staging: no nginx (kamal-proxy reaches zammad-railsserver and zammad-websocket), no Elasticsearch.
+# It starts with the fixed ids of Malacky in config/local_backoffices.yml, bin/activate-seeded-municipalities then
+# activates Malacky as PRO with them. Its database is in the Postgres of the environment, its emails go to the
+# Mailpit of the environment.
+x-backoffice-environment: &backoffice-environment
+  POSTGRESQL_HOST: postgres
+  POSTGRESQL_PORT: 5432
+  POSTGRESQL_USER: ops
+  POSTGRESQL_PASS: ${POSTGRES_PASSWORD:?}
+  POSTGRESQL_DB: ops_backoffice_malacky
+  MAIL_CATCHER_SMTP: mailpit:1025
+  ELASTICSEARCH_ENABLED: "false"
+  RAILS_SERVE_STATIC_FILES: "true"
+  RAILS_LOG_TO_STDOUT: "true"
+  BACKGROUND_SERVICES_LOG_TO_STDOUT: 1
+  RAILS_LOG_LEVEL: info
+  ZAMMAD_PROCESS_DELAYED_JOBS_WORKERS: 1
+  ZAMMAD_PROCESS_SCHEDULED_JOBS_WORKERS: 1
+  HTTP_TYPE: https
+  FQDN: ${BACKOFFICE_HOST:?}
+  ADMIN_EMAIL: admin@example.org
+  ADMIN_PASSWORD: ${ZAMMAD_ADMIN_PASSWORD:?}
+  ORGANIZATION: Malacky
+  NOTIFICATION_SENDER: "Malacky | Backoffice"
+  NOTIFICATION_SENDER_EMAIL: notifikacie@${BACKOFFICE_HOST:?}
+  # config/local_backoffices.yml
+  OPS_RESPONSIBLE_SUBJECT: Malacky
+  OPS_RESPONSIBLE_SUBJECT_ID: 22
+  WEBHOOK_TENANT_ID: 1
+  API_TOKEN: ${BACKOFFICE_API_TOKEN:?}
+  WEBHOOK_SECRET: ${BACKOFFICE_WEBHOOK_SECRET:?}
+  OPS_CONNECTOR_URL: http://portal:3000
+  OPS_PORTAL_URL: http://portal:3000
+  CREATE_SAMPLE_TICKET: "false"
+  GOOGLE_OAUTH2_CLIENT_ID: ""
+  GOOGLE_OAUTH2_CLIENT_SECRET: ""
+
+x-backoffice: &backoffice
+  image: ops-preview/backoffice:${PREVIEW_ID:?}
+  environment: *backoffice-environment
+  networks:
+    - default
+    - env
+
+services:
+  zammad-init:
+    <<: *backoffice
+  zammad-dev-setup:
+    <<: *backoffice
+  zammad-railsserver:
+    <<: *backoffice
+    restart: unless-stopped
+    networks:
+      default:
+      env:
+        aliases: [backoffice-malacky]
+  zammad-scheduler:
+    <<: *backoffice
+    restart: unless-stopped
+  zammad-websocket:
+    <<: *backoffice
+    restart: unless-stopped
+  # the Mailpit of the environment gets the emails (MAIL_CATCHER_SMTP), this one only satisfies depends_on
+  zammad-mailpit:
+    ports: !reset []
+  zammad-nginx:
+    profiles: [off]
+  zammad-postgresql:
+    profiles: [off]
+
+networks:
+  env:
+    name: preview-${PREVIEW_ID:?}
+    external: true

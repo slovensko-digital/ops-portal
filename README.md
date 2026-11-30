@@ -378,6 +378,11 @@ bin/rails responsible_subjects:downgrade_to_basic NAME="Malacky" USERS="podateln
 `BACKOFFICE_API_TOKEN` and `BACKOFFICE_WEBHOOK_SECRET`, and print the environment to deploy the Backoffice with at
 the end. After `downgrade_to_basic`, stop the Backoffice, the portal no longer accepts it.
 
+## PR preview environments
+
+Every PR gets its own portal, Triage and Backoffice of Malacky with the seeded data on the dev server, the links are
+in a comment of the PR. See [preview/README.md](preview/README.md).
+
 ## Testing
 
 Create the test database once with `RAILS_ENV=test bin/rails db:prepare`, then run `bin/rails test:all` (system

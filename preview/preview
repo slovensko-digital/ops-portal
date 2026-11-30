@@ -1,0 +1,302 @@
+#!/usr/bin/env bash
+# PR preview environments, see preview/README.md. Runs on the server (dev.slovensko.digital, user kamal), the GitHub
+# workflow .github/workflows/preview.yml copies the three checkouts there and calls it:
+#
+#   preview/preview up <id>      # start or update the environment, e.g. p123, keeps its data
+#   preview/preview reset <id>   # wipe its data (databases, files), then start it like a new one
+#   preview/preview down <id>    # remove it with its data
+#   preview/preview list         # the environments on this server
+#
+# The checkouts are in ~/previews/<id>/{ops-portal,ops-triage-zammad,ops-backoffice-saas}, ci.env next to them has
+# the secrets of the GitHub environment "preview". secrets.env, written on the first up, has the generated ones
+# (database password, tokens and secrets between the apps), they stay until down.
+#
+# Settings by ENV: PREVIEW_DOMAIN (ops.dev.slovensko.digital), PREVIEW_MAX_ENVS (5), PREVIEW_PROXY (kamal-proxy,
+# "none" to start an environment without public URLs, e.g. on your computer: cd ops-portal && PREVIEW_ROOT=..
+# PREVIEW_PROXY=none preview/preview up local).
+set -euo pipefail
+
+COMPOSE_VERSION=v5.6.0
+DOMAIN=${PREVIEW_DOMAIN:-ops.dev.slovensko.digital}
+MAX_ENVS=${PREVIEW_MAX_ENVS:-5}
+PROXY=${PREVIEW_PROXY:-kamal-proxy}
+PREVIEWS_DIR=${PREVIEWS_DIR:-$HOME/previews}
+# the first start runs zammad-init twice (Triage, Backoffice), it takes minutes
+TIMEOUT=$((25 * 60))
+
+log() { echo "== $*"; }
+die() { echo "!! $*" >&2; exit 1; }
+
+usage() {
+  sed -n '2,16p' "$0" | sed 's/^# \{0,1\}//' >&2
+  exit 1
+}
+
+# the server has no docker compose plugin, it goes to ~/.docker/cli-plugins, only for the user kamal
+ensure_compose() {
+  docker compose version >/dev/null 2>&1 && return
+  log "Installing docker compose $COMPOSE_VERSION to ~/.docker/cli-plugins"
+  mkdir -p ~/.docker/cli-plugins
+  curl -fsSL "https://github.com/docker/compose/releases/download/$COMPOSE_VERSION/docker-compose-linux-$(uname -m)" \
+    -o ~/.docker/cli-plugins/docker-compose
+  chmod +x ~/.docker/cli-plugins/docker-compose
+  docker compose version
+}
+
+set_env() {
+  ID=$1
+  [[ $ID =~ ^[a-z][a-z0-9-]{0,20}$ ]] || die "The id must be lowercase letters, digits and -, e.g. p123"
+  ROOT=${PREVIEW_ROOT:-$PREVIEWS_DIR/$ID}
+  PORTAL_DIR=$ROOT/ops-portal
+  TRIAGE_DIR=$ROOT/ops-triage-zammad
+  BACKOFFICE_DIR=$ROOT/ops-backoffice-saas
+  STATE_DIR=$ROOT/state-$ID
+  NETWORK=preview-$ID
+  PROJECT=preview-$ID
+  ENV_FILE=$STATE_DIR/compose.env
+}
+
+portal_compose() {
+  docker compose -p "$PROJECT" --project-directory "$PORTAL_DIR" --env-file "$ENV_FILE" \
+    -f "$PORTAL_DIR/preview/compose.portal.yml" "$@"
+}
+
+triage_compose() {
+  docker compose -p "$PROJECT-triage" --project-directory "$TRIAGE_DIR" --env-file "$ENV_FILE" \
+    -f "$TRIAGE_DIR/docker-compose.yml" -f "$PORTAL_DIR/preview/compose.triage.yml" "$@"
+}
+
+backoffice_compose() {
+  docker compose -p "$PROJECT-backoffice" --project-directory "$BACKOFFICE_DIR" --env-file "$ENV_FILE" \
+    -f "$BACKOFFICE_DIR/docker-compose.yml" -f "$PORTAL_DIR/preview/compose.backoffice.yml" "$@"
+}
+
+random() { openssl rand -hex "${1:-32}"; }
+
+# once per environment, the data in the databases depends on them
+write_secrets() {
+  [ -f "$STATE_DIR/secrets.env" ] && return
+  log "Generating the secrets of $ID"
+  umask 077
+  cat > "$STATE_DIR/secrets.env" <<ENV
+POSTGRES_PASSWORD=$(random 16)
+SECRET_KEY_BASE=$(random 64)
+ACTIVE_RECORD_ENCRYPTION_PRIMARY_KEY=$(random 16)
+ACTIVE_RECORD_ENCRYPTION_DETERMINISTIC_KEY=$(random 16)
+ACTIVE_RECORD_ENCRYPTION_KEY_DERIVATION_SALT=$(random 16)
+ISSUE_PREVIEW_SECRET=$(random 32)
+TRIAGE_API_TOKEN=$(random 32)
+TRIAGE_ADMIN_API_TOKEN=$(random 32)
+TRIAGE_WEBHOOK_SECRET=$(random 32)
+BACKOFFICE_API_TOKEN=$(random 32)
+BACKOFFICE_WEBHOOK_SECRET=$(random 32)
+ENV
+}
+
+write_compose_env() {
+  umask 077
+  {
+    echo "PREVIEW_ID=$ID"
+    echo "PORTAL_HOST=$ID.$DOMAIN"
+    echo "TRIAGE_HOST=$ID-triage.$DOMAIN"
+    echo "BACKOFFICE_HOST=$ID-malacky.$DOMAIN"
+    cat "$STATE_DIR/secrets.env"
+    # the secrets of the GitHub environment "preview", see preview/README.md
+    if [ -f "$ROOT/ci.env" ]; then cat "$ROOT/ci.env"; fi
+  } > "$ENV_FILE"
+  grep -q '^PORTAL_PASSWORD=.' "$ENV_FILE" || echo "PORTAL_PASSWORD=preview" >> "$ENV_FILE"
+  grep -q '^ZAMMAD_ADMIN_PASSWORD=.' "$ENV_FILE" || echo "ZAMMAD_ADMIN_PASSWORD=PASSword123" >> "$ENV_FILE"
+}
+
+# hides the secrets of the environment in the output, the workflow's log is public
+mask() {
+  local values=() value line
+  while IFS='=' read -r _ value; do
+    value=${value#\'}; value=${value%\'}
+    if [ ${#value} -ge 8 ]; then values+=("$value"); fi
+  done < <(cat "$ENV_FILE")
+  while IFS= read -r line; do
+    for value in "${values[@]}"; do line=${line//"$value"/***}; done
+    printf '%s\n' "$line"
+  done
+}
+
+environments() {
+  docker network ls --format '{{.Name}}' | sed -n 's/^preview-//p' | sort
+}
+
+check_limit() {
+  docker network inspect "$NETWORK" >/dev/null 2>&1 && return
+  local count
+  count=$(environments | wc -l | tr -d ' ')
+  if [ "$count" -ge "$MAX_ENVS" ]; then
+    echo "PREVIEW_LIMIT_REACHED"
+    die "There are $count preview environments already, at most $MAX_ENVS: $(environments | tr '\n' ' ')"
+  fi
+}
+
+# answers 2xx inside the network of the environment, asked from the portal's container (it has curl)
+answers() {
+  portal_compose exec -T portal-web curl -fsS -o /dev/null --max-time 5 "$1" >/dev/null 2>&1
+}
+
+failed_container() {
+  local project
+  for project in "$PROJECT" "$PROJECT-triage" "$PROJECT-backoffice"; do
+    docker ps -a --filter "label=com.docker.compose.project=$project" \
+      --format '{{.Names}} {{.Status}}' | grep -E 'Exited \([1-9]|OOM' || true
+  done
+}
+
+wait_until_ready() {
+  log "Waiting for the portal, Triage and the Backoffice (the first start takes several minutes)"
+  local deadline=$((SECONDS + TIMEOUT))
+  until answers http://localhost:3000/up && answers http://triage:3000/api/v1/signshow \
+    && answers http://backoffice-malacky:3000/api/v1/signshow && setup_done "$PROJECT-triage" && setup_done "$PROJECT-backoffice"; do
+    local failed
+    failed=$(failed_container | grep -v 'zammad-init' || true)
+    [ -z "$failed" ] || die "A container failed: $failed (docker logs <name>)"
+    [ $SECONDS -lt $deadline ] || die "Not ready in $((TIMEOUT / 60)) minutes, see preview/preview logs $ID"
+    sleep 10
+  done
+  log "Ready"
+}
+
+# zammad-dev-setup (the admin API token, the volunteer) finished
+setup_done() {
+  docker ps -a --filter "label=com.docker.compose.project=$1" --filter "label=com.docker.compose.service=zammad-dev-setup" \
+    --format '{{.Status}}' | grep -q '^Exited (0)'
+}
+
+proxy() {
+  [ "$PROXY" = none ] && return
+  docker exec kamal-proxy kamal-proxy "$@"
+}
+
+# kamal-proxy reaches the containers on the network of the environment, by their names
+route() {
+  local service=$1 target=$2 host=$3 health=$4
+  shift 4
+  log "https://$host$( [ $# -gt 0 ] && echo "/ws" ) -> $target"
+  proxy deploy "$service" --target "$target" --host "$host" --tls --health-check-path "$health" \
+    --deploy-timeout 120s "$@" >/dev/null
+}
+
+routes() {
+  [ "$PROXY" = none ] && return
+  docker network connect "$NETWORK" kamal-proxy 2>/dev/null || true
+  route "$PROJECT-portal" "$PROJECT-portal-web-1:3000" "$ID.$DOMAIN" /up
+  route "$PROJECT-triage" "$PROJECT-triage-zammad-railsserver-1:3000" "$ID-triage.$DOMAIN" /
+  route "$PROJECT-triage-ws" "$PROJECT-triage-zammad-websocket-1:6042" "$ID-triage.$DOMAIN" /healthcheck \
+    --path-prefix /ws --strip-path-prefix
+  route "$PROJECT-backoffice" "$PROJECT-backoffice-zammad-railsserver-1:3000" "$ID-malacky.$DOMAIN" /
+  route "$PROJECT-backoffice-ws" "$PROJECT-backoffice-zammad-websocket-1:6042" "$ID-malacky.$DOMAIN" /healthcheck \
+    --path-prefix /ws --strip-path-prefix
+  route "$PROJECT-mail" "$PROJECT-mailpit-1:8025" "$ID-mail.$DOMAIN" /livez
+}
+
+remove_routes() {
+  [ "$PROXY" = none ] && return
+  local service
+  for service in portal triage triage-ws backoffice backoffice-ws mail; do
+    proxy remove "$PROJECT-$service" >/dev/null 2>&1 || true
+  done
+  docker network disconnect "$NETWORK" kamal-proxy 2>/dev/null || true
+}
+
+up() {
+  [ -d "$PORTAL_DIR" ] && [ -d "$TRIAGE_DIR" ] && [ -d "$BACKOFFICE_DIR" ] || die "No checkouts in $ROOT"
+  ensure_compose
+  check_limit
+  mkdir -p "$STATE_DIR"
+  write_secrets
+  write_compose_env
+  docker network inspect "$NETWORK" >/dev/null 2>&1 || docker network create "$NETWORK" >/dev/null
+
+  log "Building the images"
+  portal_compose build
+  triage_compose build
+  backoffice_compose build
+
+  # Postgres first, Triage and the Backoffice keep their databases there. Then the portal: Zammad sets its webhooks
+  # to http://portal:3000 on its first start, and accepts the URL only when the name resolves.
+  log "Starting $ID"
+  portal_compose up -d --remove-orphans --no-deps postgres mailpit
+  portal_compose up -d --wait --wait-timeout 600 postgres
+  portal_compose up -d --no-deps portal-web portal-worker
+  # up waits for zammad-init, Triage and the Backoffice at once
+  local triage backoffice
+  triage_compose up -d --remove-orphans & triage=$!
+  backoffice_compose up -d --remove-orphans & backoffice=$!
+  wait $triage || die "Triage did not start, see preview/preview logs $ID triage"
+  wait $backoffice || die "The Backoffice did not start, see preview/preview logs $ID backoffice"
+  portal_compose up -d --remove-orphans
+  wait_until_ready
+
+  if [ ! -f "$STATE_DIR/activated" ]; then
+    log "Activating the seeded municipalities"
+    portal_compose run --rm portal-setup 2>&1 | mask
+    touch "$STATE_DIR/activated"
+  fi
+
+  routes
+  # the images of the commits before
+  docker image prune -f --filter "label=com.docker.compose.project=$PROJECT" >/dev/null || true
+  log "Up: https://$ID.$DOMAIN"
+}
+
+# compose down -v of the three projects: containers, volumes (the data); the images stay for the next up
+wipe() {
+  ensure_compose
+  if [ -f "$ENV_FILE" ]; then
+    portal_compose --profile setup down -v --remove-orphans || true
+    triage_compose down -v --remove-orphans || true
+    backoffice_compose down -v --remove-orphans || true
+  fi
+  rm -f "$STATE_DIR/activated"
+}
+
+reset() {
+  log "Wiping the data of $ID"
+  wipe
+  # new database, new secrets
+  rm -f "$STATE_DIR/secrets.env"
+  up
+}
+
+down() {
+  log "Removing $ID"
+  remove_routes
+  wipe
+  docker network rm "$NETWORK" >/dev/null 2>&1 || true
+  docker image rm "ops-preview/portal:$ID" "ops-preview/triage:$ID" "ops-preview/backoffice:$ID" >/dev/null 2>&1 || true
+  if [ -z "${PREVIEW_ROOT:-}" ]; then rm -rf "$ROOT"; else rm -rf "$STATE_DIR"; fi
+  log "Removed"
+}
+
+list() {
+  local id
+  for id in $(environments); do
+    set_env "$id"
+    local running
+    running=$(docker ps --filter "label=com.docker.compose.project=$PROJECT" --format '{{.Names}}' | wc -l | tr -d ' ')
+    echo "$id https://$id.$DOMAIN $([ "$running" -gt 0 ] && echo running || echo stopped)"
+  done
+}
+
+logs() {
+  case "${2:-portal}" in
+    portal) portal_compose logs --tail 200 ;;
+    triage) triage_compose logs --tail 200 ;;
+    backoffice) backoffice_compose logs --tail 200 ;;
+    *) die "logs <id> [portal|triage|backoffice]" ;;
+  esac
+}
+
+command=${1:-}
+case "$command" in
+  up | reset | down) [ $# -eq 2 ] || usage; set_env "$2"; "$command" ;;
+  logs) [ $# -ge 2 ] || usage; set_env "$2"; ensure_compose; logs "$@" ;;
+  list) list ;;
+  *) usage ;;
+esac

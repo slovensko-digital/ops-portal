@@ -1,0 +1,161 @@
+# PR preview environment: the portal, the one Postgres and the one Mailpit of an environment. preview/preview runs it
+# as the compose project preview-<id> from the ops-portal checkout, see preview/README.md. Triage and the Backoffice
+# run as their own projects (compose.triage.yml, compose.backoffice.yml) and join the network of the environment.
+#
+# The values come from the env file preview/preview writes (--env-file): the generated secrets of the environment and
+# the ones of the GitHub environment "preview".
+x-portal: &portal
+  image: ops-preview/portal:${PREVIEW_ID:?}
+  # the dev server's, on a Mac too (the lockfile has no aarch64-linux)
+  platform: linux/amd64
+  build:
+    context: .
+  restart: unless-stopped
+  depends_on:
+    postgres:
+      condition: service_healthy
+  volumes:
+    - storage:/rails/storage
+  networks:
+    - env
+  environment: &portal-environment
+    RAILS_ENV: production
+    # db:prepare in portal-web creates the database and seeds the sample data, as bin/ops does locally
+    SEED_SAMPLE_DATA: 1
+    APP_HOST: ${PORTAL_HOST:?}
+    PORTAL_PASSWORD: ${PORTAL_PASSWORD:?}
+    DATABASE_URL: postgresql://ops:${POSTGRES_PASSWORD:?}@postgres:5432/ops_portal
+    SECRET_KEY_BASE: ${SECRET_KEY_BASE:?}
+    ACTIVE_RECORD_ENCRYPTION_PRIMARY_KEY: ${ACTIVE_RECORD_ENCRYPTION_PRIMARY_KEY:?}
+    ACTIVE_RECORD_ENCRYPTION_DETERMINISTIC_KEY: ${ACTIVE_RECORD_ENCRYPTION_DETERMINISTIC_KEY:?}
+    ACTIVE_RECORD_ENCRYPTION_KEY_DERIVATION_SALT: ${ACTIVE_RECORD_ENCRYPTION_KEY_DERIVATION_SALT:?}
+    # Puma's single mode, the least memory
+    WEB_CONCURRENCY: 0
+    RAILS_MAX_THREADS: 5
+    GOOD_JOB_MAX_THREADS: 5
+    GOOD_JOB_EXECUTION_MODE: external
+    RAILS_LOG_LEVEL: info
+    ROLLBAR_ENV: preview
+    ROLLBAR_ACCESS_TOKEN: ${ROLLBAR_ACCESS_TOKEN:-}
+    # the apps talk to each other on the network of the environment, never through the public URLs
+    TRIAGE_ZAMMAD_URL: http://triage:3000/
+    TRIAGE_ZAMMAD_API_TOKEN: ${TRIAGE_API_TOKEN:?}
+    TRIAGE_ZAMMAD_ADMIN_API_TOKEN: ${TRIAGE_ADMIN_API_TOKEN:?}
+    TRIAGE_ZAMMAD_WEBHOOK_SECRET: ${TRIAGE_WEBHOOK_SECRET:?}
+    # the tech user of a fresh Triage, as in .env.sample
+    TRIAGE_ZAMMAD_TECH_USER_ID: 5
+    ISSUE_PREVIEW_SECRET: ${ISSUE_PREVIEW_SECRET:?}
+    CONNECTOR__OPS_API_URL: http://portal:3000/
+    CONNECTOR_WEBHOOK_URL: http://portal:3000/connector/webhook
+    # every email goes to the Mailpit of the environment, it accepts any login
+    NOTIFICATION_SENDER_EMAIL: notifikacie@${PORTAL_HOST:?}
+    NOTIFICATION_SMTP_SERVER: mailpit
+    NOTIFICATION_SMTP_PORT: 1025
+    NOTIFICATION_SMTP_USERNAME: preview
+    NOTIFICATION_SMTP_PASSWORD: preview
+    # as staging (config/deploy.staging.yml)
+    LEGACY_PORTAL_URL: https://www.odkazprestarostu.sk
+    CMS_ROOT_CATEGORY_ID: 15
+    CMS_AI_CATEGORY_ID: 18
+    COMMENT_EDITING_WINDOW_SECONDS: 10
+    USER_ISSUE_CREATION_MONTHLY_LIMIT: 100
+    USER_ISSUE_UPDATE_DAILY_LIMIT: 50
+    # "local" keeps the uploads in the volume storage, when there are no S3 keys
+    ACTIVE_STORAGE_SERVICE: ${ACTIVE_STORAGE_SERVICE:-amazon}
+    AWS_S3_BUCKET: ${AWS_S3_BUCKET:-portal-ops-dev-storage}
+    AWS_S3_REGION: eu-central-1
+    AWS_REGION: eu-central-1
+    AWS_S3_ACCESS_KEY_ID: ${AWS_S3_ACCESS_KEY_ID:-}
+    AWS_S3_SECRET_ACCESS_KEY: ${AWS_S3_SECRET_ACCESS_KEY:-}
+    AWS_ACCESS_KEY_ID: ${AWS_ACCESS_KEY_ID:-}
+    AWS_SECRET_ACCESS_KEY: ${AWS_SECRET_ACCESS_KEY:-}
+    ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
+    GEMINI_API_KEY: ${GEMINI_API_KEY:-}
+    GOOGLE_CLIENT_ID: ${GOOGLE_CLIENT_ID:-}
+    GOOGLE_CLIENT_SECRET: ${GOOGLE_CLIENT_SECRET:-}
+    FACEBOOK_APP_ID: ${FACEBOOK_APP_ID:-}
+    FACEBOOK_APP_SECRET: ${FACEBOOK_APP_SECRET:-}
+    ADMIN_EMAILS: ${ADMIN_EMAILS:-dummy}
+    # no forum sync from a preview
+    DISCOURSE_URL: https://forum.odkazprestarostu.sk/
+    DISCOURSE_API_USERNAME: dummy
+    DISCOURSE_API_KEY: dummy
+    DISCOURSE_WEBHOOK_SECRET: ${SECRET_KEY_BASE:?}
+    DISCOURSE_IMPORT_CATEGORY_IDS: ""
+    MAINTENANCE: 0
+
+services:
+  postgres:
+    image: postgis/postgis:17-3.6
+    platform: linux/amd64
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ops
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?}
+    volumes:
+      - postgres:/var/lib/postgresql/data
+    networks:
+      - env
+    healthcheck:
+      test: ["CMD", "pg_isready", "-q", "-U", "ops"]
+      interval: 2s
+      timeout: 5s
+      retries: 30
+
+  portal-web:
+    <<: *portal
+    # Puma on 3000 (config/puma.rb), as kamal-proxy reaches the staging portal. Exactly this command: then the
+    # entrypoint runs db:prepare first, it creates and seeds the database or runs the migrations
+    command: ["./bin/rails", "server"]
+    networks:
+      env:
+        aliases: [portal]
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "-o", "/dev/null", "http://localhost:3000/up"]
+      interval: 5s
+      timeout: 5s
+      retries: 3
+      start_period: 5m
+
+  portal-worker:
+    <<: *portal
+    command: ["bundle", "exec", "good_job", "start", "--queues=default"]
+    depends_on:
+      portal-web:
+        condition: service_healthy
+
+  # one-off: activates the seeded municipalities in Triage and the Backoffice (bin/activate-seeded-municipalities),
+  # preview/preview runs it once per environment, after Triage and the Backoffice answer, see preview/README.md
+  portal-setup:
+    <<: *portal
+    restart: "no"
+    profiles: [setup]
+    depends_on:
+      portal-web:
+        condition: service_healthy
+    environment:
+      <<: *portal-environment
+      BACKOFFICE_URL_MALACKY: http://backoffice-malacky:3000/
+      BACKOFFICE_API_TOKEN_MALACKY: ${BACKOFFICE_API_TOKEN:?}
+      BACKOFFICE_WEBHOOK_SECRET_MALACKY: ${BACKOFFICE_WEBHOOK_SECRET:?}
+    command: ["bin/activate-seeded-municipalities"]
+
+  mailpit:
+    image: axllent/mailpit:v1.27
+    restart: unless-stopped
+    environment:
+      MP_SMTP_AUTH_ACCEPT_ANY: 1
+      MP_SMTP_AUTH_ALLOW_INSECURE: 1
+      MP_UI_AUTH: ops:${PORTAL_PASSWORD:?}
+      MP_MAX_MESSAGES: 2000
+    networks:
+      - env
+
+volumes:
+  postgres:
+  storage:
+
+networks:
+  env:
+    name: preview-${PREVIEW_ID:?}
+    external: true
