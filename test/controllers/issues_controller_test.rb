@@ -15,7 +15,8 @@ class IssuesControllerTest < ActionDispatch::IntegrationTest
     email = ActionMailer::Base.deliveries.last
     key = email.body.encoded.match(/key=([^"&]+)/)[1]
 
-    post "/email-auth", params: { key: key }
+    get "/email-auth", params: { key: key }
+    post "/email-auth"
     assert_response :redirect
     follow_redirect!
 
