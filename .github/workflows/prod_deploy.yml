@@ -5,7 +5,7 @@ on:
   workflow_dispatch:
     inputs:
       version:
-        description: Commit SHA to deploy, its image must already be built by CI on main. Empty deploys what is on staging.
+        description: Commit SHA to deploy, it must have a successful CI run on main. Empty deploys the last one (what staging runs).
         required: false
         type: string
         default: ""

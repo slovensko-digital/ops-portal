@@ -2,6 +2,13 @@
 # Merges the coverage results of the CI test jobs (downloaded under DIR) into coverage/.
 # Usage: script/ci/collate_coverage DIR
 
+require "bundler/setup"
 require_relative "../../test/support/simplecov_profile"
 
-SimpleCov.collate Dir[File.join(ARGV.fetch(0), "**", ".resultset.json")], "ops"
+results = Dir[File.join(ARGV.fetch(0), "**", ".resultset.json")]
+if results.empty?
+  warn "::warning::No coverage results to merge"
+  exit
+end
+
+SimpleCov.collate results, "ops"

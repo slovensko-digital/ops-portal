@@ -114,9 +114,15 @@ jobs:
 
       - name: Run system tests
         if: matrix.suite.shard != 0
+        # test:prepare builds the CSS, `bin/rails test` skips it when given file paths
         run: |
-          bin/rails db:test:prepare
-          mapfile -t files < <(script/ci/system_test_shard ${{ matrix.suite.shard }} 4)
+          bin/rails db:test:prepare test:prepare
+          files=$(script/ci/system_test_shard ${{ matrix.suite.shard }} 4)
+          if [ -z "$files" ]; then
+            echo "::error::No system test files in shard ${{ matrix.suite.shard }}"
+            exit 1
+          fi
+          mapfile -t files <<< "$files"
           bin/rails test "${files[@]}"
 
       - name: Keep screenshots from failed system tests
@@ -139,7 +145,7 @@ jobs:
 
   coverage:
     name: Merge coverage
-    if: always()
+    if: ${{ !cancelled() }}
     needs: test
     runs-on: ubuntu-latest
 

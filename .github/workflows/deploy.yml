@@ -8,7 +8,7 @@ on:
         required: true
         type: string
       version:
-        description: Commit SHA to deploy. Empty deploys the commit that the last successful CI run on main deployed to staging.
+        description: Commit SHA to deploy. Empty deploys the commit of the last successful CI run on main (what staging runs).
         required: false
         type: string
         default: ""
@@ -30,6 +30,7 @@ jobs:
 
     permissions:
       actions: read
+      contents: read
 
     steps:
       - name: Resolve settings
@@ -59,14 +60,28 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           VERSION: ${{ inputs.version }}
+          SKIP_PUSH: ${{ inputs.skip_push }}
+          REPO: ${{ github.repository }}
         run: |
           if [ -z "$VERSION" ]; then
-            VERSION=$(gh run list --repo "${{ github.repository }}" --workflow ci.yml --branch main --event push \
+            VERSION=$(gh run list --repo "$REPO" --workflow ci.yml --branch main --event push \
               --status success --limit 1 --json headSha --jq '.[0].headSha')
-          fi
-          if [ -z "$VERSION" ]; then
-            echo "::error::No version given and no successful CI run on main found"
-            exit 1
+            if [ -z "$VERSION" ]; then
+              echo "::error::No version given and no successful CI run on main found"
+              exit 1
+            fi
+          elif [ "$SKIP_PUSH" = "true" ]; then
+            # The image of every main commit is pushed while its tests run, only deploy one that passed
+            VERSION=$(gh api "repos/$REPO/commits/$VERSION" --jq .sha) || {
+              echo "::error::Unknown commit $VERSION"
+              exit 1
+            }
+            PASSED=$(gh run list --repo "$REPO" --workflow ci.yml --branch main --event push --commit "$VERSION" \
+              --status success --limit 1 --json headSha --jq '.[0].headSha')
+            if [ "$PASSED" != "$VERSION" ]; then
+              echo "::error::$VERSION has no successful CI run on main, its image may be missing or untested"
+              exit 1
+            fi
           fi
           echo "Deploying $VERSION"
           echo "version=$VERSION" >> "$GITHUB_OUTPUT"
