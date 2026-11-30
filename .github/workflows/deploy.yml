@@ -8,7 +8,7 @@ on:
         required: true
         type: string
       version:
-        description: Commit SHA to deploy. Empty deploys the commit of the last successful CI run on main (what staging runs).
+        description: Commit SHA to deploy. Empty deploys the last commit on main with a successful CI run.
         required: false
         type: string
         default: ""
@@ -59,8 +59,8 @@ jobs:
         id: version
         env:
           GH_TOKEN: ${{ github.token }}
+          ENVIRONMENT: ${{ inputs.environment }}
           VERSION: ${{ inputs.version }}
-          SKIP_PUSH: ${{ inputs.skip_push }}
           REPO: ${{ github.repository }}
         run: |
           if [ -z "$VERSION" ]; then
@@ -70,8 +70,9 @@ jobs:
               echo "::error::No version given and no successful CI run on main found"
               exit 1
             fi
-          elif [ "$SKIP_PUSH" = "true" ]; then
-            # The image of every main commit is pushed while its tests run, only deploy one that passed
+          elif [ "$ENVIRONMENT" = "production" ]; then
+            # The image of every main commit is pushed while its tests run, only deploy one that passed.
+            # Staging is deployed by the CI run itself after its tests pass, that run isn't finished yet here.
             VERSION=$(gh api "repos/$REPO/commits/$VERSION" --jq .sha) || {
               echo "::error::Unknown commit $VERSION"
               exit 1
@@ -91,7 +92,8 @@ jobs:
     needs: settings
     runs-on: ubuntu-latest
     environment: ${{ needs.settings.outputs.github_environment }}
-    # One deploy per environment at a time, the next one waits instead of failing on the Kamal lock
+    # One deploy per environment at a time, the next one waits instead of failing on the Kamal lock.
+    # GitHub keeps only one waiting: a newer deploy cancels the waiting one, so the newest started wins.
     concurrency:
       group: deploy-${{ inputs.environment }}
       cancel-in-progress: false
