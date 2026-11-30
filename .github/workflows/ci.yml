@@ -83,6 +83,7 @@ jobs:
     env:
       RAILS_ENV: test
       DATABASE_URL: postgres://postgres:postgres@localhost:5432/ops_test
+      TEST_TIMINGS_FILE: tmp/test-timings.json
 
     steps:
       # Chrome, curl and psql come with the runner. The -dev packages compile native gems when the bundler cache misses.
@@ -110,6 +111,14 @@ jobs:
           include-hidden-files: true
           if-no-files-found: ignore
           retention-days: 1
+
+      - name: Keep test timings
+        uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: test-timings-unit
+          path: ${{ github.workspace }}/tmp/test-timings.json
+          if-no-files-found: ignore
 
   system:
     name: system tests (${{ matrix.shard }}/4)
@@ -180,11 +189,11 @@ jobs:
           if-no-files-found: ignore
           retention-days: 1
 
-      # For script/ci/update_system_test_timings
       - name: Keep test timings
         uses: actions/upload-artifact@v7
+        if: always()
         with:
-          name: test-timings-${{ matrix.shard }}
+          name: test-timings-system-${{ matrix.shard }}
           path: ${{ github.workspace }}/tmp/test-timings.json
           if-no-files-found: ignore
 
@@ -212,6 +221,15 @@ jobs:
 
       - name: Merge coverage results
         run: script/ci/collate_coverage tmp/coverage-parts
+
+      - name: Download test timings
+        uses: actions/download-artifact@v7
+        with:
+          pattern: test-timings-*
+          path: tmp/test-timings
+
+      - name: List the slowest tests
+        run: script/ci/slowest_tests tmp/test-timings
 
       - name: Keep coverage report
         uses: actions/upload-artifact@v7
