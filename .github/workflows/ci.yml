@@ -147,6 +147,14 @@ jobs:
           ruby-version: .ruby-version
           bundler-cache: true
 
+      - name: "Diagnose: time Chrome start"
+        env:
+          SE_DEBUG: "true"
+        run: |
+          for i in 1 2; do
+            /usr/bin/time -f "chrome start $i: %es" bundle exec ruby -e 'require "selenium-webdriver"; o = Selenium::WebDriver::Options.chrome(args: ["--headless"]); d = Selenium::WebDriver.for(:chrome, options: o); d.navigate.to("about:blank"); d.quit'
+          done
+
       - name: Run system tests
         # test:prepare builds the CSS, `bin/rails test` skips it when given file paths
         run: |
