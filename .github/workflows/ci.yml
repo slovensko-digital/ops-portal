@@ -4,6 +4,10 @@ on:
   pull_request:
   push:
     branches: [ main ]
+    # Pull requests still run CI for these, so required checks never wait
+    paths-ignore:
+      - "docs/**"
+      - "explorations/**"
 
 jobs:
   scan_ruby:
@@ -62,7 +66,8 @@ jobs:
       - name: Lint code for consistent style
         run: bin/rubocop -f github
 
-  test:
+  unit:
+    name: unit tests
     runs-on: ubuntu-latest
 
     services:
@@ -74,6 +79,60 @@ jobs:
         ports:
           - 5432:5432
         options: --health-cmd="pg_isready" --health-interval=10s --health-timeout=5s --health-retries=3
+
+    env:
+      RAILS_ENV: test
+      DATABASE_URL: postgres://postgres:postgres@localhost:5432/ops_test
+
+    steps:
+      - name: Install packages
+        run: sudo apt-get update && sudo apt-get install --no-install-recommends -y curl libjemalloc2 libvips libheif-plugin-libde265 libexif-dev libcurl4-openssl-dev postgresql-client
+
+      - name: Checkout code
+        uses: actions/checkout@v6
+
+      - name: Set up Ruby
+        uses: ruby/setup-ruby@v1
+        with:
+          ruby-version: .ruby-version
+          bundler-cache: true
+
+      - name: Run unit tests
+        run: bin/rails db:test:prepare test
+
+      - name: Keep coverage result
+        uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: coverage-part-unit
+          path: ${{ github.workspace }}/coverage/.resultset.json
+          include-hidden-files: true
+          if-no-files-found: ignore
+          retention-days: 1
+
+  system:
+    name: system tests (${{ matrix.shard }}/4)
+    runs-on: ubuntu-latest
+
+    strategy:
+      fail-fast: false
+      matrix:
+        # Separate jobs, each with its own database: PostGIS can't run tests in parallel processes
+        shard: [ 1, 2, 3, 4 ]
+
+    services:
+      postgres:
+        image: postgis/postgis:17-3.6
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+        ports:
+          - 5432:5432
+        options: --health-cmd="pg_isready" --health-interval=10s --health-timeout=5s --health-retries=3
+
+    env:
+      RAILS_ENV: test
+      DATABASE_URL: postgres://postgres:postgres@localhost:5432/ops_test
 
     steps:
       - name: Install packages
@@ -88,27 +147,98 @@ jobs:
           ruby-version: .ruby-version
           bundler-cache: true
 
-      - name: Run tests
-        env:
-          RAILS_ENV: test
-          DATABASE_URL: postgres://postgres:postgres@localhost:5432/ops_test
-        run: bin/rails db:test:prepare test test:system
+      - name: Run system tests
+        # test:prepare builds the CSS, `bin/rails test` skips it when given file paths
+        run: |
+          bin/rails db:test:prepare test:prepare
+          files=$(script/ci/system_test_shard ${{ matrix.shard }} 4)
+          if [ -z "$files" ]; then
+            echo "::error::No system test files in shard ${{ matrix.shard }}"
+            exit 1
+          fi
+          mapfile -t files <<< "$files"
+          bin/rails test "${files[@]}"
 
       - name: Keep screenshots from failed system tests
         uses: actions/upload-artifact@v7
         if: failure()
         with:
-          name: screenshots
+          name: screenshots-${{ matrix.shard }}
           path: ${{ github.workspace }}/tmp/screenshots
           if-no-files-found: ignore
 
-      - name: Keep coverage report
+      - name: Keep coverage result
         uses: actions/upload-artifact@v7
         if: always()
+        with:
+          name: coverage-part-system-${{ matrix.shard }}
+          path: ${{ github.workspace }}/coverage/.resultset.json
+          include-hidden-files: true
+          if-no-files-found: ignore
+          retention-days: 1
+
+  coverage:
+    name: Merge coverage
+    if: ${{ !cancelled() }}
+    needs: [ unit, system ]
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v6
+
+      - name: Set up Ruby
+        uses: ruby/setup-ruby@v1
+        with:
+          ruby-version: .ruby-version
+          bundler-cache: true
+
+      - name: Download coverage results
+        uses: actions/download-artifact@v7
+        with:
+          pattern: coverage-part-*
+          path: tmp/coverage-parts
+
+      - name: Merge coverage results
+        run: script/ci/collate_coverage tmp/coverage-parts
+
+      - name: Keep coverage report
+        uses: actions/upload-artifact@v7
         with:
           name: coverage
           path: ${{ github.workspace }}/coverage
           if-no-files-found: ignore
+
+  build:
+    name: Build image
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    needs: unit
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v6
+
+      - name: Set up Ruby
+        uses: ruby/setup-ruby@v1
+        with:
+          ruby-version: .ruby-version
+
+      - name: Install Kamal gem
+        run: |
+          KAMAL_VERSION=$(ruby -rbundler -e "puts Bundler.locked_gems.specs.find { |s| s.name == 'kamal' }&.version")
+          gem install kamal -v $KAMAL_VERSION
+
+      # The remote builder runs on the staging host
+      - uses: webfactory/ssh-agent@v0.10.0
+        with:
+          ssh-private-key: ${{ secrets.DEV_DEPLOY_KEY }}
+
+      - name: Build and push image
+        env:
+          KAMAL_REGISTRY_USERNAME: ${{ secrets.KAMAL_REGISTRY_USERNAME }}
+          KAMAL_REGISTRY_PASSWORD: ${{ secrets.KAMAL_REGISTRY_PASSWORD }}
+        run: kamal build push -d staging
 
   dev-deploy:
     name: Deploy to DEV environment
@@ -117,7 +247,12 @@ jobs:
       - scan_ruby
       - scan_js
       - lint
-      - test
+      - unit
+      - system
+      - build
 
-    uses: ./.github/workflows/dev_deploy.yml
+    uses: ./.github/workflows/deploy.yml
+    with:
+      environment: staging
+      skip_push: true
     secrets: inherit
