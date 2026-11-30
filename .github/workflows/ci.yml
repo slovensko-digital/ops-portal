@@ -267,8 +267,7 @@ jobs:
           KAMAL_VERSION=$(ruby -rbundler -e "puts Bundler.locked_gems.specs.find { |s| s.name == 'kamal' }&.version")
           gem install kamal -v $KAMAL_VERSION
 
-      # The image is built on the dev host (builder.local: false in config/deploy.staging.yml),
-      # the SSH key lets kamal reach it
+      # The remote builder runs on the staging host
       - uses: webfactory/ssh-agent@v0.10.0
         with:
           ssh-private-key: ${{ secrets.DEV_DEPLOY_KEY }}
@@ -277,11 +276,7 @@ jobs:
         env:
           KAMAL_REGISTRY_USERNAME: ${{ secrets.KAMAL_REGISTRY_USERNAME }}
           KAMAL_REGISTRY_PASSWORD: ${{ secrets.KAMAL_REGISTRY_PASSWORD }}
-        # Kamal skips the local docker login when building remotely, but the
-        # remote buildkit takes the registry credentials from this machine
-        run: |
-          kamal registry login -d staging --skip-remote
-          kamal build push -d staging
+        run: kamal build push -d staging
 
   dev-deploy:
     name: Deploy to DEV environment

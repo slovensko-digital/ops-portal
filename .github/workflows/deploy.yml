@@ -110,9 +110,5 @@ jobs:
           PORTAL_PASSWORD: ${{ secrets.PORTAL_PASSWORD }}
           RAILS_LOG_LEVEL: ${{ vars.RAILS_LOG_LEVEL }}
 
-        # Kamal tags the image with the checked out commit, so --skip-push pulls the one CI built for it.
-        # Kamal skips the local docker login when building remotely (staging), but the remote
-        # buildkit takes the registry credentials from this machine.
-        run: |
-          kamal registry login -d ${{ inputs.environment }} --skip-remote
-          kamal deploy -d ${{ inputs.environment }} ${{ inputs.skip_push && '--skip-push' || '' }}
+        # Kamal tags the image with the checked out commit, so --skip-push pulls the one CI built for it
+        run: kamal deploy -d ${{ inputs.environment }} ${{ inputs.skip_push && '--skip-push' || '' }}
