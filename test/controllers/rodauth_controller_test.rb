@@ -25,6 +25,36 @@ class RodauthControllerTest < ActionDispatch::IntegrationTest
     assert user.email_global_unsubscribe_token.present?
   end
 
+  test "logging in again while already logged in signs in the submitted account" do
+    post "/login", params: { email: users(:one).email, password: "password" }
+    assert_redirected_to "/"
+
+    post "/login", params: { email: users(:two).email, password: "password" }
+    assert_redirected_to "/"
+
+    follow_redirect!
+    assert_equal users(:two).id, session["account_id"]
+  end
+
+  test "confirming an email change while logged in changes the email" do
+    user = users(:one)
+    new_email = "changed-#{SecureRandom.hex(4)}@example.com"
+    post "/login", params: { email: user.email, password: "password" }
+
+    perform_enqueued_jobs do
+      post "/change-login", params: { email: new_email, password: "password" }
+    end
+    link = ActionMailer::Base.deliveries.last.body.encoded[%r{/verify-login-change\?key=[\w-]+}]
+
+    get link
+    follow_redirect!
+    assert_response :success
+
+    post "/verify-login-change"
+    assert_response :redirect
+    assert_equal new_email, user.reload.email
+  end
+
   test "Google SSO creates a citizen with the Google profile name" do
     email = "google-user-#{SecureRandom.hex(4)}@example.com"
     uid = "google-uid-#{SecureRandom.hex(4)}"
