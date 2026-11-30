@@ -277,7 +277,11 @@ jobs:
         env:
           KAMAL_REGISTRY_USERNAME: ${{ secrets.KAMAL_REGISTRY_USERNAME }}
           KAMAL_REGISTRY_PASSWORD: ${{ secrets.KAMAL_REGISTRY_PASSWORD }}
-        run: kamal build push -d staging
+        # Kamal skips the local docker login when building remotely, but the
+        # remote buildkit takes the registry credentials from this machine
+        run: |
+          kamal registry login -d staging --skip-remote
+          kamal build push -d staging
 
   dev-deploy:
     name: Deploy to DEV environment
