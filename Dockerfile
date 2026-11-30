@@ -35,18 +35,22 @@ RUN apt-get update -qq && \
 
 # Install application gems
 COPY Gemfile Gemfile.lock ./
+# The bootsnap cache of gems and of the app go to their own directories outside /rails, so the
+# final image keeps them in separate layers: a code change doesn't re-push the ~100 MB gem cache.
 RUN bundle install && \
     rm -rf ~/.bundle/ "${BUNDLE_PATH}"/ruby/*/cache "${BUNDLE_PATH}"/ruby/*/bundler/gems/*/.git && \
-    bundle exec bootsnap precompile --gemfile
+    bundle exec bootsnap precompile --gemfile --cache-dir /bootsnap/gems
 
 # Copy application code
 COPY . .
 
 # Precompile bootsnap code for faster boot times
-RUN bundle exec bootsnap precompile app/ lib/
+RUN bundle exec bootsnap precompile --cache-dir /bootsnap/app app/ lib/
 
-# Precompiling assets for production without requiring secret RAILS_MASTER_KEY
-RUN SECRET_KEY_BASE_DUMMY=1 APP_HOST=dummy ./bin/rails assets:precompile
+# Precompiling assets for production without requiring secret RAILS_MASTER_KEY.
+# Booting Rails here fills tmp/cache/bootsnap, which the image doesn't need.
+RUN SECRET_KEY_BASE_DUMMY=1 APP_HOST=dummy ./bin/rails assets:precompile && \
+    rm -rf tmp/cache/bootsnap
 
 
 
@@ -54,14 +58,20 @@ RUN SECRET_KEY_BASE_DUMMY=1 APP_HOST=dummy ./bin/rails assets:precompile
 # Final stage for app image
 FROM base
 
-# Copy built artifacts: gems, application
+RUN groupadd --system --gid 1000 rails && \
+    useradd rails --uid 1000 --gid 1000 --create-home --shell /bin/bash
+
+# Copy built artifacts, the ones that change least often first: gems, their bootsnap cache,
+# the app's bootsnap cache, application
 COPY --from=build "${BUNDLE_PATH}" "${BUNDLE_PATH}"
+COPY --from=build --chown=rails:rails /bootsnap/gems/ /rails/tmp/cache/
+COPY --from=build --chown=rails:rails /bootsnap/app/ /rails/tmp/cache/
 COPY --from=build /rails /rails
 
-# Run and own only the runtime files as a non-root user for security
-RUN groupadd --system --gid 1000 rails && \
-    useradd rails --uid 1000 --gid 1000 --create-home --shell /bin/bash && \
-    chown -R rails:rails db log storage tmp public/sitemaps
+# Run and own only the runtime files as a non-root user for security. tmp/cache isn't chowned
+# recursively, that would copy the whole bootsnap cache into this layer again.
+RUN chown rails:rails tmp tmp/cache && \
+    chown -R rails:rails db log storage tmp/pids tmp/storage public/sitemaps
 USER 1000:1000
 
 # Entrypoint prepares the database.
