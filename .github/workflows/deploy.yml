@@ -7,13 +7,8 @@ on:
         description: staging or production, also the Kamal destination (config/deploy.<environment>.yml)
         required: true
         type: string
-      version:
-        description: Commit SHA to deploy. Empty deploys the last commit on main with a successful CI run.
-        required: false
-        type: string
-        default: ""
       skip_push:
-        description: Pull the image CI already built for the version instead of building it
+        description: Pull the image CI already built for this commit instead of building it
         required: false
         type: boolean
         default: false
@@ -26,11 +21,6 @@ jobs:
     outputs:
       github_environment: ${{ steps.settings.outputs.github_environment }}
       ssh_key_secret: ${{ steps.settings.outputs.ssh_key_secret }}
-      version: ${{ steps.version.outputs.version }}
-
-    permissions:
-      actions: read
-      contents: read
 
     steps:
       - name: Resolve settings
@@ -55,45 +45,13 @@ jobs:
           echo "github_environment=$GITHUB_ENVIRONMENT" >> "$GITHUB_OUTPUT"
           echo "ssh_key_secret=$SSH_KEY_SECRET" >> "$GITHUB_OUTPUT"
 
-      - name: Resolve version
-        id: version
-        env:
-          GH_TOKEN: ${{ github.token }}
-          ENVIRONMENT: ${{ inputs.environment }}
-          VERSION: ${{ inputs.version }}
-          REPO: ${{ github.repository }}
-        run: |
-          if [ -z "$VERSION" ]; then
-            VERSION=$(gh run list --repo "$REPO" --workflow ci.yml --branch main --event push \
-              --status success --limit 1 --json headSha --jq '.[0].headSha')
-            if [ -z "$VERSION" ]; then
-              echo "::error::No version given and no successful CI run on main found"
-              exit 1
-            fi
-          elif [ "$ENVIRONMENT" = "production" ]; then
-            # The image of every main commit is pushed while its tests run, only deploy one that passed.
-            # Staging is deployed by the CI run itself after its tests pass, that run isn't finished yet here.
-            VERSION=$(gh api "repos/$REPO/commits/$VERSION" --jq .sha) || {
-              echo "::error::Unknown commit $VERSION"
-              exit 1
-            }
-            PASSED=$(gh run list --repo "$REPO" --workflow ci.yml --branch main --event push --commit "$VERSION" \
-              --status success --limit 1 --json headSha --jq '.[0].headSha')
-            if [ "$PASSED" != "$VERSION" ]; then
-              echo "::error::$VERSION has no successful CI run on main, its image may be missing or untested"
-              exit 1
-            fi
-          fi
-          echo "Deploying $VERSION"
-          echo "version=$VERSION" >> "$GITHUB_OUTPUT"
-
   deploy:
     name: Deploy to ${{ inputs.environment }}
     needs: settings
     runs-on: ubuntu-latest
     environment: ${{ needs.settings.outputs.github_environment }}
     # One deploy per environment at a time, the next one waits instead of failing on the Kamal lock.
-    # GitHub keeps only one waiting: a newer deploy cancels the waiting one, so the newest started wins.
+    # GitHub keeps only one waiting: a newer deploy cancels the waiting one.
     concurrency:
       group: deploy-${{ inputs.environment }}
       cancel-in-progress: false
@@ -101,11 +59,18 @@ jobs:
     steps:
       - name: Checkout code
         uses: actions/checkout@v6
-        with:
-          ref: ${{ needs.settings.outputs.version }}
 
-      - name: Set up Kamal
-        uses: ./.github/actions/setup-kamal
+      - name: Set up Ruby
+        uses: ruby/setup-ruby@v1
+        with:
+          ruby-version: .ruby-version
+
+      - name: Install Kamal gem
+        run: |
+          KAMAL_VERSION=$(ruby -rbundler -e "puts Bundler.locked_gems.specs.find { |s| s.name == 'kamal' }&.version")
+          gem install kamal -v $KAMAL_VERSION
+
+      - uses: webfactory/ssh-agent@v0.10.0
         with:
           ssh-private-key: ${{ secrets[needs.settings.outputs.ssh_key_secret] }}
 
@@ -145,12 +110,5 @@ jobs:
           PORTAL_PASSWORD: ${{ secrets.PORTAL_PASSWORD }}
           RAILS_LOG_LEVEL: ${{ vars.RAILS_LOG_LEVEL }}
 
-          ENVIRONMENT: ${{ inputs.environment }}
-          VERSION: ${{ needs.settings.outputs.version }}
-          SKIP_PUSH: ${{ inputs.skip_push }}
-        run: |
-          if [ "$SKIP_PUSH" = "true" ]; then
-            kamal deploy -d "$ENVIRONMENT" --version="$VERSION" --skip-push
-          else
-            kamal deploy -d "$ENVIRONMENT"
-          fi
+        # Kamal tags the image with the checked out commit, so --skip-push pulls the one CI built for it
+        run: kamal deploy -d ${{ inputs.environment }} ${{ inputs.skip_push && '--skip-push' || '' }}

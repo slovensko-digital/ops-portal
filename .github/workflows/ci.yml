@@ -66,20 +66,59 @@ jobs:
       - name: Lint code for consistent style
         run: bin/rubocop -f github
 
-  test:
-    name: test (${{ matrix.suite.name }})
+  unit:
+    name: unit tests
+    runs-on: ubuntu-latest
+
+    services:
+      postgres:
+        image: postgis/postgis:17-3.6
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+        ports:
+          - 5432:5432
+        options: --health-cmd="pg_isready" --health-interval=10s --health-timeout=5s --health-retries=3
+
+    env:
+      RAILS_ENV: test
+      DATABASE_URL: postgres://postgres:postgres@localhost:5432/ops_test
+
+    steps:
+      - name: Install packages
+        run: sudo apt-get update && sudo apt-get install --no-install-recommends -y curl libjemalloc2 libvips libheif-plugin-libde265 libexif-dev libcurl4-openssl-dev postgresql-client
+
+      - name: Checkout code
+        uses: actions/checkout@v6
+
+      - name: Set up Ruby
+        uses: ruby/setup-ruby@v1
+        with:
+          ruby-version: .ruby-version
+          bundler-cache: true
+
+      - name: Run unit tests
+        run: bin/rails db:test:prepare test
+
+      - name: Keep coverage result
+        uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: coverage-part-unit
+          path: ${{ github.workspace }}/coverage/.resultset.json
+          include-hidden-files: true
+          if-no-files-found: ignore
+          retention-days: 1
+
+  system:
+    name: system tests (${{ matrix.shard }}/4)
     runs-on: ubuntu-latest
 
     strategy:
       fail-fast: false
       matrix:
         # Separate jobs, each with its own database: PostGIS can't run tests in parallel processes
-        suite:
-          - { name: unit, shard: 0 }
-          - { name: system 1/4, shard: 1 }
-          - { name: system 2/4, shard: 2 }
-          - { name: system 3/4, shard: 3 }
-          - { name: system 4/4, shard: 4 }
+        shard: [ 1, 2, 3, 4 ]
 
     services:
       postgres:
@@ -108,18 +147,13 @@ jobs:
           ruby-version: .ruby-version
           bundler-cache: true
 
-      - name: Run unit tests
-        if: matrix.suite.shard == 0
-        run: bin/rails db:test:prepare test
-
       - name: Run system tests
-        if: matrix.suite.shard != 0
         # test:prepare builds the CSS, `bin/rails test` skips it when given file paths
         run: |
           bin/rails db:test:prepare test:prepare
-          files=$(script/ci/system_test_shard ${{ matrix.suite.shard }} 4)
+          files=$(script/ci/system_test_shard ${{ matrix.shard }} 4)
           if [ -z "$files" ]; then
-            echo "::error::No system test files in shard ${{ matrix.suite.shard }}"
+            echo "::error::No system test files in shard ${{ matrix.shard }}"
             exit 1
           fi
           mapfile -t files <<< "$files"
@@ -129,7 +163,7 @@ jobs:
         uses: actions/upload-artifact@v7
         if: failure()
         with:
-          name: screenshots-${{ matrix.suite.shard }}
+          name: screenshots-${{ matrix.shard }}
           path: ${{ github.workspace }}/tmp/screenshots
           if-no-files-found: ignore
 
@@ -137,7 +171,7 @@ jobs:
         uses: actions/upload-artifact@v7
         if: always()
         with:
-          name: coverage-part-${{ matrix.suite.shard }}
+          name: coverage-part-system-${{ matrix.shard }}
           path: ${{ github.workspace }}/coverage/.resultset.json
           include-hidden-files: true
           if-no-files-found: ignore
@@ -146,7 +180,7 @@ jobs:
   coverage:
     name: Merge coverage
     if: ${{ !cancelled() }}
-    needs: test
+    needs: [ unit, system ]
     runs-on: ubuntu-latest
 
     steps:
@@ -175,18 +209,29 @@ jobs:
           path: ${{ github.workspace }}/coverage
           if-no-files-found: ignore
 
-  # Builds the image while the tests run, the deploy then only pulls it
+  # Builds the image once the unit tests pass, while the system tests run. The deploy then only pulls it.
   build:
     name: Build image
     if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    needs: unit
     runs-on: ubuntu-latest
 
     steps:
       - name: Checkout code
         uses: actions/checkout@v6
 
-      - name: Set up Kamal
-        uses: ./.github/actions/setup-kamal
+      - name: Set up Ruby
+        uses: ruby/setup-ruby@v1
+        with:
+          ruby-version: .ruby-version
+
+      - name: Install Kamal gem
+        run: |
+          KAMAL_VERSION=$(ruby -rbundler -e "puts Bundler.locked_gems.specs.find { |s| s.name == 'kamal' }&.version")
+          gem install kamal -v $KAMAL_VERSION
+
+      # The remote builder runs on the staging host
+      - uses: webfactory/ssh-agent@v0.10.0
         with:
           ssh-private-key: ${{ secrets.DEV_DEPLOY_KEY }}
 
@@ -203,12 +248,12 @@ jobs:
       - scan_ruby
       - scan_js
       - lint
-      - test
+      - unit
+      - system
       - build
 
     uses: ./.github/workflows/deploy.yml
     with:
       environment: staging
-      version: ${{ github.sha }}
       skip_push: true
     secrets: inherit
