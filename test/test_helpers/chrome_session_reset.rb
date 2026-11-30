@@ -7,9 +7,10 @@ module ChromeSessionReset
   rescue Selenium::WebDriver::Error::InvalidArgumentError => error
     raise unless error.message.include?("* is not a valid URL")
 
-    # Chrome 158 rejects Capybara's wildcard storage reset. Discard the
-    # browser rather than leave cookies or storage behind for the next test.
-    quit
+    # Chrome 158 rejects Capybara's wildcard storage reset. Clear the app's
+    # origin instead; restarting the browser would add ~1.3 s to every test.
+    execute_cdp("Network.clearBrowserCookies")
+    execute_cdp("Storage.clearDataForOrigin", origin: Capybara.current_session.server.base_url, storageTypes: "all")
   end
 end
 
