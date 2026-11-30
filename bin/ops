@@ -91,14 +91,10 @@ def run_parallel!(steps)
   abort "\n#{failed.join(", ")} failed, see the output above" if failed.any?
 end
 
-# docker-compose.ops-postgres.yml: Triage's database in the portal's Postgres. With -f, docker compose no longer loads
-# docker-compose.override.yml by itself
-def triage_files
-  %w[docker-compose.yml docker-compose.override.yml docker-compose.ops-postgres.yml]
-    .select { File.exist?(File.join(TRIAGE_DIR, _1)) }.flat_map { [ "-f", _1 ] }
-end
+# docker-compose.ops-postgres.yml: Triage's database in the portal's Postgres
+TRIAGE_FILES = [ "-f", "docker-compose.yml", "-f", "docker-compose.ops-postgres.yml" ].freeze
 
-def triage_compose(*args) = [ [ "docker", "compose", "-p", TRIAGE_PROJECT, *triage_files, *args ], TRIAGE_DIR ]
+def triage_compose(*args) = [ [ "docker", "compose", "-p", TRIAGE_PROJECT, *TRIAGE_FILES, *args ], TRIAGE_DIR ]
 # dev/compose adds the Backoffice's docker-compose.ops-postgres.yml itself
 def backoffice_compose(backoffice, *args) = [ [ "dev/compose", backoffice.instance, *args ], BACKOFFICE_DIR ]
 def backoffice_database(instance) = "ops_backoffice_#{instance.tr("-", "_")}_development"
@@ -240,6 +236,8 @@ end
 def check_repos!
   { TRIAGE_DIR => "ops-triage-zammad", BACKOFFICE_DIR => "ops-backoffice-saas" }.each do |dir, repo|
     abort "No #{dir}, clone #{repo} next to this repo" unless Dir.exist?(dir)
+    # an older checkout starts its own Postgres
+    abort "No docker-compose.ops-postgres.yml in #{dir}, pull its main" unless File.exist?(File.join(dir, "docker-compose.ops-postgres.yml"))
   end
   return if File.exist?(File.join(APP_ROOT, ".env"))
 
@@ -434,7 +432,7 @@ def logs(target, service)
 
   args = [ "logs", "-f", "--tail", "100", *service ]
   if target == "triage"
-    Dir.chdir(TRIAGE_DIR) { exec "docker", "compose", "-p", TRIAGE_PROJECT, *triage_files, *args }
+    Dir.chdir(TRIAGE_DIR) { exec "docker", "compose", "-p", TRIAGE_PROJECT, *TRIAGE_FILES, *args }
   elsif known_backoffices.any? { _1.instance == target }
     Dir.chdir(BACKOFFICE_DIR) { exec "dev/compose", target, *args }
   else
