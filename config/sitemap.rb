@@ -36,4 +36,13 @@ SitemapGenerator::Sitemap.create do
         changefreq: "daily",
         priority: 0.6
   end
+
+  # Skip districts without searchable issues: their list would be empty.
+  MunicipalityDistrict.joins(:municipality).merge(Municipality.on_new_portal)
+                      .where(id: Issue.searchable.select(:municipality_district_id))
+                      .includes(:municipality).find_each do |district|
+    add issues_path(lokalita: [ SearchEngine::LocalitySelection.param(district) ]),
+        changefreq: "daily",
+        priority: 0.6
+  end
 end
