@@ -1,8 +1,6 @@
 require "json"
 
-# Writes the time of every test to TEST_TIMINGS_FILE. CI merges the files of its test jobs:
-# script/ci/slowest_tests lists the slowest tests, script/ci/update_system_test_timings
-# keeps the time of each system test file for script/ci/system_test_shard.
+# Writes the time of every test to TEST_TIMINGS_FILE, script/ci/slowest_tests lists the slowest ones of all CI test jobs.
 module TestTimings
   class Reporter < Minitest::AbstractReporter
     def initialize(path)
