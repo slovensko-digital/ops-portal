@@ -42,9 +42,3 @@ volumes:
 
 ssh:
   user: kamal
-
-# Build on the dev host (builder.remote in deploy.yml) also when kamal runs on an
-# amd64 machine like the CI runner. Kamal would otherwise build there and push the
-# image and cache layers to the registry on the dev host over the internet.
-builder:
-  local: false
