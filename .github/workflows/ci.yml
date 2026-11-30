@@ -87,9 +87,7 @@ jobs:
     steps:
       # Chrome, curl and psql come with the runner. The -dev packages compile native gems when the bundler cache misses.
       - name: Install packages
-        uses: awalsh128/cache-apt-pkgs-action@v1.6.3
-        with:
-          packages: libvips libheif-plugin-libde265 libexif-dev libcurl4-openssl-dev
+        run: sudo apt-get update && sudo apt-get install --no-install-recommends -y libvips libheif-plugin-libde265 libexif-dev libcurl4-openssl-dev
 
       - name: Checkout code
         uses: actions/checkout@v6
@@ -141,9 +139,7 @@ jobs:
     steps:
       # Chrome, curl and psql come with the runner. The -dev packages compile native gems when the bundler cache misses.
       - name: Install packages
-        uses: awalsh128/cache-apt-pkgs-action@v1.6.3
-        with:
-          packages: libvips libheif-plugin-libde265 libexif-dev libcurl4-openssl-dev
+        run: sudo apt-get update && sudo apt-get install --no-install-recommends -y libvips libheif-plugin-libde265 libexif-dev libcurl4-openssl-dev
 
       - name: Checkout code
         uses: actions/checkout@v6
