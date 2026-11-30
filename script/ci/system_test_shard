@@ -1,7 +1,6 @@
 #!/usr/bin/env ruby
 # Prints the system test files of one CI shard, balanced by how long each file took in CI
 # (script/ci/system_test_timings.json, refreshed with script/ci/update_system_test_timings).
-# A file missing there is estimated from its number of tests.
 # Usage: script/ci/system_test_shard INDEX TOTAL   (INDEX counts from 1)
 
 require "json"

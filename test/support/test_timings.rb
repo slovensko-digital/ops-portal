@@ -1,7 +1,6 @@
 require "json"
 
-# On CI, prints the slowest tests and writes how long the tests of each file took to TEST_TIMINGS_FILE.
-# CI collects the file so script/ci/system_test_shard can balance the system test jobs by time.
+# CI collects TEST_TIMINGS_FILE so script/ci/system_test_shard can balance the system test jobs by time.
 module TestTimings
   SLOWEST = 10
 
