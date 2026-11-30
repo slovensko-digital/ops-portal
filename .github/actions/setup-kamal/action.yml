@@ -1,0 +1,25 @@
+name: Set up Kamal
+description: Install Ruby and the Kamal version from Gemfile.lock, load the SSH key for the hosts
+
+inputs:
+  ssh-private-key:
+    description: SSH key for the Kamal hosts (and the remote builder)
+    required: true
+
+runs:
+  using: composite
+  steps:
+    - name: Set up Ruby
+      uses: ruby/setup-ruby@v1
+      with:
+        ruby-version: .ruby-version
+
+    - name: Install Kamal gem
+      shell: bash
+      run: |
+        KAMAL_VERSION=$(ruby -rbundler -e "puts Bundler.locked_gems.specs.find { |s| s.name == 'kamal' }&.version")
+        gem install kamal -v $KAMAL_VERSION
+
+    - uses: webfactory/ssh-agent@v0.10.0
+      with:
+        ssh-private-key: ${{ inputs.ssh-private-key }}

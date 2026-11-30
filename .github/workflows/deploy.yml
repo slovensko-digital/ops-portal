@@ -7,6 +7,16 @@ on:
         description: staging or production, also the Kamal destination (config/deploy.<environment>.yml)
         required: true
         type: string
+      version:
+        description: Commit SHA to deploy. Empty deploys the commit that the last successful CI run on main deployed to staging.
+        required: false
+        type: string
+        default: ""
+      skip_push:
+        description: Pull the image CI already built for the version instead of building it
+        required: false
+        type: boolean
+        default: false
 
 jobs:
   # Settings of each environment, the only place that maps them
@@ -16,6 +26,10 @@ jobs:
     outputs:
       github_environment: ${{ steps.settings.outputs.github_environment }}
       ssh_key_secret: ${{ steps.settings.outputs.ssh_key_secret }}
+      version: ${{ steps.version.outputs.version }}
+
+    permissions:
+      actions: read
 
     steps:
       - name: Resolve settings
@@ -40,27 +54,41 @@ jobs:
           echo "github_environment=$GITHUB_ENVIRONMENT" >> "$GITHUB_OUTPUT"
           echo "ssh_key_secret=$SSH_KEY_SECRET" >> "$GITHUB_OUTPUT"
 
+      - name: Resolve version
+        id: version
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ inputs.version }}
+        run: |
+          if [ -z "$VERSION" ]; then
+            VERSION=$(gh run list --repo "${{ github.repository }}" --workflow ci.yml --branch main --event push \
+              --status success --limit 1 --json headSha --jq '.[0].headSha')
+          fi
+          if [ -z "$VERSION" ]; then
+            echo "::error::No version given and no successful CI run on main found"
+            exit 1
+          fi
+          echo "Deploying $VERSION"
+          echo "version=$VERSION" >> "$GITHUB_OUTPUT"
+
   deploy:
     name: Deploy to ${{ inputs.environment }}
     needs: settings
     runs-on: ubuntu-latest
     environment: ${{ needs.settings.outputs.github_environment }}
+    # One deploy per environment at a time, the next one waits instead of failing on the Kamal lock
+    concurrency:
+      group: deploy-${{ inputs.environment }}
+      cancel-in-progress: false
 
     steps:
       - name: Checkout code
         uses: actions/checkout@v6
-
-      - name: Set up Ruby
-        uses: ruby/setup-ruby@v1
         with:
-          ruby-version: .ruby-version
+          ref: ${{ needs.settings.outputs.version }}
 
-      - name: Install Kamal gem
-        run: |
-          KAMAL_VERSION=$(ruby -rbundler -e "puts Bundler.locked_gems.specs.find { |s| s.name == 'kamal' }&.version")
-          gem install kamal -v $KAMAL_VERSION
-
-      - uses: webfactory/ssh-agent@v0.10.0
+      - name: Set up Kamal
+        uses: ./.github/actions/setup-kamal
         with:
           ssh-private-key: ${{ secrets[needs.settings.outputs.ssh_key_secret] }}
 
@@ -100,4 +128,12 @@ jobs:
           PORTAL_PASSWORD: ${{ secrets.PORTAL_PASSWORD }}
           RAILS_LOG_LEVEL: ${{ vars.RAILS_LOG_LEVEL }}
 
-        run: kamal deploy -d ${{ inputs.environment }}
+          ENVIRONMENT: ${{ inputs.environment }}
+          VERSION: ${{ needs.settings.outputs.version }}
+          SKIP_PUSH: ${{ inputs.skip_push }}
+        run: |
+          if [ "$SKIP_PUSH" = "true" ]; then
+            kamal deploy -d "$ENVIRONMENT" --version="$VERSION" --skip-push
+          else
+            kamal deploy -d "$ENVIRONMENT"
+          fi

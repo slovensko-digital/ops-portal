@@ -1,7 +1,7 @@
 name: Deploy to DEV
 
+# Builds the image of the dispatched ref, CI on main deploys through deploy.yml directly
 on:
-  workflow_call:
   workflow_dispatch:
 
 jobs:
@@ -10,4 +10,5 @@ jobs:
     uses: ./.github/workflows/deploy.yml
     with:
       environment: staging
+      version: ${{ github.sha }}
     secrets: inherit

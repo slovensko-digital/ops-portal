@@ -2,8 +2,13 @@ name: Deploy to PROD
 
 # TODO restrict who and where can deploy to prod
 on:
-  workflow_call:
   workflow_dispatch:
+    inputs:
+      version:
+        description: Commit SHA to deploy, its image must already be built by CI on main. Empty deploys what is on staging.
+        required: false
+        type: string
+        default: ""
 
 jobs:
   prod-deploy:
@@ -11,4 +16,6 @@ jobs:
     uses: ./.github/workflows/deploy.yml
     with:
       environment: production
+      version: ${{ inputs.version }}
+      skip_push: true
     secrets: inherit

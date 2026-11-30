@@ -4,6 +4,10 @@ on:
   pull_request:
   push:
     branches: [ main ]
+    # Pull requests still run CI for these, so required checks never wait
+    paths-ignore:
+      - "docs/**"
+      - "explorations/**"
 
 jobs:
   scan_ruby:
@@ -63,7 +67,19 @@ jobs:
         run: bin/rubocop -f github
 
   test:
+    name: test (${{ matrix.suite.name }})
     runs-on: ubuntu-latest
+
+    strategy:
+      fail-fast: false
+      matrix:
+        # Separate jobs, each with its own database: PostGIS can't run tests in parallel processes
+        suite:
+          - { name: unit, shard: 0 }
+          - { name: system 1/4, shard: 1 }
+          - { name: system 2/4, shard: 2 }
+          - { name: system 3/4, shard: 3 }
+          - { name: system 4/4, shard: 4 }
 
     services:
       postgres:
@@ -74,6 +90,10 @@ jobs:
         ports:
           - 5432:5432
         options: --health-cmd="pg_isready" --health-interval=10s --health-timeout=5s --health-retries=3
+
+    env:
+      RAILS_ENV: test
+      DATABASE_URL: postgres://postgres:postgres@localhost:5432/ops_test
 
     steps:
       - name: Install packages
@@ -88,27 +108,87 @@ jobs:
           ruby-version: .ruby-version
           bundler-cache: true
 
-      - name: Run tests
-        env:
-          RAILS_ENV: test
-          DATABASE_URL: postgres://postgres:postgres@localhost:5432/ops_test
-        run: bin/rails db:test:prepare test test:system
+      - name: Run unit tests
+        if: matrix.suite.shard == 0
+        run: bin/rails db:test:prepare test
+
+      - name: Run system tests
+        if: matrix.suite.shard != 0
+        run: |
+          bin/rails db:test:prepare
+          mapfile -t files < <(script/ci/system_test_shard ${{ matrix.suite.shard }} 4)
+          bin/rails test "${files[@]}"
 
       - name: Keep screenshots from failed system tests
         uses: actions/upload-artifact@v7
         if: failure()
         with:
-          name: screenshots
+          name: screenshots-${{ matrix.suite.shard }}
           path: ${{ github.workspace }}/tmp/screenshots
           if-no-files-found: ignore
 
-      - name: Keep coverage report
+      - name: Keep coverage result
         uses: actions/upload-artifact@v7
         if: always()
+        with:
+          name: coverage-part-${{ matrix.suite.shard }}
+          path: ${{ github.workspace }}/coverage/.resultset.json
+          include-hidden-files: true
+          if-no-files-found: ignore
+          retention-days: 1
+
+  coverage:
+    name: Merge coverage
+    if: always()
+    needs: test
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v6
+
+      - name: Set up Ruby
+        uses: ruby/setup-ruby@v1
+        with:
+          ruby-version: .ruby-version
+          bundler-cache: true
+
+      - name: Download coverage results
+        uses: actions/download-artifact@v7
+        with:
+          pattern: coverage-part-*
+          path: tmp/coverage-parts
+
+      - name: Merge coverage results
+        run: script/ci/collate_coverage tmp/coverage-parts
+
+      - name: Keep coverage report
+        uses: actions/upload-artifact@v7
         with:
           name: coverage
           path: ${{ github.workspace }}/coverage
           if-no-files-found: ignore
+
+  # Builds the image while the tests run, the deploy then only pulls it
+  build:
+    name: Build image
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v6
+
+      - name: Set up Kamal
+        uses: ./.github/actions/setup-kamal
+        with:
+          ssh-private-key: ${{ secrets.DEV_DEPLOY_KEY }}
+
+      - name: Build and push image
+        env:
+          KAMAL_REGISTRY_USERNAME: ${{ secrets.KAMAL_REGISTRY_USERNAME }}
+          KAMAL_REGISTRY_PASSWORD: ${{ secrets.KAMAL_REGISTRY_PASSWORD }}
+        run: kamal build push -d staging
 
   dev-deploy:
     name: Deploy to DEV environment
@@ -118,6 +198,11 @@ jobs:
       - scan_js
       - lint
       - test
+      - build
 
-    uses: ./.github/workflows/dev_deploy.yml
+    uses: ./.github/workflows/deploy.yml
+    with:
+      environment: staging
+      version: ${{ github.sha }}
+      skip_push: true
     secrets: inherit
