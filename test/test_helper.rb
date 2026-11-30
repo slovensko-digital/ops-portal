@@ -10,6 +10,7 @@ require "rails/test_help"
 require "minitest/autorun"
 require "webmock/minitest"
 require_relative "support/municipality_boundary_test_helper"
+require_relative "support/test_timings"
 
 Minitest.load_plugins
 WebMock.disable_net_connect!(allow_localhost: true)
