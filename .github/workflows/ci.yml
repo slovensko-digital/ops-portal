@@ -176,6 +176,8 @@ jobs:
             echo "::error::No system test files in shard ${{ matrix.shard }}"
             exit 1
           fi
+          echo "Files of this job:"
+          echo "$files"
           mapfile -t files <<< "$files"
           bin/rails test "${files[@]}"
 
