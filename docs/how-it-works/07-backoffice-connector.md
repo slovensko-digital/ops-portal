@@ -145,9 +145,16 @@ rejected. "Resolved" comes only through the portal verification.
   to Triage on save.
 - An RS comment isn't echoed back to its own Backoffice because of the
   article-type allowlist.
-- A visibility change the Connector makes in Backoffice comes back as
-  `article.visibility_changed`, and `ProcessBackofficeArticleVisibilityJob`
-  stops because the portal comment already has the same `hidden`.
+- A visibility change the Connector makes in Backoffice doesn't come back:
+  Backoffice skips `article.visibility_changed` for the tech user. Should one
+  slip through, `ProcessBackofficeArticleVisibilityJob` stops because the
+  portal comment already has the same `hidden`.
+- A visibility change the portal makes in Triage (coming from Backoffice)
+  doesn't go back out as `activity.visibility_changed`: the portal skips it
+  when the Triage article was last updated by its own API user.
+- `SyncBackofficeArticleVisibilityFromTriageJob` ignores an event whose
+  `hidden` no longer matches the portal comment, so late or out-of-order
+  events can't undo a newer change.
 
 If someone edits the "NEMENIŤ" triggers in the Zammad UI (which loses
 `pre_condition` params), loops become possible.
