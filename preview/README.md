@@ -34,7 +34,7 @@ Triage and the Backoffice run the branch of the same name as the PR's in their r
 ## How it works
 
 `.github/workflows/preview.yml` checks out the three repos, copies them to `~/previews/p<PR>/` on the server (user
-`kamal`, key `DEV_DEPLOY_KEY`) with `ci.env`, the secrets of the GitHub environment `preview`, then runs
+`kamal`, key `DEV_DEPLOY_KEY`, an organization secret) with `ci.env`, the secrets of the GitHub environment `preview`, then runs
 `preview/preview up p<PR>` there:
 
 - three docker compose projects on one Docker network `preview-p<PR>`:
@@ -79,7 +79,7 @@ PREVIEW_ROOT=.. PREVIEW_PROXY=none preview/preview down local
 
 ## Setup (once)
 
-- GitHub environment `preview` in ops-portal, with the secrets `DEV_DEPLOY_KEY`, `PORTAL_PASSWORD`,
+- GitHub environment `preview` in ops-portal, with the secrets `PORTAL_PASSWORD`,
   `ZAMMAD_ADMIN_PASSWORD`, `ANTHROPIC_API_KEY`, `GEMINI_API_KEY`, `GOOGLE_CLIENT_SECRET`, `FACEBOOK_APP_SECRET`,
   `AWS_S3_ACCESS_KEY_ID`, `AWS_S3_SECRET_ACCESS_KEY`, `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY`,
   `ROLLBAR_ACCESS_TOKEN` and the variables `GOOGLE_CLIENT_ID`, `FACEBOOK_APP_ID`, `ADMIN_EMAILS` (the values of
