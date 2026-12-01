@@ -126,6 +126,35 @@ class Connector::WebhooksControllerTest < ActionDispatch::IntegrationTest
     end
   end
 
+  test "webhook should handle activity_visibility_changed event with hidden false" do
+    payload = {
+      type: "activity.visibility_changed",
+      data: {
+        subject_id: @tenant.ops_api_subject_identifier,
+        issue_id: "12345",
+        activity_id: "67890",
+        hidden: false
+      }
+    }.to_json
+
+    timestamp = Time.now.to_i.to_s
+    hook_id = "test-id"
+    signature = generate_hmac_signature(payload, @tenant.ops_webhook_public_key, timestamp, hook_id)
+
+    assert_enqueued_with(job: Connector::SyncBackofficeArticleVisibilityFromTriageJob, args: [ @tenant, "67890", false ]) do
+      post connector_webhook_url,
+           params: payload,
+           headers: {
+             "Content-Type" => "application/json",
+             "webhook-timestamp" => timestamp,
+             "webhook-id" => hook_id,
+             "webhook-signature" => signature
+           }
+
+      assert_response :no_content
+    end
+  end
+
   test "webhook should handle status_updated event correctly" do
     payload = {
       type: "issue.updated",

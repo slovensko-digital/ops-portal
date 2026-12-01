@@ -102,6 +102,7 @@ sequenceDiagram
 | 200 "nových podnetov PRO" / "novej pochvaly PRO" → ticket.created | `SendNewIssueFromTriageToBackofficeJob` | `CreateNewBackofficeIssueFromTriageJob` | new `OPS-` ticket |
 | 200 "upravených podnetov PRO" → ticket.updated | `SendNewIssueUpdateFromTriageToBackofficeJob` (current RS only) | `UpdateBackofficeIssueFromTriageJob` | ops_state, RS, rs_changed_at, likes, categories, address. Creates the ticket if missing. Zammad `state` untouched |
 | 200 "nových komentárov PRO" → article.created | `ProcessNewActivityFromTriageJob` | `CreateNewBackofficeActivityFromTriageJob` (customer activities only if `receive_customer_activities`) | public note, sender Customer |
+| "OPS - Upravený komentár" → article.updated, RS comment's `hidden` changed (agent in Triage, or the Backoffice toggle coming back) | `UpdatePortalActivityFromTriageJob` → `activity.visibility_changed` (with `hidden`) | `SyncBackofficeArticleVisibilityFromTriageJob` | hide: a public article becomes internal, gets `preferences.ops_hidden_by_agent` and an internal note "Agent Odkazu pre starostu skryl komentár…"; an article already internal (hidden by the RS itself) is left alone. Show: only an article with the flag is made public again, the flag cleared and a note added; if support already published it, only the flag is cleared |
 
 The R-ticket carries the signed preview link (`portal_preview_url`, see
 [03](03-submission-and-triage.md#portal-preview-link)). The API returns it next
@@ -119,6 +120,11 @@ change have it; existing Backoffice tickets were not backfilled.
 | same | same | `UpdateSubtaskFromParentTicketJob` | copies the parent address to subtasks |
 | "OPS - article created" (note on an ops ticket, not by tech user) | same | `ProcessNewBackofficeArticleJob` | `[[podulohy]]` → subtasks; else, if public → `SendNewActivityToTriageFromBackofficeJob` → OPS API POST activity → Triage public note as `ops-rs-<id>` → portal `ResponsibleSubjectComment` |
 | "OPS - article.visibility_changed" (sent from code only when an article's `internal` changes; the 24h window is enforced in Backoffice Zammad, admins are exempt) | same | `ProcessBackofficeArticleVisibilityJob` | if the portal comment already has the same `hidden`, nothing happens; otherwise internal→public / public→internal via Triage article (`update_article_internal!`); the existing Triage → portal sync (`UpdatePortalActivityFromTriageJob`) then hides/shows the portal comment, resets counters and moves `ops_state` (see the RS comment state rule in `06-comments-likes-routing.md`). A public article with no activity yet → `SendNewActivityToTriageFromBackofficeJob` |
+
+An article with `preferences.ops_hidden_by_agent` can't be made public by
+anyone but an Admin (support): `Ops::ArticleHiddenByAgent` checks it in both
+the desktop article update and the new UI's change visibility service, and
+only the tech account can set or clear the flag.
 
 Backoffice staff roles:
 
@@ -139,6 +145,9 @@ rejected. "Resolved" comes only through the portal verification.
   to Triage on save.
 - An RS comment isn't echoed back to its own Backoffice because of the
   article-type allowlist.
+- A visibility change the Connector makes in Backoffice comes back as
+  `article.visibility_changed`, and `ProcessBackofficeArticleVisibilityJob`
+  stops because the portal comment already has the same `hidden`.
 
 If someone edits the "NEMENIŤ" triggers in the Zammad UI (which loses
 `pre_condition` params), loops become possible.
