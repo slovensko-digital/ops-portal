@@ -263,6 +263,10 @@ class ZammadApiClient
     ticket.save
   end
 
+  def ticket_ops_state(ticket_id)
+    @client.ticket.find(ticket_id).ops_state
+  end
+
   def update_article_internal!(article_id, internal)
     raw_api_request(:put, "ticket_articles/#{article_id}", { internal: internal })
   end

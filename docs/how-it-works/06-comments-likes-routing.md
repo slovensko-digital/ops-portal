@@ -30,6 +30,13 @@ Consequences:
 - Triage-side edits of an article body never reach the portal. Only the
   internal/public toggle syncs (`UpdatePortalActivityFromTriageJob` sets
   `hidden`).
+- When an RS comment's `hidden` changes, whether an agent toggled it in Triage
+  or the RS in Backoffice, `UpdatePortalActivityFromTriageJob` also moves the
+  Triage `ops_state` (on `resolution_external_id || triage_external_id`):
+  hiding the only visible RS comment `in_progress` → `sent_to_responsible`,
+  showing one `sent_to_responsible` → `in_progress`, the same as a new RS
+  comment. It reads the current state from Triage, so a state the agent set by
+  hand in the meantime (`closed`, `duplicate`, …) stays.
 
 ## Length limit
 

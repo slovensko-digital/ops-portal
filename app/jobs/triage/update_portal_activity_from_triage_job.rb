@@ -14,5 +14,40 @@ class Triage::UpdatePortalActivityFromTriageJob < ApplicationJob
     # hidden is part of the visible set, so the counters have to follow it
     # even though the activity itself did not change.
     activity_object.issue.reset_counters
+
+    return unless activity_object.is_a?(Issues::ResponsibleSubjectComment)
+
+    sync_issue_state(activity_object, triage_zammad_client)
+  end
+
+  private
+
+  def sync_issue_state(comment, triage_zammad_client)
+    issue = comment.issue
+    ticket_id = issue.resolution_external_id || issue.triage_external_id
+    current_state = triage_zammad_client.ticket_ops_state(ticket_id)
+
+    new_state = comment.hidden ? state_after_hiding(issue, comment, current_state) : state_after_showing(current_state)
+    return unless new_state
+
+    triage_zammad_client.update_ticket!(ticket_id, { "ops_state" => new_state })
+  end
+
+  def state_after_showing(current_state)
+    "in_progress" if current_state == "sent_to_responsible"
+  end
+
+  def state_after_hiding(issue, comment, current_state)
+    return unless current_state == "in_progress"
+    return if other_visible_responsible_subject_comment?(issue, comment)
+
+    "sent_to_responsible"
+  end
+
+  def other_visible_responsible_subject_comment?(issue, comment)
+    issue.comments
+      .where(type: Issues::ResponsibleSubjectComment.name, hidden: false)
+      .where.not(id: comment.id)
+      .exists?
   end
 end

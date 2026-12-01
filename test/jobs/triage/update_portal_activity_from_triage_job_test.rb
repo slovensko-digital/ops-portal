@@ -74,4 +74,72 @@ class Triage::UpdatePortalActivityFromTriageJobTest < ActiveJob::TestCase
     assert_equal "Ticket not found", error.message
     assert_no_enqueued_jobs
   end
+
+  test "hiding the only visible responsible subject comment reverts the issue state" do
+    responsible_subject_comment
+    client = triage_client(internal: true, ops_state: "in_progress")
+    client.expect :update_ticket!, nil, [ 3, { "ops_state" => "sent_to_responsible" } ]
+
+    Triage::UpdatePortalActivityFromTriageJob.new.perform(3, "17", triage_zammad_client: client)
+
+    assert_mock client
+  end
+
+  test "hiding keeps the state when another visible responsible subject comment remains" do
+    responsible_subject_comment
+    responsible_subject_comment(triage_external_id: 18)
+    client = triage_client(internal: true, ops_state: "in_progress")
+
+    Triage::UpdatePortalActivityFromTriageJob.new.perform(3, "17", triage_zammad_client: client)
+
+    assert_mock client
+  end
+
+  test "hiding does not override a state the agent already changed" do
+    responsible_subject_comment
+    client = triage_client(internal: true, ops_state: "closed")
+
+    Triage::UpdatePortalActivityFromTriageJob.new.perform(3, "17", triage_zammad_client: client)
+
+    assert_mock client
+  end
+
+  test "showing a responsible subject comment advances sent_to_responsible to in_progress" do
+    responsible_subject_comment(hidden: true)
+    client = triage_client(internal: false, ops_state: "sent_to_responsible")
+    client.expect :update_ticket!, nil, [ 3, { "ops_state" => "in_progress" } ]
+
+    Triage::UpdatePortalActivityFromTriageJob.new.perform(3, "17", triage_zammad_client: client)
+
+    assert_mock client
+  end
+
+  test "showing leaves an unresolved issue alone" do
+    responsible_subject_comment(hidden: true)
+    client = triage_client(internal: false, ops_state: "unresolved")
+
+    Triage::UpdatePortalActivityFromTriageJob.new.perform(3, "17", triage_zammad_client: client)
+
+    assert_mock client
+  end
+
+  private
+
+  def responsible_subject_comment(triage_external_id: 17, hidden: false)
+    Issues::ResponsibleSubjectComment.create!(
+      text: "Odpoveď zodpovedného subjektu.",
+      responsible_subject_author: responsible_subjects(:one),
+      triage_external_id: triage_external_id,
+      hidden: hidden,
+      activity: Issues::CommentActivity.new(issue: issues(:two))
+    )
+  end
+
+  # issue two resolves in triage ticket 3
+  def triage_client(internal:, ops_state:)
+    client = Minitest::Mock.new
+    client.expect :find_article, [ Object.new, OpenStruct.new(internal: internal) ], [ 3, "17" ]
+    client.expect :ticket_ops_state, ops_state, [ 3 ]
+    client
+  end
 end

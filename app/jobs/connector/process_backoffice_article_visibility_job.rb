@@ -19,32 +19,5 @@ class Connector::ProcessBackofficeArticleVisibilityJob < ApplicationJob
     return if comment&.hidden == hidden
 
     triage_zammad_client.update_article_internal!(triage_article_id, hidden)
-    sync_issue_state(comment, hidden, triage_zammad_client) if comment
-  end
-
-  def sync_issue_state(comment, hidden, triage_zammad_client)
-    issue = comment.issue
-    new_state = hidden ? state_after_hiding(issue, comment) : state_after_showing(issue)
-    return unless new_state
-
-    triage_zammad_client.update_ticket!(issue.resolution_external_id || issue.triage_external_id, { "ops_state" => new_state })
-  end
-
-  def state_after_showing(issue)
-    "in_progress" if issue.state&.key == "sent_to_responsible"
-  end
-
-  def state_after_hiding(issue, comment)
-    return unless issue.state&.key == "in_progress"
-    return if other_visible_responsible_subject_comment?(issue, comment)
-
-    "sent_to_responsible"
-  end
-
-  def other_visible_responsible_subject_comment?(issue, comment)
-    issue.comments
-      .where(type: Issues::ResponsibleSubjectComment.name, hidden: false)
-      .where.not(id: comment.id)
-      .exists?
   end
 end

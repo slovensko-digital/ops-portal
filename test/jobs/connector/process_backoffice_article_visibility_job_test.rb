@@ -24,28 +24,7 @@ class Connector::ProcessBackofficeArticleVisibilityJobTest < ActiveJob::TestCase
     client
   end
 
-  test "hides the triage article and reverts the issue state when the only visible comment is hidden" do
-    triage_client = Minitest::Mock.new
-    triage_client.expect :update_article_internal!, nil, [ 7, true ]
-    triage_client.expect :update_ticket!, nil, [ 3, { "ops_state" => "sent_to_responsible" } ]
-
-    Connector::ProcessBackofficeArticleVisibilityJob.perform_now(
-      @tenant, "123", "9",
-      zammad_api_client: backoffice_client(backoffice_article(internal: true)),
-      triage_zammad_client: triage_client
-    )
-
-    assert_mock triage_client
-  end
-
-  test "hides the triage article but leaves the state alone when another visible comment remains" do
-    Issues::ResponsibleSubjectComment.create!(
-      text: "Ďalšia odpoveď zodpovedného subjektu.",
-      responsible_subject_author: responsible_subjects(:one),
-      triage_external_id: 8,
-      activity: Issues::CommentActivity.new(issue: @issue)
-    )
-
+  test "hides the triage article when the comment is hidden in backoffice" do
     triage_client = Minitest::Mock.new
     triage_client.expect :update_article_internal!, nil, [ 7, true ]
 
@@ -58,26 +37,8 @@ class Connector::ProcessBackofficeArticleVisibilityJobTest < ActiveJob::TestCase
     assert_mock triage_client
   end
 
-  test "shows the triage article and advances the issue state when an internal comment becomes public" do
+  test "shows the triage article when an internal comment becomes public" do
     @comment.update!(hidden: true)
-    @issue.update!(state: issues_states(:sent_to_responsible))
-
-    triage_client = Minitest::Mock.new
-    triage_client.expect :update_article_internal!, nil, [ 7, false ]
-    triage_client.expect :update_ticket!, nil, [ 3, { "ops_state" => "in_progress" } ]
-
-    Connector::ProcessBackofficeArticleVisibilityJob.perform_now(
-      @tenant, "123", "9",
-      zammad_api_client: backoffice_client(backoffice_article(internal: false)),
-      triage_zammad_client: triage_client
-    )
-
-    assert_mock triage_client
-  end
-
-  test "shows the triage article but leaves an unresolved issue alone" do
-    @comment.update!(hidden: true)
-    @issue.update!(state: issues_states(:unresolved))
 
     triage_client = Minitest::Mock.new
     triage_client.expect :update_article_internal!, nil, [ 7, false ]
@@ -134,7 +95,6 @@ class Connector::ProcessBackofficeArticleVisibilityJobTest < ActiveJob::TestCase
   test "propagates a visibility change made after the 24 hour window" do
     triage_client = Minitest::Mock.new
     triage_client.expect :update_article_internal!, nil, [ 7, true ]
-    triage_client.expect :update_ticket!, nil, [ 3, { "ops_state" => "sent_to_responsible" } ]
 
     Connector::ProcessBackofficeArticleVisibilityJob.perform_now(
       @tenant, "123", "9",
