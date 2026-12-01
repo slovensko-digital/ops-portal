@@ -85,7 +85,8 @@ PREVIEW_ROOT=.. PREVIEW_PROXY=none preview/preview down local
   `ROLLBAR_ACCESS_TOKEN` and the variables `GOOGLE_CLIENT_ID`, `FACEBOOK_APP_ID`, `ADMIN_EMAILS` (the values of
   staging, except the two passwords).
 - The labels `preview` and `preview-reset`.
-- The first `up` installs docker compose for the user `kamal` (`~/.docker/cli-plugins`), the server has none.
+- The first `up` installs the docker compose and buildx plugins for the user `kamal` (`~/.docker/cli-plugins`), the
+  server has neither. Without buildx the Backoffice's Dockerfile does not build.
 
 ## Not yet
 

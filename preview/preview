@@ -17,6 +17,7 @@
 set -euo pipefail
 
 COMPOSE_VERSION=v5.6.0
+BUILDX_VERSION=v0.37.2
 DOMAIN=${PREVIEW_DOMAIN:-ops.dev.slovensko.digital}
 MAX_ENVS=${PREVIEW_MAX_ENVS:-5}
 PROXY=${PREVIEW_PROXY:-kamal-proxy}
@@ -32,15 +33,23 @@ usage() {
   exit 1
 }
 
-# the server has no docker compose plugin, it goes to ~/.docker/cli-plugins, only for the user kamal
-ensure_compose() {
-  docker compose version >/dev/null 2>&1 && return
-  log "Installing docker compose $COMPOSE_VERSION to ~/.docker/cli-plugins"
+# The server has neither the docker compose nor the buildx plugin, they go to ~/.docker/cli-plugins, only for the
+# user kamal. Without buildx compose falls back to the classic builder, which fails on the Backoffice's Dockerfile.
+install_plugin() {
+  local name=$1 url=$2
+  log "Installing docker $name to ~/.docker/cli-plugins"
   mkdir -p ~/.docker/cli-plugins
-  curl -fsSL "https://github.com/docker/compose/releases/download/$COMPOSE_VERSION/docker-compose-linux-$(uname -m)" \
-    -o ~/.docker/cli-plugins/docker-compose
-  chmod +x ~/.docker/cli-plugins/docker-compose
-  docker compose version
+  curl -fsSL "$url" -o ~/.docker/cli-plugins/docker-"$name"
+  chmod +x ~/.docker/cli-plugins/docker-"$name"
+}
+
+ensure_compose() {
+  docker compose version >/dev/null 2>&1 \
+    || install_plugin compose "https://github.com/docker/compose/releases/download/$COMPOSE_VERSION/docker-compose-linux-$(uname -m)"
+  local arch
+  arch=$(uname -m | sed 's/x86_64/amd64/; s/aarch64/arm64/')
+  docker buildx version >/dev/null 2>&1 \
+    || install_plugin buildx "https://github.com/docker/buildx/releases/download/$BUILDX_VERSION/buildx-$BUILDX_VERSION.linux-$arch"
 }
 
 set_env() {
@@ -104,8 +113,13 @@ write_compose_env() {
     # the secrets of the GitHub environment "preview", see preview/README.md
     if [ -f "$ROOT/ci.env" ]; then cat "$ROOT/ci.env"; fi
   } > "$ENV_FILE"
-  grep -q '^PORTAL_PASSWORD=.' "$ENV_FILE" || echo "PORTAL_PASSWORD=preview" >> "$ENV_FILE"
-  grep -q '^ZAMMAD_ADMIN_PASSWORD=.' "$ENV_FILE" || echo "ZAMMAD_ADMIN_PASSWORD=PASSword123" >> "$ENV_FILE"
+  local name
+  for name in PORTAL_PASSWORD ZAMMAD_ADMIN_PASSWORD; do
+    grep -q "^$name=." "$ENV_FILE" && continue
+    # public URLs need real passwords, the GitHub environment "preview" has them
+    [ "$PROXY" = none ] || die "No $name in ci.env, set the secret $name in the GitHub environment preview"
+    echo "$name=PASSword123" >> "$ENV_FILE"
+  done
 }
 
 # hides the secrets of the environment in the output, the workflow's log is public
