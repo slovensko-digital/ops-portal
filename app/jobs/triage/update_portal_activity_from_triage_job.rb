@@ -8,37 +8,43 @@ class Triage::UpdatePortalActivityFromTriageJob < ApplicationJob
     _ticket, article = triage_zammad_client.find_article(ticket_id, article_id)
     return Rails.logger.info("Article ticket_id: #{ticket_id}, article_id: #{article_id} not found") unless article
 
-    return if activity_object.hidden == article.internal
+    hidden = article.internal
+    return if activity_object.hidden == hidden
 
-    activity_object.update!(hidden: article.internal)
+    responsible_subject_comment = activity_object.is_a?(Issues::ResponsibleSubjectComment)
+    # before saving hidden: a retry after a failed Triage call stops at the check above otherwise
+    sync_issue_state(activity_object, hidden, triage_zammad_client) if responsible_subject_comment
+    clients = responsible_subject_comment ? clients_to_notify(activity_object, article, triage_zammad_client) : []
+
+    # the webhook is enqueued with hidden, so the Connector never sees an event the portal hasn't stored yet
+    ActiveRecord::Base.transaction do
+      activity_object.update!(hidden: hidden)
+      clients.each do |client|
+        webhook_client.new(client).activity_visibility_changed(activity_object.issue.triage_external_id, activity_object.triage_external_id, hidden: hidden)
+      end
+    end
     # hidden is part of the visible set, so the counters have to follow it
     # even though the activity itself did not change.
     activity_object.issue.reset_counters
-
-    return unless activity_object.is_a?(Issues::ResponsibleSubjectComment)
-
-    sync_issue_state(activity_object, triage_zammad_client)
-    notify_clients(activity_object, webhook_client)
   end
 
   private
 
-  def notify_clients(comment, webhook_client)
-    issue = comment.issue
-    responsible_subject = issue.responsible_subject
-    return unless responsible_subject&.pro?
+  def clients_to_notify(comment, article, triage_zammad_client)
+    responsible_subject = comment.issue.responsible_subject
+    return [] unless responsible_subject&.pro?
+    # the portal's own changes come from Backoffice, which already has them
+    return [] if article.updated_by_id == triage_zammad_client.current_user_id
 
-    responsible_subject.clients.each do |client|
-      webhook_client.new(client).activity_visibility_changed(issue.triage_external_id, comment.triage_external_id, hidden: comment.hidden)
-    end
+    responsible_subject.clients.to_a
   end
 
-  def sync_issue_state(comment, triage_zammad_client)
+  def sync_issue_state(comment, hidden, triage_zammad_client)
     issue = comment.issue
     ticket_id = issue.resolution_external_id || issue.triage_external_id
     current_state = triage_zammad_client.ticket_ops_state(ticket_id)
 
-    new_state = comment.hidden ? state_after_hiding(issue, comment, current_state) : state_after_showing(current_state)
+    new_state = hidden ? state_after_hiding(issue, comment, current_state) : state_after_showing(current_state)
     return unless new_state
 
     triage_zammad_client.update_ticket!(ticket_id, { "ops_state" => new_state })

@@ -263,6 +263,10 @@ class ZammadApiClient
     ticket.save
   end
 
+  def current_user_id
+    @current_user_id ||= raw_api_request(:get, "users/me")["id"]
+  end
+
   def ticket_ops_state(ticket_id)
     @client.ticket.find(ticket_id).ops_state
   end

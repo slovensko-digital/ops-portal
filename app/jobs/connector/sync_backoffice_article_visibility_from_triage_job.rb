@@ -2,6 +2,8 @@ class Connector::SyncBackofficeArticleVisibilityFromTriageJob < ApplicationJob
   def perform(tenant, activity_id, hidden, zammad_api_client: Connector::BackofficeZammadEnvironment.client(tenant))
     article_id = tenant.activities.find_by(triage_external_id: activity_id)&.backoffice_external_id
     return unless article_id
+    # events can arrive out of order; only the one matching the portal's current state counts
+    return if stale?(activity_id, hidden)
 
     article = zammad_api_client.find_article(article_id)
 
@@ -13,6 +15,11 @@ class Connector::SyncBackofficeArticleVisibilityFromTriageJob < ApplicationJob
   end
 
   private
+
+  def stale?(activity_id, hidden)
+    comment = Issues::ResponsibleSubjectComment.find_by(triage_external_id: activity_id)
+    comment.present? && comment.hidden != hidden
+  end
 
   def hide(article_id, article, zammad_api_client)
     zammad_api_client.update_article_visibility!(article_id, internal: true, hidden_by_agent: true)

@@ -127,9 +127,11 @@ class Triage::UpdatePortalActivityFromTriageJobTest < ActiveJob::TestCase
     issues(:two).update!(responsible_subject: responsible_subjects(:pro))
     responsible_subject_comment
     client = triage_client(internal: true, ops_state: "closed")
+    client.expect :current_user_id, PORTAL_API_USER_ID
 
     Triage::UpdatePortalActivityFromTriageJob.new.perform(3, "17", triage_zammad_client: client)
 
+    assert_mock client
     _client, _webhook_id, payload = last_enqueued_arguments(Triage::FireWebhookJob)
     assert_equal "activity.visibility_changed", payload[:type]
     assert_equal({ subject_id: clients(:pro_backoffice).id, issue_id: 2, activity_id: 17, hidden: true }, payload[:data])
@@ -139,9 +141,11 @@ class Triage::UpdatePortalActivityFromTriageJobTest < ActiveJob::TestCase
     issues(:two).update!(responsible_subject: responsible_subjects(:pro))
     responsible_subject_comment(hidden: true)
     client = triage_client(internal: false, ops_state: "closed")
+    client.expect :current_user_id, PORTAL_API_USER_ID
 
     Triage::UpdatePortalActivityFromTriageJob.new.perform(3, "17", triage_zammad_client: client)
 
+    assert_mock client
     _client, _webhook_id, payload = last_enqueued_arguments(Triage::FireWebhookJob)
     assert_equal({ subject_id: clients(:pro_backoffice).id, issue_id: 2, activity_id: 17, hidden: false }, payload[:data])
   end
@@ -156,7 +160,42 @@ class Triage::UpdatePortalActivityFromTriageJobTest < ActiveJob::TestCase
     end
   end
 
+  test "a visibility change the portal made itself fires no webhook" do
+    issues(:two).update!(responsible_subject: responsible_subjects(:pro))
+    responsible_subject_comment
+    client = triage_client(internal: true, ops_state: "closed", updated_by_id: PORTAL_API_USER_ID)
+    client.expect :current_user_id, PORTAL_API_USER_ID
+
+    assert_no_enqueued_jobs(only: Triage::FireWebhookJob) do
+      Triage::UpdatePortalActivityFromTriageJob.new.perform(3, "17", triage_zammad_client: client)
+    end
+    assert_mock client
+  end
+
+  test "a failed state update is applied when the job runs again" do
+    comment = responsible_subject_comment
+    failing_client = Minitest::Mock.new
+    failing_client.expect :find_article, [ Object.new, OpenStruct.new(internal: true, updated_by_id: AGENT_ID) ], [ 3, "17" ]
+    failing_client.expect(:ticket_ops_state, nil) { |_ticket_id| raise Faraday::TimeoutError }
+
+    assert_raises(Faraday::TimeoutError) do
+      Triage::UpdatePortalActivityFromTriageJob.new.perform(3, "17", triage_zammad_client: failing_client)
+    end
+    assert_not comment.reload.hidden
+
+    client = triage_client(internal: true, ops_state: "in_progress")
+    client.expect :update_ticket!, nil, [ 3, { "ops_state" => "sent_to_responsible" } ]
+
+    Triage::UpdatePortalActivityFromTriageJob.new.perform(3, "17", triage_zammad_client: client)
+
+    assert_mock client
+    assert comment.reload.hidden
+  end
+
   private
+
+  AGENT_ID = 3
+  PORTAL_API_USER_ID = 5
 
   def responsible_subject_comment(triage_external_id: 17, hidden: false)
     Issues::ResponsibleSubjectComment.create!(
@@ -169,9 +208,9 @@ class Triage::UpdatePortalActivityFromTriageJobTest < ActiveJob::TestCase
   end
 
   # issue two resolves in triage ticket 3
-  def triage_client(internal:, ops_state:)
+  def triage_client(internal:, ops_state:, updated_by_id: AGENT_ID)
     client = Minitest::Mock.new
-    client.expect :find_article, [ Object.new, OpenStruct.new(internal: internal) ], [ 3, "17" ]
+    client.expect :find_article, [ Object.new, OpenStruct.new(internal: internal, updated_by_id: updated_by_id) ], [ 3, "17" ]
     client.expect :ticket_ops_state, ops_state, [ 3 ]
     client
   end

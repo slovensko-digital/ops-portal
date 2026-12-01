@@ -75,6 +75,21 @@ class Connector::SyncBackofficeArticleVisibilityFromTriageJobTest < ActiveJob::T
     assert_mock client
   end
 
+  test "ignores a stale event the portal has already moved past" do
+    Issues::ResponsibleSubjectComment.create!(
+      text: "Odpoveď zodpovedného subjektu.",
+      responsible_subject_author: responsible_subjects(:one),
+      triage_external_id: 17,
+      hidden: false,
+      activity: Issues::CommentActivity.new(issue: issues(:two))
+    )
+    client = Minitest::Mock.new
+
+    perform(true, client)
+
+    assert_mock client
+  end
+
   test "does nothing without an activity mapping" do
     client = Minitest::Mock.new
 
