@@ -113,6 +113,19 @@ jobs:
             [ -n "${!name}" ] && printf "%s='%s'\n" "$name" "${!name}"
           done | ssh "$SERVER" "umask 077; cat > previews/$ID/ci.env"
 
+      # where kamal-proxy reads the custom certificates of Kamal apps, see "Wildcard certificate" in preview/README.md
+      - name: Copy the wildcard certificate to the server
+        env:
+          CERTIFICATE_PEM: ${{ secrets.PREVIEW_TLS_CERTIFICATE_PEM }}
+          PRIVATE_KEY_PEM: ${{ secrets.PREVIEW_TLS_PRIVATE_KEY_PEM }}
+        run: |
+          # optional, without it each host name gets its own Let's Encrypt certificate
+          if [ -z "$CERTIFICATE_PEM" ] || [ -z "$PRIVATE_KEY_PEM" ]; then exit 0; fi
+          tls=.kamal/proxy/apps-config/ops-previews/tls
+          printf '%s\n' "$CERTIFICATE_PEM" | ssh "$SERVER" "mkdir -p $tls && cat > $tls/cert.pem.new && mv $tls/cert.pem.new $tls/cert.pem"
+          # readable by kamal-proxy's user, as Kamal uploads them
+          printf '%s\n' "$PRIVATE_KEY_PEM" | ssh "$SERVER" "cat > $tls/key.pem.new && chmod 644 $tls/key.pem.new && mv $tls/key.pem.new $tls/key.pem"
+
       - name: Start the environment
         id: preview
         env:
@@ -142,6 +155,7 @@ jobs:
             const fs = require('fs')
             const log = fs.existsSync('preview.log') ? fs.readFileSync('preview.log', 'utf8') : ''
             if (process.env.STATUS === 'failed' && log.includes('PREVIEW_LIMIT_REACHED')) process.env.STATUS = 'limit'
+            process.env.LOG = log
             await require('./ops-portal/preview/comment.js')({ github, context })
 
       - name: Fail when the environment did not start

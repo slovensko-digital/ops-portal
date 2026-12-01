@@ -50,8 +50,9 @@ Triage and the Backoffice run the branch of the same name as the PR's in their r
   first start of an environment,
 - the first start seeds the portal (`db:prepare`, the sample data with `SEED_SAMPLE_DATA=1`) and runs
   `bin/activate-seeded-municipalities`, Malacky becomes PRO with its Backoffice,
-- the existing kamal-proxy of the server gets the routes and their Let's Encrypt certificates, one per host name.
-  The wildcard DNS record `*.ops.dev.slovensko.digital` points to the server already.
+- the existing kamal-proxy of the server gets the routes, with the wildcard certificate (see below) or, without it,
+  a Let's Encrypt certificate per host name. The wildcard DNS record `*.ops.dev.slovensko.digital` points to the
+  server already.
 
 The images are built on the server and stay there, nothing is pushed to the registry. Docker's layer cache on the
 server makes a commit that changes no gems quick.
@@ -83,10 +84,41 @@ PREVIEW_ROOT=.. PREVIEW_PROXY=none preview/preview down local
   `ZAMMAD_ADMIN_PASSWORD`, `ANTHROPIC_API_KEY`, `GEMINI_API_KEY`, `GOOGLE_CLIENT_SECRET`, `FACEBOOK_APP_SECRET`,
   `AWS_S3_ACCESS_KEY_ID`, `AWS_S3_SECRET_ACCESS_KEY`, `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY`,
   `ROLLBAR_ACCESS_TOKEN` and the variables `GOOGLE_CLIENT_ID`, `FACEBOOK_APP_ID`, `ADMIN_EMAILS` (the values of
-  staging, except the two passwords).
+  staging, except the two passwords). Optionally the wildcard certificate, see below.
 - The labels `preview` and `preview-reset`.
 - The first `up` installs the docker compose and buildx plugins for the user `kamal` (`~/.docker/cli-plugins`), the
   server has neither. Without buildx the Backoffice's Dockerfile does not build.
+
+## Wildcard certificate
+
+All the environments share one certificate for `*.ops.dev.slovensko.digital`, so a new PR doesn't take new Let's
+Encrypt certificates (at most 50 a week for all of `slovensko.digital`, production included). It is renewed by hand,
+on purpose: no API key of the DNS (Websupport, it has production records too) is on the dev server or in GitHub.
+
+It lasts 90 days, renew it in about 2 months. Two weeks before it expires the PR comments warn. An expired one or none
+at all is no outage: the environments then get a Let's Encrypt certificate per host name.
+
+1. Get it, with the DNS-01 challenge, on your computer:
+
+   ```bash
+   mkdir le && docker run -it --rm -v "$PWD/le:/etc/letsencrypt" certbot/certbot certonly --manual \
+     --preferred-challenges dns -d '*.ops.dev.slovensko.digital' --agree-tos --no-eff-email -m <team email>
+   ```
+
+2. certbot shows a value for the TXT record `_acme-challenge.ops.dev.slovensko.digital`. Add it in the Websupport
+   administration, wait until `dig +short TXT _acme-challenge.ops.dev.slovensko.digital` shows it, press Enter.
+3. Put it in the GitHub environment `preview`, then delete `le/` and the TXT record:
+
+   ```bash
+   R=slovensko-digital/ops-portal
+   gh secret set PREVIEW_TLS_CERTIFICATE_PEM --env preview -R $R < le/live/ops.dev.slovensko.digital/fullchain.pem
+   gh secret set PREVIEW_TLS_PRIVATE_KEY_PEM --env preview -R $R < le/live/ops.dev.slovensko.digital/privkey.pem
+   rm -rf le
+   ```
+
+The next run of each PR's preview takes it (a commit, or "Re-run jobs" of its last Preview run). The workflow copies it
+to `~/.kamal/proxy/apps-config/ops-previews/tls/` on the server, where kamal-proxy reads the custom certificates of
+Kamal apps.
 
 ## Not yet
 
@@ -95,4 +127,3 @@ PREVIEW_ROOT=.. PREVIEW_PROXY=none preview/preview down local
 - Environments for PRs in ops-triage-zammad and ops-backoffice-saas (`t<PR>`, `b<PR>`), and updating `p<PR>` when its
   Triage or Backoffice branch gets a commit.
 - Sleeping after an hour without use.
-- One wildcard certificate (DNS-01) instead of one per host name.

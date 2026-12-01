@@ -22,6 +22,11 @@ DOMAIN=${PREVIEW_DOMAIN:-ops.dev.slovensko.digital}
 MAX_ENVS=${PREVIEW_MAX_ENVS:-5}
 PROXY=${PREVIEW_PROXY:-kamal-proxy}
 PREVIEWS_DIR=${PREVIEWS_DIR:-$HOME/previews}
+# The wildcard certificate of *.$DOMAIN, renewed by hand (preview/README.md). The workflow writes it to the directory
+# kamal-proxy has mounted for the custom certificates of Kamal apps. Without it each host name gets its own Let's
+# Encrypt certificate.
+TLS_DIR=$HOME/.kamal/proxy/apps-config/ops-previews/tls
+TLS_PROXY_DIR=/home/kamal-proxy/.apps-config/ops-previews/tls
 # the first start runs zammad-init twice (Triage, Backoffice), it takes minutes
 TIMEOUT=$((25 * 60))
 
@@ -188,17 +193,47 @@ proxy() {
 }
 
 # kamal-proxy reaches the containers on the network of the environment, by their names
+# the wildcard certificate when it is there, valid and for *.$DOMAIN, and kamal-proxy sees its directory
+TLS_ARGS=()
+pick_certificate() {
+  local cert=$TLS_DIR/cert.pem key=$TLS_DIR/key.pem
+  if [ ! -s "$cert" ] || [ ! -s "$key" ]; then
+    log "No wildcard certificate, Let's Encrypt issues one per host name"
+    return
+  fi
+  if ! openssl x509 -in "$cert" -noout -checkend 0 >/dev/null; then
+    echo "PREVIEW_TLS_EXPIRED"
+    log "The wildcard certificate expired, Let's Encrypt issues one per host name. Renew it, see preview/README.md"
+    return
+  fi
+  if ! openssl x509 -in "$cert" -noout -ext subjectAltName | grep -qF "*.$DOMAIN"; then
+    log "The wildcard certificate is not for *.$DOMAIN, Let's Encrypt issues one per host name"
+    return
+  fi
+  if ! docker inspect -f '{{range .Mounts}}{{.Destination}} {{end}}' kamal-proxy | grep -q '/home/kamal-proxy/.apps-config'; then
+    log "kamal-proxy has no apps-config volume (an older Kamal booted it), Let's Encrypt issues one per host name"
+    return
+  fi
+  # two weeks before, the PR comment says it too
+  if ! openssl x509 -in "$cert" -noout -checkend $((14 * 24 * 3600)) >/dev/null; then
+    echo "PREVIEW_TLS_EXPIRES_SOON $(openssl x509 -in "$cert" -noout -enddate | cut -d= -f2)"
+  fi
+  log "Wildcard certificate, valid until $(openssl x509 -in "$cert" -noout -enddate | cut -d= -f2)"
+  TLS_ARGS=(--tls-certificate-path "$TLS_PROXY_DIR/cert.pem" --tls-private-key-path "$TLS_PROXY_DIR/key.pem")
+}
+
 route() {
   local service=$1 target=$2 host=$3 health=$4
   shift 4
   log "https://$host$( [ $# -gt 0 ] && echo "/ws" ) -> $target"
-  proxy deploy "$service" --target "$target" --host "$host" --tls --health-check-path "$health" \
+  proxy deploy "$service" --target "$target" --host "$host" --tls "${TLS_ARGS[@]}" --health-check-path "$health" \
     --deploy-timeout 120s "$@" >/dev/null
 }
 
 routes() {
   [ "$PROXY" = none ] && return
   docker network connect "$NETWORK" kamal-proxy 2>/dev/null || true
+  pick_certificate
   route "$PROJECT-portal" "$PROJECT-portal-web-1:3000" "$ID.$DOMAIN" /up
   route "$PROJECT-triage" "$PROJECT-triage-zammad-railsserver-1:3000" "$ID-triage.$DOMAIN" /
   route "$PROJECT-triage-ws" "$PROJECT-triage-zammad-websocket-1:6042" "$ID-triage.$DOMAIN" /healthcheck \
