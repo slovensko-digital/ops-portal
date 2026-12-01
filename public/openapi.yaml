@@ -8,6 +8,7 @@ info:
     The application sends webhook notifications to external integrations when certain events occur related to the *Responsible Subject* of hte integration.
     - `issue.created`
     - `activity.created`
+    - `activity.visibility_changed`
     - `issue.updated`
 
     Webhooks are implemented according to the [Standard Webhooks specification](https://github.com/standard-webhooks/standard-webhooks/blob/main/spec/standard-webhooks.md) - HTTP POST method and ECDSA (v1a) signatures.
@@ -900,6 +901,7 @@ components:
           enum:
             - issue.created
             - activity.created
+            - activity.visibility_changed
             - issue.updated
           description: Type of webhook event
         timestamp:
@@ -919,7 +921,7 @@ components:
               description: Issue identifier (required for all event types)
             activity_id:
               type: string
-              description: Activity identifier (required for activity.created events)
+              description: Activity identifier (required for activity.created and activity.visibility_changed events)
             activity_type:
               type: string
               description: |
@@ -932,6 +934,11 @@ components:
                 - unknown_user_portal_comment
                 - user_portal_comment
                 - agent_portal_comment
+            hidden:
+              type: boolean
+              description: |
+                Whether the activity is now hidden from the public (for activity.visibility_changed events).
+                Sent whenever a responsible subject's comment is hidden or shown.
 
   securitySchemes:
     JWT:

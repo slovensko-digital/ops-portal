@@ -123,6 +123,39 @@ class Triage::UpdatePortalActivityFromTriageJobTest < ActiveJob::TestCase
     assert_mock client
   end
 
+  test "hiding a pro subject's comment notifies its clients" do
+    issues(:two).update!(responsible_subject: responsible_subjects(:pro))
+    responsible_subject_comment
+    client = triage_client(internal: true, ops_state: "closed")
+
+    Triage::UpdatePortalActivityFromTriageJob.new.perform(3, "17", triage_zammad_client: client)
+
+    _client, _webhook_id, payload = last_enqueued_arguments(Triage::FireWebhookJob)
+    assert_equal "activity.visibility_changed", payload[:type]
+    assert_equal({ subject_id: clients(:pro_backoffice).id, issue_id: 2, activity_id: 17, hidden: true }, payload[:data])
+  end
+
+  test "showing a pro subject's comment notifies its clients with hidden false" do
+    issues(:two).update!(responsible_subject: responsible_subjects(:pro))
+    responsible_subject_comment(hidden: true)
+    client = triage_client(internal: false, ops_state: "closed")
+
+    Triage::UpdatePortalActivityFromTriageJob.new.perform(3, "17", triage_zammad_client: client)
+
+    _client, _webhook_id, payload = last_enqueued_arguments(Triage::FireWebhookJob)
+    assert_equal({ subject_id: clients(:pro_backoffice).id, issue_id: 2, activity_id: 17, hidden: false }, payload[:data])
+  end
+
+  test "a non pro subject's comment fires no webhook" do
+    issues(:two).update!(responsible_subject: responsible_subjects(:one))
+    responsible_subject_comment
+    client = triage_client(internal: true, ops_state: "closed")
+
+    assert_no_enqueued_jobs(only: Triage::FireWebhookJob) do
+      Triage::UpdatePortalActivityFromTriageJob.new.perform(3, "17", triage_zammad_client: client)
+    end
+  end
+
   private
 
   def responsible_subject_comment(triage_external_id: 17, hidden: false)
