@@ -66,7 +66,7 @@ here() {
 }
 
 # Runs this script on the server with the same arguments and settings. The script goes as base64, safe in any shell
-# there. A terminal gets ssh -t (console, logs -f), a pipe doesn't (logs | grep).
+# there. A terminal gets ssh -t (console, logs -f), a pipe doesn't (logs | grep). LogLevel=ERROR: no "Connection to … closed."
 on_server() {
   local tty="" vars="" name script
   if [ -t 0 ] && [ -t 1 ]; then tty=-t; fi
@@ -74,7 +74,7 @@ on_server() {
     if [ -n "${!name:-}" ]; then vars="$vars $name=$(printf %q "${!name}")"; fi
   done
   script=$(base64 < "$0" | tr -d '\n')
-  exec ssh $tty "$SERVER" "$vars bash -c \"\$(echo $script | base64 -d)\" bin/preview $(printf '%q ' "$@")"
+  exec ssh $tty -o LogLevel=ERROR "$SERVER" "$vars bash -c \"\$(echo $script | base64 -d)\" bin/preview $(printf '%q ' "$@")"
 }
 
 # The server has neither the docker compose nor the buildx plugin, they go to ~/.docker/cli-plugins, only for the
@@ -268,7 +268,8 @@ check_name() {
   [ "$PROXY" = none ] && return
   # the hosts in kamal-proxy's routes, of the services that are not this environment's
   local taken
-  taken=$(docker exec kamal-proxy kamal-proxy list | awk -v hosts="$(hosts | xargs)" -v own="$(services | xargs)" '
+  # kamal-proxy list colors its output also into a pipe, without the colors the fields are the plain names
+  taken=$(docker exec kamal-proxy kamal-proxy list | sed "s/$(printf '\033')\\[[0-9;]*m//g" | awk -v hosts="$(hosts | xargs)" -v own="$(services | xargs)" '
     BEGIN { split(hosts, h, " "); for (i in h) mine[h[i]] = 1; split(own, o, " "); for (i in o) ours[o[i]] = 1 }
     !($1 in ours) { for (i = 2; i <= NF; i++) { n = split($i, p, ","); for (j = 1; j <= n; j++) if (p[j] in mine) print p[j] " (" $1 ")" } }' \
     | sort -u | xargs)
