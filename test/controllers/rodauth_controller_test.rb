@@ -55,6 +55,29 @@ class RodauthControllerTest < ActionDispatch::IntegrationTest
     assert_equal new_email, user.reload.email
   end
 
+  test "Google SSO in a preview environment starts the state with the environment's subdomain" do
+    host! "p319.ops.dev.slovensko.digital"
+
+    ENV["GOOGLE_REDIRECT_URI"] = "https://login.ops.dev.slovensko.digital/auth/google/callback"
+    post "/auth/google"
+
+    assert_response :redirect
+    state = Rack::Utils.parse_query(URI(response.location).query).fetch("state")
+    assert_match(/\Ap319\.\h{48}\z/, state)
+  ensure
+    ENV.delete("GOOGLE_REDIRECT_URI")
+  end
+
+  test "Google SSO outside a preview environment keeps OmniAuth's state" do
+    host! "p319.ops.dev.slovensko.digital"
+
+    post "/auth/google"
+
+    assert_response :redirect
+    state = Rack::Utils.parse_query(URI(response.location).query).fetch("state")
+    assert_match(/\A\h{48}\z/, state)
+  end
+
   test "Google SSO creates a citizen with the Google profile name" do
     email = "google-user-#{SecureRandom.hex(4)}@example.com"
     uid = "google-uid-#{SecureRandom.hex(4)}"

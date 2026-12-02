@@ -60,6 +60,7 @@ gh workflow run preview-environment.yml -R slovensko-digital/ops-portal -f name=
   `ADMIN_EMAILS` (the GitHub environment `preview`) with the same password, verified, with the terms accepted, and
   admins (GoodJob at `/admin/good_job`). They are seeded on the first start: after a change of `ADMIN_EMAILS` an
   environment gets them with a reset.
+- Google: any Google account, it registers a new citizen as on staging (see "Google login"). Facebook doesn't work yet.
 - Triage and Backoffice: `admin@example.org`, and in Triage the volunteer `dobrovolnik@example.org`, both with
   `ZAMMAD_ADMIN_PASSWORD` of the GitHub environment `preview`.
 
@@ -181,8 +182,28 @@ PREVIEW_ROOT=.. PREVIEW_PROXY=none bin/preview down local
   variables `GOOGLE_CLIENT_ID`, `FACEBOOK_APP_ID` (the values of staging, except the two passwords).
   Optionally the wildcard certificate, see below.
 - The labels `preview` and `preview-reset`.
+- `https://login.ops.dev.slovensko.digital/auth/google/callback` in staging's Google OAuth client, see "Google login".
 - The first `up` installs the docker compose and buildx plugins for the user `kamal` (`~/.docker/cli-plugins`), the
   server has neither. Without buildx the Backoffice's Dockerfile does not build.
+
+## Google login
+
+Google takes no wildcard in a redirect URI, so all the environments share one,
+`https://login.ops.dev.slovensko.digital/auth/google/callback`, on staging's OAuth client (`GOOGLE_CLIENT_ID`):
+
+1. The portal of `p319` has `GOOGLE_REDIRECT_URI` set to it (`bin/preview` writes it). It sends Google this
+   redirect URI and a state that starts with its subdomain, `p319.<random>` (`app/misc/rodauth_main.rb`).
+2. Google sends the browser to `login.ops.dev…` with the code and the state.
+3. The container `ops-preview-login`, nginx with `preview/login.nginx.conf`, redirects it to
+   `https://p319.ops.dev…/auth/google/callback` with the same query. It only redirects to a subdomain of
+   `ops.dev.slovensko.digital`.
+4. The portal checks the state against its session, as always, and gets the token with the same redirect URI.
+
+`bin/preview up` starts the container and its route in kamal-proxy when they are missing or the config changed. It is
+one for the server, on kamal-proxy's network `kamal`, and stays after `down`. An environment can't be named `login`.
+
+Set up once: in the Google Cloud console, staging's OAuth client, "Authorized redirect URIs", add
+`https://login.ops.dev.slovensko.digital/auth/google/callback`.
 
 ## Wildcard certificate
 
@@ -217,8 +238,7 @@ Kamal apps.
 
 ## Not yet
 
-- Google and Facebook login: their redirect URIs have to be registered per host name. A fixed login host for all the
-  environments is a follow-up.
+- Facebook login: the same login host would work, but omniauth-facebook doesn't take the state from the request.
 - Environments for PRs in ops-triage-zammad and ops-backoffice-saas (`t<PR>`, `b<PR>`), and updating `p<PR>` when its
   Triage or Backoffice branch gets a commit.
 - A PR's environment with no or both Backoffices.
