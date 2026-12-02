@@ -95,10 +95,14 @@ The comment of each environment (or the summary of its run) has the ssh commands
 ```bash
 ssh kamal@dev.slovensko.digital
 previews/p123/ops-portal/preview/preview list
-previews/p123/ops-portal/preview/preview logs p123 triage    # portal, triage, malacky or trnava
+previews/p123/ops-portal/preview/preview logs p123 triage    # portal, triage, malacky or trnava, the last 200 lines
+previews/p123/ops-portal/preview/preview logs p123 triage -f --since 10m   # follow them, the options of docker compose logs
 previews/p123/ops-portal/preview/preview console p123 triage # a Rails console, portal by default
 previews/p123/ops-portal/preview/preview down p123           # e.g. an environment of a PR closed while CI was down
 ```
+
+`ssh kamal@dev.slovensko.digital previews/p123/ops-portal/preview/preview logs p123 portal --tail all | grep Error`
+greps them from your computer.
 
 ## On your computer
 

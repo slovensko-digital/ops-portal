@@ -7,7 +7,7 @@
 #   preview/preview down <id>    # remove it with its data
 #   preview/preview list         # the environments on this server
 #   preview/preview console <id> [portal|triage|malacky|trnava]   # a Rails console (ssh -t to the server)
-#   preview/preview logs <id> [portal|triage|malacky|trnava]
+#   preview/preview logs <id> [portal|triage|malacky|trnava] [-f, --since 10m, --tail 1000, ...]
 #
 # The checkouts are in ~/previews/<id>/: ops-portal, ops-triage-zammad and ops-backoffice-saas-<instance> for each
 # Backoffice (ops-backoffice-saas when there is none, e.g. on your computer). ci.env next to them has the secrets of
@@ -448,11 +448,14 @@ list() {
   done
 }
 
+# the options after the app go to docker compose logs: -f, --since 10m, --tail 1000 (200 by default)
 logs() {
-  case "${1:-portal}" in
-    portal) portal_compose logs --tail 200 ;;
-    triage) triage_compose logs --tail 200 ;;
-    malacky | trnava) BACKOFFICES=$1 && backoffice_compose "$1" logs --tail 200 ;;
+  local app=${1:-portal}
+  shift || true
+  case "$app" in
+    portal) portal_compose logs --tail 200 "$@" ;;
+    triage) triage_compose logs --tail 200 "$@" ;;
+    malacky | trnava) BACKOFFICES=$app && backoffice_compose "$app" logs --tail 200 "$@" ;;
     *) die "logs <id> [portal|triage|malacky|trnava]" ;;
   esac
 }
@@ -473,7 +476,7 @@ console() {
 command=${1:-}
 case "$command" in
   up | reset | down) [ $# -eq 2 ] || usage; set_env "$2"; "$command" ;;
-  logs) [ $# -ge 2 ] || usage; set_env "$2"; ensure_compose; logs "${3:-}" ;;
+  logs) [ $# -ge 2 ] || usage; set_env "$2"; ensure_compose; logs "${@:3}" ;;
   console) [ $# -ge 2 ] || usage; set_env "$2"; console "${3:-}" ;;
   list) list ;;
   *) usage ;;

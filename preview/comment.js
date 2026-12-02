@@ -56,13 +56,15 @@ module.exports = async ({ github, context, core }) => {
       ...rows.map(([label, host, repo, ref, dir]) => `| ${label} | ${url(host)} | ${source(repo, ref, commits[dir])} |`),
       `| Mailpit (every email) | ${url(`${id}-mail`)} | |`,
       '',
-      'Portal and Mailpit ask for a basic auth: user `ops`, password `PORTAL_PASSWORD` of the GitHub environment `preview`. Portal users are the seeded ones, ' +
-        'e.g. `admin@example.com` / `password`. Triage and the Backoffices: `admin@example.org`, the volunteer ' +
-        '`dobrovolnik@example.org` in Triage, password `ZAMMAD_ADMIN_PASSWORD` of the GitHub environment `preview`.',
+      '| Login | User | Password |',
+      '|---|---|---|',
+      '| Portal, Mailpit (basic auth) | `ops` | `PORTAL_PASSWORD` |',
+      '| Portal | `admin@example.com`, the `ADMIN_EMAILS` | `password` |',
+      '| Triage, Backoffices | `admin@example.org`, `dobrovolnik@example.org` (Triage) | `ZAMMAD_ADMIN_PASSWORD` |',
       '',
-      (pr ? 'A new commit updates the environment and keeps its data.' : 'Running the workflow again updates the environment and keeps its data.') +
-        ` To wipe the data (e.g. after changing a migration), ${reset}. ` +
-        (pr ? 'Closing the PR removes the environment.' : 'The action `down` removes it.')
+      '`PORTAL_PASSWORD` and `ZAMMAD_ADMIN_PASSWORD` are secrets of the GitHub environment `preview`.',
+      '',
+      `**Reset** (wipe the data, e.g. after changing a migration): ${reset}.`
     )
 
     // a manual environment: the same run again, with another action
@@ -91,13 +93,14 @@ module.exports = async ({ github, context, core }) => {
     const consoles = ['portal', 'triage', ...['malacky', 'trnava'].filter((name) => apps[`backoffice_${name}`])]
     lines.push(
       '',
-      '<details><summary>Rails console</summary>',
+      '<details><summary>Rails console and logs</summary>',
       '',
       '```bash',
       ...consoles.map((app) => `ssh -t kamal@dev.slovensko.digital previews/${id}/ops-portal/preview/preview console ${id} ${app}`),
       '```',
       '',
-      'Logs: `preview/preview logs ' + id + ' <app>` the same way.',
+      'Logs the same way: `preview/preview logs ' + id + ' <app>`, `-f` to follow them, `--since 10m`, `--tail 1000`. ' +
+        'With grep: `ssh kamal@dev.slovensko.digital previews/' + id + '/ops-portal/preview/preview logs ' + id + ' portal --tail all | grep Error`.',
       '',
       '</details>'
     )
