@@ -51,7 +51,10 @@ gh workflow run preview-environment.yml -R slovensko-digital/ops-portal -f name=
 ## Logins
 
 - Portal and Mailpit: basic auth, user `ops`, password `PORTAL_PASSWORD` of the GitHub environment `preview`.
-  Then the seeded users, e.g. `admin@example.com` / `password` (see "Seeded data" in README.md).
+  Then the seeded users, e.g. `admin@example.com` / `password` (see "Seeded data" in README.md), and the people of
+  `ADMIN_EMAILS` (the GitHub environment `preview`) with the same password, verified, with the terms accepted, and
+  admins (GoodJob at `/admin/good_job`). They are seeded on the first start: after a change of `ADMIN_EMAILS` an
+  environment gets them with a reset.
 - Triage and Backoffice: `admin@example.org`, and in Triage the volunteer `dobrovolnik@example.org`, both with
   `ZAMMAD_ADMIN_PASSWORD` of the GitHub environment `preview`.
 

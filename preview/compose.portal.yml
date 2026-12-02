@@ -75,7 +75,7 @@ x-portal: &portal
     GOOGLE_CLIENT_SECRET: ${GOOGLE_CLIENT_SECRET:-}
     FACEBOOK_APP_ID: ${FACEBOOK_APP_ID:-}
     FACEBOOK_APP_SECRET: ${FACEBOOK_APP_SECRET:-}
-    ADMIN_EMAILS: ${ADMIN_EMAILS:-dummy}
+    ADMIN_EMAILS: ${ADMIN_EMAILS:-}
     # no forum sync from a preview
     DISCOURSE_URL: https://forum.odkazprestarostu.sk/
     DISCOURSE_API_USERNAME: dummy
