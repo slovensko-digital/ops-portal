@@ -1,27 +1,32 @@
 #!/usr/bin/env bash
-# Preview environments, see preview/README.md. Runs on the server (dev.slovensko.digital, user kamal), the GitHub
-# workflow .github/workflows/preview-environment.yml copies the checkouts there and calls it:
+# Preview environments, see preview/README.md. From your ops-portal checkout:
 #
-#   preview/preview up <id>      # start or update the environment, e.g. p123, keeps its data
-#   preview/preview reset <id>   # wipe its data (databases, files), then start it like a new one
-#   preview/preview down <id>    # remove it with its data
-#   preview/preview list         # the environments on this server
-#   preview/preview console <id> [portal|triage|malacky|trnava]   # a Rails console (ssh -t to the server)
-#   preview/preview logs <id> [portal|triage|malacky|trnava] [-f, --since 10m, --tail 1000, ...]
+#   bin/preview list         # the environments, at most PREVIEW_MAX_ENVS (5)
+#   bin/preview logs <id> [portal|triage|malacky|trnava] [-f, --since 10m, --tail 1000, ...]
+#   bin/preview console <id> [portal|triage|malacky|trnava]   # a Rails console
+#   bin/preview up <id>      # start or update the environment, e.g. p123, keeps its data
+#   bin/preview reset <id>   # wipe its data (databases, files), then start it like a new one
+#   bin/preview down <id>    # remove it with its data
+#   bin/preview check <id>   # fails when it would be over the limit
 #
-# The checkouts are in ~/previews/<id>/: ops-portal, ops-triage-zammad and ops-backoffice-saas-<instance> for each
-# Backoffice (ops-backoffice-saas when there is none, e.g. on your computer). ci.env next to them has the secrets of
-# the GitHub environment "preview". secrets.env, written on the first up, has the generated ones (database password,
-# tokens and secrets between the apps), they stay until down.
+# The environments run on the dev server (dev.slovensko.digital, user kamal, PREVIEW_SERVER), the commands run there:
+# on your computer the script runs itself on the server over ssh, so you need ssh access as kamal. The GitHub workflow
+# .github/workflows/preview-environment.yml copies the checkouts to the server first, then runs bin/preview up.
+#
+# The checkouts are in ~/previews/<id>/ on the server: ops-portal, ops-triage-zammad and ops-backoffice-saas-<instance>
+# for each Backoffice (ops-backoffice-saas when there is none, e.g. on your computer). ci.env next to them has the
+# secrets of the GitHub environment "preview". secrets.env, written on the first up, has the generated ones (database
+# password, tokens and secrets between the apps), they stay until down.
 #
 # Settings by ENV: PREVIEW_BACKOFFICES (the Backoffices to start, e.g. "malacky trnava", none by default),
-# PREVIEW_DOMAIN (ops.dev.slovensko.digital), PREVIEW_MAX_ENVS (5), PREVIEW_PROXY (kamal-proxy, "none" to start an
-# environment without public URLs, e.g. on your computer: cd ops-portal && PREVIEW_ROOT=.. PREVIEW_PROXY=none
-# PREVIEW_BACKOFFICES=malacky preview/preview up local).
+# PREVIEW_DOMAIN (ops.dev.slovensko.digital), PREVIEW_MAX_ENVS (5), PREVIEW_PROXY (kamal-proxy, "none" to run an
+# environment on your own Docker without public URLs: cd ops-portal && PREVIEW_ROOT=.. PREVIEW_PROXY=none
+# PREVIEW_BACKOFFICES=malacky bin/preview up local).
 set -euo pipefail
 
 COMPOSE_VERSION=v5.6.0
 BUILDX_VERSION=v0.37.2
+SERVER=${PREVIEW_SERVER:-kamal@dev.slovensko.digital}
 DOMAIN=${PREVIEW_DOMAIN:-ops.dev.slovensko.digital}
 MAX_ENVS=${PREVIEW_MAX_ENVS:-5}
 PROXY=${PREVIEW_PROXY:-kamal-proxy}
@@ -43,8 +48,31 @@ KNOWN_BACKOFFICES=("malacky Malacky 22" "trnava Trnava 20")
 BACKOFFICES=$(echo "${PREVIEW_BACKOFFICES:-}" | tr ',' ' ' | xargs)
 
 usage() {
-  sed -n '2,20p' "$0" | sed 's/^# \{0,1\}//' >&2
+  cat >&2 <<'USAGE'
+bin/preview list
+bin/preview logs <id> [portal|triage|malacky|trnava] [-f, --since 10m, --tail 1000, ...]
+bin/preview console <id> [portal|triage|malacky|trnava]
+bin/preview up|reset|down|check <id>
+See preview/README.md
+USAGE
   exit 1
+}
+
+# on the server (it runs kamal-proxy), or an environment on your own Docker (PREVIEW_PROXY=none)
+here() {
+  [ "$PROXY" = none ] || docker inspect kamal-proxy >/dev/null 2>&1
+}
+
+# Runs this script on the server with the same arguments and settings. The script goes as base64, safe in any shell
+# there. A terminal gets ssh -t (console, logs -f), a pipe doesn't (logs | grep).
+on_server() {
+  local tty="" vars="" name script
+  if [ -t 0 ] && [ -t 1 ]; then tty=-t; fi
+  for name in PREVIEW_BACKOFFICES PREVIEW_DOMAIN PREVIEW_MAX_ENVS; do
+    if [ -n "${!name:-}" ]; then vars="$vars $name=$(printf %q "${!name}")"; fi
+  done
+  script=$(base64 < "$0" | tr -d '\n')
+  exec ssh $tty "$SERVER" "$vars bash -c \"\$(echo $script | base64 -d)\" bin/preview $(printf '%q ' "$@")"
 }
 
 # The server has neither the docker compose nor the buildx plugin, they go to ~/.docker/cli-plugins, only for the
@@ -191,17 +219,22 @@ mask() {
   done
 }
 
+# The environments: the network preview-<id> each one has (docker network create in up). The compose projects of
+# Triage and the Backoffices have their own networks too (preview-<id>-triage_default), with the compose label.
 environments() {
-  docker network ls --format '{{.Name}}' | sed -n 's/^preview-//p' | sort
+  docker network ls --format '{{.Name}} {{.Label "com.docker.compose.project"}}' \
+    | awk '$1 ~ /^preview-/ && $2 == "" { print substr($1, 9) }' | sort
 }
 
+# Counts the environments, not their containers. PREVIEW_LIMIT_REACHED and the environments go to the PR comment.
 check_limit() {
   docker network inspect "$NETWORK" >/dev/null 2>&1 && return
-  local count
-  count=$(environments | wc -l | tr -d ' ')
+  local all count
+  all=$(environments | xargs)
+  count=$(echo "$all" | wc -w | tr -d ' ')
   if [ "$count" -ge "$MAX_ENVS" ]; then
-    echo "PREVIEW_LIMIT_REACHED"
-    die "There are $count preview environments already, at most $MAX_ENVS: $(environments | tr '\n' ' ')"
+    echo "PREVIEW_LIMIT_REACHED $all"
+    die "There are $count preview environments already, at most $MAX_ENVS: $all. Remove one (bin/preview down <id>)"
   fi
 }
 
@@ -227,7 +260,7 @@ wait_until_ready() {
     local failed
     failed=$(failed_container | grep -v 'zammad-init' || true)
     [ -z "$failed" ] || die "A container failed: $failed (docker logs <name>)"
-    [ $SECONDS -lt $deadline ] || die "Not ready in $((TIMEOUT / 60)) minutes, see preview/preview logs $ID"
+    [ $SECONDS -lt $deadline ] || die "Not ready in $((TIMEOUT / 60)) minutes, see bin/preview logs $ID"
     sleep 10
   done
   log "Ready"
@@ -376,10 +409,10 @@ up() {
   local triage pids=()
   triage_compose up -d --remove-orphans & triage=$!
   for instance in $BACKOFFICES; do backoffice_compose "$instance" up -d --remove-orphans & pids+=("$instance:$!"); done
-  wait $triage || die "Triage did not start, see preview/preview logs $ID triage"
+  wait $triage || die "Triage did not start, see bin/preview logs $ID triage"
   local pid
   for pid in "${pids[@]}"; do
-    wait "${pid#*:}" || die "The Backoffice ${pid%%:*} did not start, see preview/preview logs $ID ${pid%%:*}"
+    wait "${pid#*:}" || die "The Backoffice ${pid%%:*} did not start, see bin/preview logs $ID ${pid%%:*}"
   done
   portal_compose up -d --remove-orphans
   wait_until_ready
@@ -422,6 +455,11 @@ reset() {
 }
 
 down() {
+  # e.g. a closed PR that never got one
+  if ! docker network inspect "$NETWORK" >/dev/null 2>&1 && [ ! -d "$ROOT" ]; then
+    log "No environment $ID"
+    return
+  fi
   log "Removing $ID"
   remove_routes
   wipe
@@ -469,13 +507,16 @@ console() {
     malacky | trnava) container=$PROJECT-backoffice-$app-zammad-railsserver-1 ;;
     *) die "console <id> [portal|triage|malacky|trnava]" ;;
   esac
-  docker ps -q --filter "name=^$container\$" | grep -q . || die "$container is not running, see preview/preview list"
+  docker ps -q --filter "name=^$container\$" | grep -q . || die "$container is not running, see bin/preview list"
   exec docker exec -it "$container" "${rails[@]}"
 }
 
 command=${1:-}
+[ $# -gt 0 ] || usage
+here || on_server "$@"
 case "$command" in
   up | reset | down) [ $# -eq 2 ] || usage; set_env "$2"; "$command" ;;
+  check) [ $# -eq 2 ] || usage; set_env "$2"; check_limit ;;
   logs) [ $# -ge 2 ] || usage; set_env "$2"; ensure_compose; logs "${@:3}" ;;
   console) [ $# -ge 2 ] || usage; set_env "$2"; console "${3:-}" ;;
   list) list ;;

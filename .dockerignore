@@ -63,3 +63,4 @@
 
 # PR preview environments, not used at runtime
 /preview/
+/bin/preview

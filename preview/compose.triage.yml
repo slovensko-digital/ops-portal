@@ -1,4 +1,4 @@
-# PR preview environment: Triage. preview/preview loads it after docker-compose.yml of the ops-triage-zammad checkout,
+# PR preview environment: Triage. bin/preview loads it after docker-compose.yml of the ops-triage-zammad checkout,
 # as the compose project preview-<id>-triage, see preview/README.md. Like Triage on staging: no nginx (kamal-proxy
 # reaches zammad-railsserver and zammad-websocket), but no Elasticsearch, Zammad searches in its database then.
 # Its database is in the Postgres of the environment, its emails go to the Mailpit of the environment.

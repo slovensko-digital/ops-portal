@@ -1,8 +1,8 @@
-# PR preview environment: the portal, the one Postgres and the one Mailpit of an environment. preview/preview runs it
+# PR preview environment: the portal, the one Postgres and the one Mailpit of an environment. bin/preview runs it
 # as the compose project preview-<id> from the ops-portal checkout, see preview/README.md. Triage and the Backoffice
 # run as their own projects (compose.triage.yml, compose.backoffice.yml) and join the network of the environment.
 #
-# The values come from the env file preview/preview writes (--env-file): the generated secrets of the environment and
+# The values come from the env file bin/preview writes (--env-file): the generated secrets of the environment and
 # the ones of the GitHub environment "preview".
 x-portal: &portal
   image: ops-preview/portal:${PREVIEW_ID:?}
@@ -125,7 +125,7 @@ services:
         condition: service_healthy
 
   # one-off: activates the seeded municipalities in Triage and the Backoffice (bin/activate-seeded-municipalities),
-  # preview/preview runs it once per environment, after Triage and the Backoffice answer, see preview/README.md
+  # bin/preview runs it once per environment, after Triage and the Backoffice answer, see preview/README.md
   portal-setup:
     <<: *portal
     restart: "no"
@@ -135,7 +135,7 @@ services:
         condition: service_healthy
     environment:
       <<: *portal-environment
-      # the Backoffices of the environment, preview/preview sets them, empty for the others (they stay BASIC)
+      # the Backoffices of the environment, bin/preview sets them, empty for the others (they stay BASIC)
       BACKOFFICE_URL_MALACKY: ${BACKOFFICE_URL_MALACKY:-}
       BACKOFFICE_TENANT_ID_MALACKY: ${BACKOFFICE_TENANT_ID_MALACKY:-}
       BACKOFFICE_API_TOKEN_MALACKY: ${BACKOFFICE_API_TOKEN_MALACKY:-}

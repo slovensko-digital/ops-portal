@@ -24,8 +24,9 @@ comment, or the summary of the run, has the links, the branches and the commits.
 - The label `preview-reset` wipes the data (databases, uploaded files) and starts it like a new one, e.g. after
   changing or deleting a migration. The workflow removes the label again.
 - Closing the PR removes it with its data.
-- The server runs at most 5 (`PREVIEW_MAX_ENVS`), PRs' and by hand together, about 4 GB each with one Backoffice, a second
-  one adds to it. The comment says when a PR got none.
+- The server runs at most 5 environments (`PREVIEW_MAX_ENVS`), PRs' and by hand together, about 4 GB each with one
+  Backoffice, a second one adds to it. When all 5 are taken, a new one doesn't start: the workflow checks it before
+  copying anything to the server, and the comment lists the environments there are.
 
 Triage and the Backoffice Malacky run the branch of the same name as the PR's in their repos, `main` when there is none.
 A PR's environment has no Backoffice Trnava. A commit in those repos doesn't update it: re-running the PR's last Preview
@@ -64,7 +65,7 @@ gh workflow run preview-environment.yml -R slovensko-digital/ops-portal -f name=
 
 `.github/workflows/preview-environment.yml` checks out the repos, copies them to `~/previews/<name>/` on the server
 (user `kamal`, key `DEV_DEPLOY_KEY`, an organization secret) with `ci.env`, the secrets of the GitHub environment
-`preview`, then runs `PREVIEW_BACKOFFICES="malacky trnava" preview/preview up <name>` there.
+`preview`, then runs `PREVIEW_BACKOFFICES="malacky trnava" bin/preview up <name>`, which runs itself on the server.
 `.github/workflows/preview.yml` runs it for the PRs, with their branches.
 
 - docker compose projects on one Docker network `preview-<name>`:
@@ -89,33 +90,35 @@ gh workflow run preview-environment.yml -R slovensko-digital/ops-portal -f name=
 The images are built on the server and stay there, nothing is pushed to the registry. Docker's layer cache on the
 server makes a commit that changes no gems quick.
 
-## On the server
+## The commands
 
-The comment of each environment (or the summary of its run) has the ssh commands for its Rails consoles. On the server:
+`bin/preview`, from your ops-portal checkout. The environments run on the dev server, so the script runs itself there
+over ssh (`kamal@dev.slovensko.digital`, fixed in the script): you need ssh access as `kamal`, not Docker on your
+computer. The comment of each environment (or the summary of its run) has its commands.
 
 ```bash
-ssh kamal@dev.slovensko.digital
-previews/p123/ops-portal/preview/preview list
-previews/p123/ops-portal/preview/preview logs p123 triage    # portal, triage, malacky or trnava, the last 200 lines
-previews/p123/ops-portal/preview/preview logs p123 triage -f --since 10m   # follow them, the options of docker compose logs
-previews/p123/ops-portal/preview/preview console p123 triage # a Rails console, portal by default
-previews/p123/ops-portal/preview/preview down p123           # e.g. an environment of a PR closed while CI was down
+bin/preview list                           # the environments, at most 5
+bin/preview logs p123 triage               # portal, triage, malacky or trnava, the last 200 lines
+bin/preview logs p123 triage -f --since 10m   # follow them, the options of docker compose logs
+bin/preview logs p123 portal --tail all | grep Error
+bin/preview console p123 triage            # a Rails console, portal by default
+bin/preview down p123                      # e.g. an environment of a PR closed while CI was down
 ```
 
-`ssh kamal@dev.slovensko.digital previews/p123/ops-portal/preview/preview logs p123 portal --tail all | grep Error`
-greps them from your computer.
+It runs the script of your checkout on the server, the environment keeps running what its workflow copied there.
 
 ## On your computer
 
-The same stack starts on your computer, without public URLs, to try a change of the preview itself. It needs about
+The same stack starts on your own Docker (`PREVIEW_PROXY=none`, otherwise `bin/preview` goes to the server), without
+public URLs, to try a change of the preview itself. It needs about
 4 GB of Docker memory, and builds amd64 images (slow on Apple Silicon). Put the three checkouts in one directory, the
 Backoffices use `ops-backoffice-saas`:
 
 ```bash
 cd ops-portal
 echo "ACTIVE_STORAGE_SERVICE=local" > ../ci.env   # no S3 keys: the uploads go to a Docker volume
-PREVIEW_ROOT=.. PREVIEW_PROXY=none PREVIEW_BACKOFFICES=malacky preview/preview up local
-PREVIEW_ROOT=.. PREVIEW_PROXY=none preview/preview down local
+PREVIEW_ROOT=.. PREVIEW_PROXY=none PREVIEW_BACKOFFICES=malacky bin/preview up local
+PREVIEW_ROOT=.. PREVIEW_PROXY=none bin/preview down local
 ```
 
 ## Setup (once)

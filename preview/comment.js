@@ -3,7 +3,7 @@
 // there before.
 // ENV: STATUS (building, ready, failed, removed), PR (0 when none), APPS (the workflow's inputs: name, action, portal,
 // triage, backoffice_malacky, backoffice_trnava), COMMITS (the checked out commits by directory), LOG (the output of
-// preview/preview: the limit, a needed reset, the wildcard certificate's warnings).
+// bin/preview: the limit, a needed reset, the wildcard certificate's warnings).
 const MARKER = '<!-- preview-environment -->'
 const DOMAIN = 'ops.dev.slovensko.digital'
 
@@ -36,13 +36,25 @@ module.exports = async ({ github, context, core }) => {
   const reset = pr ? 'add the label `preview-reset`' : 'run the workflow "Preview environment" again with the action `reset`'
 
   const lines = [MARKER, `### Preview environment \`${id}\``, '', `**${STATUSES[status] || status}** · [log](${run})`]
-  if (status === 'failed' && log.includes('PREVIEW_LIMIT_REACHED')) {
-    lines.push('', 'Not started, the server runs the most preview environments it can. Remove one (close its PR), then try again.')
+  // bin/preview check: PREVIEW_LIMIT_REACHED and the environments there are, p<number> is a PR's
+  const limit = log.match(/PREVIEW_LIMIT_REACHED(.*)/)
+  if (status === 'failed' && limit) {
+    const others = limit[1].trim().split(/\s+/).filter(Boolean)
+      .map((name) => (/^p\d+$/.test(name) ? `\`${name}\` (#${name.slice(1)})` : `\`${name}\` (by hand)`))
+    lines.push(
+      '',
+      `Not started: the server runs at most ${others.length} preview environments, all of them are taken: ${others.join(', ')}.`,
+      '',
+      `Close a PR that doesn't need its environment anymore, or remove one started by hand (the workflow "Preview ` +
+        `environment" with the action \`down\`, or \`bin/preview down <name>\`). Then [re-run this workflow](${run}) ` +
+        '("Re-run all jobs") or push a commit.'
+    )
   } else if (status === 'failed' && log.includes('PREVIEW_RESET_NEEDED')) {
     lines.push('', `Its Backoffices changed since it was started, to change them ${reset}.`)
   }
 
-  if (status !== 'removed') {
+  // nothing to link to when it did not start for the limit
+  if (status !== 'removed' && !(status === 'failed' && limit)) {
     const rows = [
       ['Portal', id, 'ops-portal', apps.portal, 'ops-portal'],
       ['Triage', `${id}-triage`, 'ops-triage-zammad', apps.triage, 'ops-triage-zammad'],
@@ -111,14 +123,16 @@ module.exports = async ({ github, context, core }) => {
     }
 
     const appNames = ['portal', 'triage', ...['malacky', 'trnava'].filter((name) => apps[`backoffice_${name}`])]
-    const script = (tty, command) =>
-      `ssh${tty ? ' -t' : ''} kamal@dev.slovensko.digital previews/${id}/ops-portal/preview/preview ${command}`
+    // from an ops-portal checkout, bin/preview runs them on the server over ssh (user kamal)
+    const script = (command) => `bin/preview ${command}`
     lines.push(
       '',
       '<details><summary>Rails console</summary>',
       '',
+      'From your ops-portal checkout, with ssh access to `kamal@dev.slovensko.digital`:',
+      '',
       '```bash',
-      ...appNames.map((app) => script(true, `console ${id} ${app}`)),
+      ...appNames.map((app) => script(app === 'portal' ? `console ${id}` : `console ${id} ${app}`)),
       '```',
       '',
       '</details>',
@@ -128,14 +142,14 @@ module.exports = async ({ github, context, core }) => {
       'Follow them (Ctrl+C stops):',
       '',
       '```bash',
-      ...appNames.map((app) => script(true, `logs ${id} ${app} -f --since 10m`)),
+      ...appNames.map((app) => script(`logs ${id} ${app} -f --since 10m`)),
       '```',
       '',
       'Grep them:',
       '',
       '```bash',
-      `${script(false, `logs ${id} portal --tail all`)} | grep Error`,
-      `${script(false, `logs ${id} portal -f`)} | grep --line-buffered Error`,
+      `${script(`logs ${id} portal --tail all`)} | grep Error`,
+      `${script(`logs ${id} portal -f`)} | grep --line-buffered Error`,
       '```',
       '',
       'The app is `portal`, `triage`, `malacky` or `trnava`, the options are those of `docker compose logs`.',

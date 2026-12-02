@@ -64,6 +64,7 @@ permissions:
 
 env:
   ID: ${{ inputs.name }}
+  # the dev server, as PREVIEW_SERVER in bin/preview
   SERVER: kamal@dev.slovensko.digital
 
 jobs:
@@ -155,6 +156,14 @@ jobs:
           mkdir -p ~/.ssh
           ssh-keyscan -t ed25519,rsa dev.slovensko.digital >> ~/.ssh/known_hosts 2>/dev/null
 
+      # before anything goes to the server, the comment says why it did not start (bin/preview check)
+      - name: Check the limit of the server
+        id: limit
+        if: inputs.action != 'down'
+        run: |
+          set -o pipefail
+          ops-portal/bin/preview check "$ID" 2>&1 | tee preview.log
+
       - name: Copy the checkouts and the secrets to the server
         if: inputs.action != 'down'
         env:
@@ -214,15 +223,10 @@ jobs:
         env:
           ACTION: ${{ inputs.action }}
           BACKOFFICES: ${{ steps.inputs.outputs.backoffices }}
+        # bin/preview runs itself on the server over ssh, from this checkout (the PR's, or main's for down)
         run: |
           set -o pipefail
-          script=previews/$ID/ops-portal/preview/preview
-          if [ "$ACTION" = down ]; then
-            # nothing to remove when it never started
-            ssh "$SERVER" "if [ -x $script ]; then $script down $ID; else echo 'No environment $ID'; fi" 2>&1 | tee preview.log
-          else
-            ssh "$SERVER" "PREVIEW_BACKOFFICES='$BACKOFFICES' $script $ACTION $ID" 2>&1 | tee preview.log
-          fi
+          PREVIEW_BACKOFFICES="$BACKOFFICES" ops-portal/bin/preview "$ACTION" "$ID" 2>&1 | tee preview.log
         continue-on-error: true
 
       - name: Comment, the result
