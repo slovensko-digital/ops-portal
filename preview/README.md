@@ -152,6 +152,8 @@ bin/preview logs p123 triage               # portal, triage, malacky or trnava, 
 bin/preview logs p123 triage -f --since 10m   # follow them, the options of docker compose logs
 bin/preview logs p123 portal --tail all | grep Error
 bin/preview console p123 triage            # a Rails console, portal by default
+bin/preview psql p123                      # psql in the portal's database, or triage, malacky, trnava
+bin/preview psql p123 portal -c "select count(*) from issues"
 bin/preview down p123                      # e.g. an environment of a PR closed while CI was down
 bin/preview reconnect                      # the environments answer 502 after kamal-proxy was booted again
 ```

@@ -5,6 +5,7 @@
 #   bin/preview show <id>    # its apps with their links, memory, whether they run
 #   bin/preview logs <id> [portal|triage|malacky|trnava] [-f, --since 10m, --tail 1000, ...]
 #   bin/preview console <id> [portal|triage|malacky|trnava]   # a Rails console
+#   bin/preview psql <id> [portal|triage|malacky|trnava] [-c "select ..."]   # psql in the app's database
 #   bin/preview up <id>      # start or update the environment, e.g. p123, keeps its data
 #   bin/preview reset <id>   # wipe its data (databases, files), then start it like a new one
 #   bin/preview down <id>    # remove it with its data
@@ -55,6 +56,7 @@ bin/preview list
 bin/preview show <id>
 bin/preview logs <id> [portal|triage|malacky|trnava] [-f, --since 10m, --tail 1000, ...]
 bin/preview console <id> [portal|triage|malacky|trnava]
+bin/preview psql <id> [portal|triage|malacky|trnava] [psql options]
 bin/preview up|reset|down|check <id>
 bin/preview reconnect
 See preview/README.md
@@ -624,6 +626,23 @@ show() {
   fi
 }
 
+# psql in the Postgres of the environment, in the database of the app. The options after the app go to psql, e.g.
+# -c "select count(*) from issues". A terminal gets -it, a pipe -i.
+psql_() {
+  local app=${1:-portal} db tty=-i container=$PROJECT-postgres-1
+  shift || true
+  case "$app" in
+    portal) db=ops_portal ;;
+    triage) db=ops_triage ;;
+    malacky | trnava) db=ops_backoffice_$app ;;
+    *) die "psql <id> [portal|triage|malacky|trnava] [psql options]" ;;
+  esac
+  docker ps -q --filter "name=^$container\$" | grep -q . || die "$container is not running, see bin/preview show $ID"
+  if [ -t 0 ] && [ -t 1 ]; then tty=-it; fi
+  # the image trusts the local socket, no password
+  exec docker exec $tty "$container" psql -U ops -d "$db" "$@"
+}
+
 # the options after the app go to docker compose logs: -f, --since 10m, --tail 1000 (200 by default)
 logs() {
   local app=${1:-portal}
@@ -658,6 +677,7 @@ case "$command" in
   reconnect) connect_proxy; log "kamal-proxy is on the networks of: $(environments | xargs)" ;;
   logs) [ $# -ge 2 ] || usage; set_env "$2"; ensure_compose; logs "${@:3}" ;;
   console) [ $# -ge 2 ] || usage; set_env "$2"; console "${3:-}" ;;
+  psql) [ $# -ge 2 ] || usage; set_env "$2"; psql_ "${@:3}" ;;
   list) list ;;
   show) [ $# -eq 2 ] || usage; set_env "$2"; show ;;
   *) usage ;;
