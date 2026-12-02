@@ -147,7 +147,7 @@ computer. The comment of each environment (or the summary of its run) has its co
 
 ```bash
 bin/preview list                           # the environments, at most 5
-bin/preview show p123                      # its apps with their links, and whether they run
+bin/preview show p123                      # its apps with their links, memory, whether they run
 bin/preview logs p123 triage               # portal, triage, malacky or trnava, the last 200 lines
 bin/preview logs p123 triage -f --since 10m   # follow them, the options of docker compose logs
 bin/preview logs p123 portal --tail all | grep Error

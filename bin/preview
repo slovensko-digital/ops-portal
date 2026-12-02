@@ -2,7 +2,7 @@
 # Preview environments, see preview/README.md. From your ops-portal checkout:
 #
 #   bin/preview list         # the environments, at most PREVIEW_MAX_ENVS (5)
-#   bin/preview show <id>    # its apps with their links, and whether they run
+#   bin/preview show <id>    # its apps with their links, memory, whether they run
 #   bin/preview logs <id> [portal|triage|malacky|trnava] [-f, --since 10m, --tail 1000, ...]
 #   bin/preview console <id> [portal|triage|malacky|trnava]   # a Rails console
 #   bin/preview up <id>      # start or update the environment, e.g. p123, keeps its data
@@ -562,35 +562,66 @@ containers_state() {
   if [ -n "$all" ]; then echo running; else (IFS=,; echo "${states[*]}" | sed 's/,/, /g'); fi
 }
 
-# label, host name (empty: none), the long-running containers of the app
+# MiB as "512 MiB" or "1.4 GiB"
+human_mib() { awk -v m="$1" 'BEGIN { if (m >= 1024) printf "%.1f GiB", m / 1024; else printf "%d MiB", m }'; }
+
+# The memory of the running containers of the environment, "<name> <MiB>" per line, read once by show (docker stats
+# takes a few seconds)
+MEMORY=""
+read_memory() {
+  MEMORY=$(docker stats --no-stream --format '{{.Name}} {{.MemUsage}}' | awk -v p="$PROJECT-" '
+    index($1, p) == 1 {
+      v = $2; u = v; sub(/[0-9.]+/, "", u); sub(/[A-Za-z]+$/, "", v)
+      f = (u == "GiB" || u == "GB") ? 1024 : (u == "MiB" || u == "MB") ? 1 : (u == "KiB" || u == "kB") ? 1 / 1024 : 1 / 1048576
+      printf "%s %.1f\n", $1, v * f
+    }')
+}
+
+# the MiB of the containers whose names start with the prefix
+memory_of() { echo "$MEMORY" | awk -v p="$1" 'index($1, p) == 1 { s += $2 } END { printf "%d", s }'; }
+
+# label, host name (empty: none), the prefix of the app's containers (its memory), its long-running containers
+TOTAL_MIB=0
 show_row() {
-  local label=$1 host=$2 link
-  shift 2
+  local label=$1 host=$2 prefix=$3 link mib
+  shift 3
+  mib=$(memory_of "$prefix")
+  TOTAL_MIB=$((TOTAL_MIB + mib))
   if [ -z "$host" ]; then link="(only inside the environment)"
   elif [ "$PROXY" = none ]; then link="(no public URL, PREVIEW_PROXY=none)"
   else link="https://$host"; fi
-  printf '  %-20s %-50s %s\n' "$label" "$link" "$(containers_state "$@")"
+  printf '  %-20s %-50s %9s  %s\n' "$label" "$link" "$(human_mib "$mib")" "$(containers_state "$@")"
 }
 
-# the apps of the environment with their links and whether their containers run
+# the apps of the environment with their links, their memory (all their containers, also Redis and memcached of
+# Zammad) and whether their long-running containers run
 show() {
   docker network inspect "$NETWORK" >/dev/null 2>&1 || die "No environment $ID, see bin/preview list"
   local note=""
   if [ "$PROXY" != none ] && ! proxy_connected "$ID"; then note=" (kamal-proxy not connected, bin/preview reconnect)"; fi
   echo "$ID$note"
-  show_row Portal "$ID.$DOMAIN" "$PROJECT-portal-web-1" "$PROJECT-portal-worker-1"
-  show_row Triage "$ID-triage.$DOMAIN" "$PROJECT-triage-zammad-railsserver-1" "$PROJECT-triage-zammad-websocket-1" \
-    "$PROJECT-triage-zammad-scheduler-1"
+  read_memory
+  show_row Portal "$ID.$DOMAIN" "$PROJECT-portal-" "$PROJECT-portal-web-1" "$PROJECT-portal-worker-1"
+  show_row Triage "$ID-triage.$DOMAIN" "$PROJECT-triage-" "$PROJECT-triage-zammad-railsserver-1" \
+    "$PROJECT-triage-zammad-websocket-1" "$PROJECT-triage-zammad-scheduler-1"
   local line instance name prefix
   for line in "${KNOWN_BACKOFFICES[@]}"; do
     read -r instance name _ <<< "$line"
     prefix=$PROJECT-backoffice-$instance-zammad
     # only the Backoffices the environment has
     docker inspect "$prefix-railsserver-1" >/dev/null 2>&1 || continue
-    show_row "Backoffice $name" "$ID-$instance.$DOMAIN" "$prefix-railsserver-1" "$prefix-websocket-1" "$prefix-scheduler-1"
+    show_row "Backoffice $name" "$ID-$instance.$DOMAIN" "$PROJECT-backoffice-$instance-" "$prefix-railsserver-1" \
+      "$prefix-websocket-1" "$prefix-scheduler-1"
   done
-  show_row "Mailpit" "$ID-mail.$DOMAIN" "$PROJECT-mailpit-1"
-  show_row "Postgres" "" "$PROJECT-postgres-1"
+  show_row Mailpit "$ID-mail.$DOMAIN" "$PROJECT-mailpit-" "$PROJECT-mailpit-1"
+  show_row Postgres "" "$PROJECT-postgres-" "$PROJECT-postgres-1"
+  # the sum of the rows: the prefix $PROJECT- would match another environment too (ai-demo for ai)
+  printf '  %-71s %9s\n' "Memory of $ID" "$(human_mib "$TOTAL_MIB")"
+  # the server's, all the environments and staging share it
+  if [ -r /proc/meminfo ]; then
+    awk '/^MemTotal:/ { t = $2 } /^MemAvailable:/ { a = $2 }
+      END { printf "  Server: %.1f GiB of %.1f GiB available\n", a / 1048576, t / 1048576 }' /proc/meminfo
+  fi
 }
 
 # the options after the app go to docker compose logs: -f, --since 10m, --tail 1000 (200 by default)
