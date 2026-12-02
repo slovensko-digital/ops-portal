@@ -31,6 +31,16 @@ Consequences:
   internal/public toggle syncs (`UpdatePortalActivityFromTriageJob` sets
   `hidden`).
 
+## Length limit
+
+Text a citizen or an RS writes in the portal (`UserComment`,
+`UserPrivateComment`, `ResponsibleSubjectComment`) is limited to
+`Issues::Comment::TEXT_MAX_LENGTH` (10 000) characters, on create and on edit.
+Edits happen within the editing window, before the sync to Triage, so the
+check skips any comment with a `triage_external_id`: comments imported from
+Triage keep their full body and hiding an older, longer comment from Triage
+doesn't fail. Legacy, agent and duplicate comments have no limit.
+
 ## Comment moderation (AI)
 
 When the editing window closes, `SyncEditableActivityToTriageJob` runs
@@ -78,6 +88,9 @@ retry), the comment stays visible and the sync continues as usual.
 On T-tickets every public agent article becomes `AgentPrivateComment`, and
 no tags are needed.
 
+The portal comment shows the article text without the tags and without the
+empty lines left where they were.
+
 Article attachments are copied to the portal comment. A file that looks like
 an image but vips can't read is stored as a plain file (link, no thumbnail)
 instead of being dropped (`ImageUpload.attachable`).
@@ -91,6 +104,11 @@ forgets to switch it to public writes something nobody but Triage sees.
 |---|---|---|---|
 | Like / unlike an issue | `POST/DELETE /dopyty/:id/issue_like` | `IssueLike`, `issues.likes_count` | **Not pushed.** `likes_count` reaches Triage/Backoffice only on the next `SyncIssueToTriageJob` for some other reason |
 | Like / dislike an activity | `POST/DELETE /dopyty/activities/:id/activity_vote` | `ActivityVote` (+1/−1, any integer accepted) | never |
+
+Authors cannot vote on their own activity: the buttons are disabled with a
+tooltip explaining why ("Vlastný príspevok nemôžete hodnotiť.") and the
+controller returns 403. For a responsible subject comment or reassignment the
+author is any user of that responsible subject (`authored_by?`).
 
 Likes and sharing are only offered on publicly visible issues. In a private
 state (`Issues::State::PRIVATE_KEYS`, only the author sees the issue) the like

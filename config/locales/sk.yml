@@ -103,6 +103,14 @@ sk:
           attributes:
             responsible_subject:
               other_than: "nesmie byť totožný s aktuálnym subjektom"
+        issues/user_comment:
+          attributes:
+            text:
+              too_long: je príliš dlhý (maximálne %{count} znakov)
+        issues/responsible_subject_comment:
+          attributes:
+            text:
+              too_long: je príliš dlhý (maximálne %{count} znakov)
         user:
           confirmation: "je nesprávny"
           attributes:
@@ -150,6 +158,18 @@ sk:
         responsible_subject: "Zodpovedný subjekt"
         text: "Text komentára"
 
+
+  issues/list:
+    description:
+      none: "%{where} zatiaľ nikto nenahlásil podnet. Nahláste prvý a sledujte, ako ho samospráva rieši."
+      reported:
+        one: "%{where} ľudia nahlásili 1 podnet. Pozrite si ho na mape a nahláste aj vlastný."
+        few: "%{where} ľudia nahlásili %{number} podnety. Pozrite si ich na mape a nahláste aj vlastný."
+        other: "%{where} ľudia nahlásili %{number} podnetov. Pozrite si ich na mape a nahláste aj vlastný."
+      resolved:
+        one: "%{where} ľudia nahlásili 1 podnet a samospráva ho vyriešila. Pozrite si ho na mape a nahláste aj vlastný."
+        few: "%{where} ľudia nahlásili %{number} podnety, %{resolved} z nich samospráva vyriešila. Pozrite si ich na mape a nahláste aj vlastný."
+        other: "%{where} ľudia nahlásili %{number} podnetov, %{resolved} z nich samospráva vyriešila. Pozrite si ich na mape a nahláste aj vlastný."
 
   issues/drafts:
     new_issue: "Nový podnet"

@@ -1,0 +1,19 @@
+#!/usr/bin/env ruby
+# Prints the system test files of one CI shard, balanced by the number of tests in each file.
+# Usage: script/ci/system_test_shard INDEX TOTAL   (INDEX counts from 1)
+
+index, total = ARGV.map { Integer(it) }
+abort "Usage: #{$PROGRAM_NAME} INDEX TOTAL" if index.nil? || total.nil? || !index.between?(1, total)
+
+files = Dir["test/system/**/*_test.rb"].sort.to_h do |file|
+  [ file, File.read(file).scan(/^\s*test\s+["']/).size ]
+end
+
+shards = Array.new(total) { { tests: 0, files: [] } }
+files.sort_by { |file, tests| [ -tests, file ] }.each do |file, tests|
+  shard = shards.min_by { it[:tests] }
+  shard[:tests] += tests
+  shard[:files] << file
+end
+
+puts shards[index - 1][:files]

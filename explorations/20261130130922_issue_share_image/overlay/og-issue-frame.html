@@ -1,0 +1,42 @@
+<!DOCTYPE html>
+<!--
+  Source of app/assets/images/og-issue-frame.png, the B2 share-image frame.
+  The photo window (x 57, y 57, 736×446) is transparent; Issue's :og variant
+  resizes the photo to that size and embeds it there before compositing.
+  Render (from this folder):
+    "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome" --headless=new \
+      --hide-scrollbars --force-device-scale-factor=1 --window-size=1200,630 \
+      --default-background-color=00000000 \
+      --screenshot="$PWD/../../../app/assets/images/og-issue-frame.png" "file://$PWD/og-issue-frame.html"
+-->
+<html lang="sk">
+<head>
+  <meta charset="UTF-8">
+  <style>
+    @font-face { font-family: "GeneralSans-Variable"; src: url("../assets/GeneralSans-Variable.woff2") format("woff2"); font-weight: 200 700; }
+    html, body { background: transparent; height: 630px; margin: 0; overflow: hidden; width: 1200px; }
+    svg { display: block; left: 0; position: absolute; top: 0; }
+    .sticker {
+      background: #ff4761; border: 3px solid #1c3054; border-radius: 30px; color: #fff;
+      font: 700 26px/26px "GeneralSans-Variable", sans-serif;
+      left: 14px; padding: 12px 24px; position: absolute; top: 18px; transform: rotate(-6deg);
+    }
+  </style>
+</head>
+<body>
+  <svg width="1200" height="630" viewBox="0 0 1200 630" xmlns="http://www.w3.org/2000/svg">
+    <defs>
+      <mask id="window">
+        <rect width="1200" height="630" fill="#fff"/>
+        <rect x="57" y="57" width="736" height="446" rx="10" fill="#000"/>
+      </mask>
+    </defs>
+    <g mask="url(#window)">
+      <image href="../../../app/assets/images/og-image.png" width="1200" height="630"/>
+      <!-- the card: 770×480 at (40, 40), 3 px navy border, 14 px white padding -->
+      <rect x="41.5" y="41.5" width="767" height="477" rx="20.5" fill="#fff" stroke="#1c3054" stroke-width="3"/>
+    </g>
+  </svg>
+  <span class="sticker">Podnet</span>
+</body>
+</html>

@@ -52,8 +52,8 @@ What it doesn't handle:
 ### Locally: `EXISTING_MUNICIPALITY=1`
 
 The dev seeds create Banská Bystrica, Trnava, Nitra, Malacky and Pezinok and
-their RS inactive. `EXISTING_MUNICIPALITY=1` (development only, the task
-aborts elsewhere) activates such a municipality instead of refusing it:
+their RS inactive. `EXISTING_MUNICIPALITY=1` (development, or `SEED_SAMPLE_DATA=1`
+as in the PR preview environments, the task aborts elsewhere) activates such a municipality instead of refusing it:
 step A reuses the municipality and the RS named NAME, links the boundary to
 it, and sets the RS email to the first of USERS and `pro` false. The rest is
 the same. `BOUNDARY_ID` and `DISTRICT` default to the municipality's own. It
@@ -61,7 +61,7 @@ refuses an active or archived municipality, a missing or active RS, and an
 RS that already has a Triage user. The municipality's seeded issues are not
 sent to Triage.
 `bin/activate-seeded-municipalities` runs it for every seeded inactive
-municipality, see "Local Triage" in the README.
+municipality, see "Seeded data" in the README.
 
 ## PRO municipality: `responsible_subjects:activate_pro`
 
@@ -155,9 +155,15 @@ Stop the Backoffice after the downgrade.
 ### Locally
 
 `bin/activate-seeded-municipalities` activates Malacky with `activate_pro
-EXISTING_MUNICIPALITY=1` and, if asked, Trnava with `activate_basic` and then
-`upgrade_to_pro`, each with a Backoffice of `ops-backoffice-saas` `dev/up`, see
-"Local Backoffice" in the README.
+EXISTING_MUNICIPALITY=1` and Trnava with `activate_basic` and then
+`upgrade_to_pro`, each when its local Backoffice (`bin/ops`) answers, see
+"Seeded data" in the README. The seeds make every responsible subject BASIC,
+only these tasks make one PRO.
+
+## A volunteer leaves
+
+Their 700 triggers and tickets go to other volunteers with the Triage rake tasks
+[`ops:owner_handover`](https://github.com/slovensko-digital/ops-triage-zammad/blob/main/zammad/lib/tasks/ops/owner_handover.rake).
 
 ## Users across systems
 

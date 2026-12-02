@@ -22,7 +22,6 @@ env:
     RAILS_LOG_LEVEL: <%= ENV["RAILS_LOG_LEVEL"].presence || "warn" %>
     TRIAGE_ZAMMAD_TECH_USER_ID: <%= ENV.fetch("TRIAGE_ZAMMAD_TECH_USER_ID", "313") %>
     DISCOURSE_API_USERNAME: <%= ENV.fetch("DISCOURSE_API_USERNAME", "dummy") %>
-    ADMIN_EMAILS: <%= ENV.fetch("ADMIN_EMAILS", "dummy") %>
     MAINTENANCE: <%= ENV.fetch("MAINTENANCE", "0") %>
     NOTIFICATION_SMTP_SERVER: <%= ENV["NOTIFICATION_SMTP_SERVER"].presence || "smtp.m1.websupport.sk" %>
     NOTIFICATION_SMTP_PORT: <%= ENV["NOTIFICATION_SMTP_PORT"].presence || 587 %>
@@ -55,12 +54,14 @@ env:
     - ACTIVE_RECORD_ENCRYPTION_DETERMINISTIC_KEY
     - ACTIVE_RECORD_ENCRYPTION_KEY_DERIVATION_SALT
     - PORTAL_PASSWORD
+    - ADMIN_EMAILS
 
 aliases:
   console: app exec --interactive --reuse "bin/rails console"
   shell: app exec --interactive --reuse "bash"
   logs: app logs -f
   dbc: app exec --interactive --reuse "bin/rails dbconsole"
+  rake: app exec -r worker -p -i --reuse "bin/rake"
 
 registry:
   server: registry.dev.slovensko.digital
