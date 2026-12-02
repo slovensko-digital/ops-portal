@@ -90,17 +90,35 @@ module.exports = async ({ github, context, core }) => {
       )
     }
 
-    const consoles = ['portal', 'triage', ...['malacky', 'trnava'].filter((name) => apps[`backoffice_${name}`])]
+    const appNames = ['portal', 'triage', ...['malacky', 'trnava'].filter((name) => apps[`backoffice_${name}`])]
+    const script = (tty, command) =>
+      `ssh${tty ? ' -t' : ''} kamal@dev.slovensko.digital previews/${id}/ops-portal/preview/preview ${command}`
     lines.push(
       '',
-      '<details><summary>Rails console and logs</summary>',
+      '<details><summary>Rails console</summary>',
       '',
       '```bash',
-      ...consoles.map((app) => `ssh -t kamal@dev.slovensko.digital previews/${id}/ops-portal/preview/preview console ${id} ${app}`),
+      ...appNames.map((app) => script(true, `console ${id} ${app}`)),
       '```',
       '',
-      'Logs the same way: `preview/preview logs ' + id + ' <app>`, `-f` to follow them, `--since 10m`, `--tail 1000`. ' +
-        'With grep: `ssh kamal@dev.slovensko.digital previews/' + id + '/ops-portal/preview/preview logs ' + id + ' portal --tail all | grep Error`.',
+      '</details>',
+      '',
+      '<details><summary>Logs</summary>',
+      '',
+      'Follow them (Ctrl+C stops):',
+      '',
+      '```bash',
+      ...appNames.map((app) => script(true, `logs ${id} ${app} -f --since 10m`)),
+      '```',
+      '',
+      'Grep them:',
+      '',
+      '```bash',
+      `${script(false, `logs ${id} portal --tail all`)} | grep Error`,
+      `${script(false, `logs ${id} portal -f`)} | grep --line-buffered Error`,
+      '```',
+      '',
+      'The app is `portal`, `triage`, `malacky` or `trnava`, the options are those of `docker compose logs`.',
       '',
       '</details>'
     )
