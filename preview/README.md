@@ -90,7 +90,7 @@ server makes a commit that changes no gems quick.
 
 ## On the server
 
-Each comment (and summary) has the commands for a Rails console. Over ssh, as `ssh -t kamal@dev.slovensko.digital <command>`:
+The comment of each environment (or the summary of its run) has the ssh commands for its Rails consoles. On the server:
 
 ```bash
 ssh kamal@dev.slovensko.digital
