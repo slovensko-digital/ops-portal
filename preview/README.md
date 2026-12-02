@@ -176,8 +176,9 @@ PREVIEW_ROOT=.. PREVIEW_PROXY=none bin/preview down local
 - GitHub environment `preview` in ops-portal, with the secrets `PORTAL_PASSWORD`,
   `ZAMMAD_ADMIN_PASSWORD`, `ANTHROPIC_API_KEY`, `GEMINI_API_KEY`, `GOOGLE_CLIENT_SECRET`, `FACEBOOK_APP_SECRET`,
   `AWS_S3_ACCESS_KEY_ID`, `AWS_S3_SECRET_ACCESS_KEY`, `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY`,
-  `ROLLBAR_ACCESS_TOKEN` and the variables `GOOGLE_CLIENT_ID`, `FACEBOOK_APP_ID`, `ADMIN_EMAILS` (the values of
-  staging, except the two passwords). Optionally the wildcard certificate, see below.
+  `ROLLBAR_ACCESS_TOKEN`, `ADMIN_EMAILS` (a secret: the run log shows a variable, and the log is public) and the
+  variables `GOOGLE_CLIENT_ID`, `FACEBOOK_APP_ID` (the values of staging, except the two passwords).
+  Optionally the wildcard certificate, see below.
 - The labels `preview` and `preview-reset`.
 - The first `up` installs the docker compose and buildx plugins for the user `kamal` (`~/.docker/cli-plugins`), the
   server has neither. Without buildx the Backoffice's Dockerfile does not build.
