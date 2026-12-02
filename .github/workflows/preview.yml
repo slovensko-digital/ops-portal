@@ -1,9 +1,10 @@
 name: Preview
 
 # PR preview environments, see preview/README.md. Every PR of an internal developer (or with the label "preview")
-# gets an environment on the dev server: the portal of the PR, Triage and the Backoffice of Malacky from the branch
-# of the same name in their repos (main when there is none). A new commit updates it and keeps its data, the label
-# "preview-reset" wipes the data, closing the PR removes it. Links and status are in a comment of the PR.
+# gets the environment p<PR> from .github/workflows/preview-environment.yml: the portal of the PR, Triage and the
+# Backoffice Malacky from the branch of the same name in their repos (main when there is none). A new commit updates it
+# and keeps its data, the label "preview-reset" wipes the data, closing the PR removes it. Links and status are in a
+# comment of the PR.
 
 on:
   pull_request:
@@ -13,37 +14,36 @@ permissions:
   contents: read
   pull-requests: write
 
-env:
-  PR: ${{ github.event.pull_request.number }}
-  ID: p${{ github.event.pull_request.number }}
-  SERVER: kamal@dev.slovensko.digital
-
 jobs:
-  up:
-    name: Start or update the preview
+  branches:
+    name: Pick the branches
     # Not for PRs from forks: they get no secrets, and their code would run on the dev server. Not for other labels.
     if: >-
-      github.event.action != 'closed'
-      && github.event.pull_request.head.repo.full_name == github.repository
-      && (contains(fromJSON('["OWNER","MEMBER","COLLABORATOR"]'), github.event.pull_request.author_association)
-          || contains(github.event.pull_request.labels.*.name, 'preview'))
-      && (github.event.action != 'labeled' || contains(fromJSON('["preview","preview-reset"]'), github.event.label.name))
+      github.event.pull_request.head.repo.full_name == github.repository
+      && (github.event.action == 'closed'
+          || ((contains(fromJSON('["OWNER","MEMBER","COLLABORATOR"]'), github.event.pull_request.author_association)
+               || contains(github.event.pull_request.labels.*.name, 'preview'))
+              && (github.event.action != 'labeled' || contains(fromJSON('["preview","preview-reset"]'), github.event.label.name))))
     runs-on: ubuntu-latest
-    environment: preview
-    # a newer commit cancels the running one, the next up continues from where it stopped
-    concurrency:
-      group: preview-${{ github.event.pull_request.number }}
-      cancel-in-progress: true
-    timeout-minutes: 45
+    outputs:
+      triage: ${{ steps.branches.outputs.ops-triage-zammad }}
+      backoffice: ${{ steps.branches.outputs.ops-backoffice-saas }}
+      action: ${{ steps.action.outputs.action }}
 
     steps:
-      - name: Checkout the portal
-        uses: actions/checkout@v6
-        with:
-          path: ops-portal
+      - name: Pick the action
+        id: action
+        env:
+          EVENT: ${{ github.event.action }}
+          LABEL: ${{ github.event.label.name }}
+        run: |
+          if [ "$EVENT" = closed ]; then echo action=down
+          elif [ "$EVENT" = labeled ] && [ "$LABEL" = preview-reset ]; then echo action=reset
+          else echo action=up; fi >> "$GITHUB_OUTPUT"
 
       - name: Pick the branches of Triage and the Backoffice
         id: branches
+        if: github.event.action != 'closed'
         env:
           BRANCH: ${{ github.head_ref }}
         run: |
@@ -55,86 +55,6 @@ jobs:
             fi
           done
 
-      - name: Checkout Triage
-        uses: actions/checkout@v6
-        with:
-          repository: slovensko-digital/ops-triage-zammad
-          ref: ${{ steps.branches.outputs.ops-triage-zammad }}
-          path: ops-triage-zammad
-
-      - name: Checkout the Backoffice
-        uses: actions/checkout@v6
-        with:
-          repository: slovensko-digital/ops-backoffice-saas
-          ref: ${{ steps.branches.outputs.ops-backoffice-saas }}
-          path: ops-backoffice-saas
-
-      - name: Comment, building
-        uses: actions/github-script@v8
-        env:
-          STATUS: building
-          TRIAGE_BRANCH: ${{ steps.branches.outputs.ops-triage-zammad }}
-          BACKOFFICE_BRANCH: ${{ steps.branches.outputs.ops-backoffice-saas }}
-        with:
-          script: await require('./ops-portal/preview/comment.js')({ github, context })
-
-      - uses: webfactory/ssh-agent@v0.10.0
-        with:
-          ssh-private-key: ${{ secrets.DEV_DEPLOY_KEY }}
-
-      - name: Copy the checkouts and the secrets to the server
-        env:
-          PORTAL_PASSWORD: ${{ secrets.PORTAL_PASSWORD }}
-          ZAMMAD_ADMIN_PASSWORD: ${{ secrets.ZAMMAD_ADMIN_PASSWORD }}
-          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
-          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
-          GOOGLE_CLIENT_ID: ${{ vars.GOOGLE_CLIENT_ID }}
-          GOOGLE_CLIENT_SECRET: ${{ secrets.GOOGLE_CLIENT_SECRET }}
-          FACEBOOK_APP_ID: ${{ vars.FACEBOOK_APP_ID }}
-          FACEBOOK_APP_SECRET: ${{ secrets.FACEBOOK_APP_SECRET }}
-          AWS_S3_ACCESS_KEY_ID: ${{ secrets.AWS_S3_ACCESS_KEY_ID }}
-          AWS_S3_SECRET_ACCESS_KEY: ${{ secrets.AWS_S3_SECRET_ACCESS_KEY }}
-          AWS_ACCESS_KEY_ID: ${{ secrets.AWS_ACCESS_KEY_ID }}
-          AWS_SECRET_ACCESS_KEY: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
-          ROLLBAR_ACCESS_TOKEN: ${{ secrets.ROLLBAR_ACCESS_TOKEN }}
-          ADMIN_EMAILS: ${{ vars.ADMIN_EMAILS }}
-        run: |
-          mkdir -p ~/.ssh
-          ssh-keyscan -t ed25519,rsa dev.slovensko.digital >> ~/.ssh/known_hosts 2>/dev/null
-          # each checkout replaces the one of the commit before, the data of the environment is elsewhere
-          for repo in ops-portal ops-triage-zammad ops-backoffice-saas; do
-            tar -C "$repo" --exclude=.git -czf - . \
-              | ssh "$SERVER" "set -e; rm -rf previews/$ID/$repo; mkdir -p previews/$ID/$repo; tar -C previews/$ID/$repo -xzf -"
-          done
-          # only the set ones, the compose files have defaults for the others
-          for name in PORTAL_PASSWORD ZAMMAD_ADMIN_PASSWORD ANTHROPIC_API_KEY GEMINI_API_KEY GOOGLE_CLIENT_ID \
-            GOOGLE_CLIENT_SECRET FACEBOOK_APP_ID FACEBOOK_APP_SECRET AWS_S3_ACCESS_KEY_ID AWS_S3_SECRET_ACCESS_KEY \
-            AWS_ACCESS_KEY_ID AWS_SECRET_ACCESS_KEY ROLLBAR_ACCESS_TOKEN ADMIN_EMAILS; do
-            [ -n "${!name}" ] && printf "%s='%s'\n" "$name" "${!name}"
-          done | ssh "$SERVER" "umask 077; cat > previews/$ID/ci.env"
-
-      # where kamal-proxy reads the custom certificates of Kamal apps, see "Wildcard certificate" in preview/README.md
-      - name: Copy the wildcard certificate to the server
-        env:
-          CERTIFICATE_PEM: ${{ secrets.PREVIEW_TLS_CERTIFICATE_PEM }}
-          PRIVATE_KEY_PEM: ${{ secrets.PREVIEW_TLS_PRIVATE_KEY_PEM }}
-        run: |
-          # optional, without it each host name gets its own Let's Encrypt certificate
-          if [ -z "$CERTIFICATE_PEM" ] || [ -z "$PRIVATE_KEY_PEM" ]; then exit 0; fi
-          tls=.kamal/proxy/apps-config/ops-previews/tls
-          printf '%s\n' "$CERTIFICATE_PEM" | ssh "$SERVER" "mkdir -p $tls && cat > $tls/cert.pem.new && mv $tls/cert.pem.new $tls/cert.pem"
-          # readable by kamal-proxy's user, as Kamal uploads them
-          printf '%s\n' "$PRIVATE_KEY_PEM" | ssh "$SERVER" "cat > $tls/key.pem.new && chmod 644 $tls/key.pem.new && mv $tls/key.pem.new $tls/key.pem"
-
-      - name: Start the environment
-        id: preview
-        env:
-          COMMAND: ${{ github.event.action == 'labeled' && github.event.label.name == 'preview-reset' && 'reset' || 'up' }}
-        run: |
-          set -o pipefail
-          ssh "$SERVER" "previews/$ID/ops-portal/preview/preview $COMMAND $ID" 2>&1 | tee preview.log
-        continue-on-error: true
-
       - name: Remove the label preview-reset
         if: github.event.action == 'labeled' && github.event.label.name == 'preview-reset'
         uses: actions/github-script@v8
@@ -143,55 +63,15 @@ jobs:
             await github.rest.issues.removeLabel({ ...context.repo, issue_number: context.issue.number, name: 'preview-reset' })
               .catch(() => {})
 
-      - name: Comment, the result
-        if: always()
-        uses: actions/github-script@v8
-        env:
-          STATUS: ${{ steps.preview.outcome == 'success' && 'ready' || 'failed' }}
-          TRIAGE_BRANCH: ${{ steps.branches.outputs.ops-triage-zammad }}
-          BACKOFFICE_BRANCH: ${{ steps.branches.outputs.ops-backoffice-saas }}
-        with:
-          script: |
-            const fs = require('fs')
-            const log = fs.existsSync('preview.log') ? fs.readFileSync('preview.log', 'utf8') : ''
-            if (process.env.STATUS === 'failed' && log.includes('PREVIEW_LIMIT_REACHED')) process.env.STATUS = 'limit'
-            process.env.LOG = log
-            await require('./ops-portal/preview/comment.js')({ github, context })
-
-      - name: Fail when the environment did not start
-        if: steps.preview.outcome != 'success'
-        run: exit 1
-
-  down:
-    name: Remove the preview
-    if: github.event.action == 'closed' && github.event.pull_request.head.repo.full_name == github.repository
-    runs-on: ubuntu-latest
-    environment: preview
-    concurrency:
-      group: preview-${{ github.event.pull_request.number }}
-      cancel-in-progress: true
-
-    steps:
-      - name: Checkout the portal
-        uses: actions/checkout@v6
-        with:
-          path: ops-portal
-
-      - uses: webfactory/ssh-agent@v0.10.0
-        with:
-          ssh-private-key: ${{ secrets.DEV_DEPLOY_KEY }}
-
-      - name: Remove the environment
-        run: |
-          mkdir -p ~/.ssh
-          ssh-keyscan -t ed25519,rsa dev.slovensko.digital >> ~/.ssh/known_hosts 2>/dev/null
-          # nothing to remove when the PR never had one
-          ssh "$SERVER" "if [ -x previews/$ID/ops-portal/preview/preview ]; then previews/$ID/ops-portal/preview/preview down $ID; fi"
-
-      - name: Comment, removed
-        uses: actions/github-script@v8
-        env:
-          STATUS: removed
-        with:
-          script: |
-            await require('./ops-portal/preview/comment.js')({ github, context, onlyUpdate: true })
+  preview:
+    needs: branches
+    uses: ./.github/workflows/preview-environment.yml
+    secrets: inherit
+    with:
+      name: p${{ github.event.pull_request.number }}
+      action: ${{ needs.branches.outputs.action }}
+      portal: ${{ github.head_ref }}
+      triage: ${{ needs.branches.outputs.triage || 'main' }}
+      # one Backoffice by default
+      backoffice_malacky: ${{ needs.branches.outputs.backoffice || 'main' }}
+      pr: ${{ github.event.pull_request.number }}

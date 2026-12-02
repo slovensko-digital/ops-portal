@@ -1,0 +1,235 @@
+name: Preview environment
+
+# Starts, updates, resets or removes a preview environment on the dev server, see preview/README.md: the portal,
+# Triage and 0-2 Backoffices (Malacky, Trnava), each from a branch, tag or commit. Run it by hand (Actions, "Preview
+# environment", "Run workflow"), .github/workflows/preview.yml runs it for every PR. A summary of the run, and the
+# PR's comment when there is a PR, has the links, the branches and the commits.
+
+on:
+  workflow_dispatch:
+    inputs:
+      name:
+        description: Name, the URLs are https://<name>.ops.dev.slovensko.digital, <name>-triage, <name>-malacky, <name>-trnava, <name>-mail. Lowercase letters, digits and -, p<number> is a PR's
+        required: true
+        type: string
+      action:
+        description: up starts or updates it and keeps its data, reset wipes the data first, down removes it
+        type: choice
+        options: [up, reset, down]
+        default: up
+      portal:
+        description: ops-portal, a branch, tag or full commit SHA
+        default: main
+        type: string
+      triage:
+        description: ops-triage-zammad, a branch, tag or full commit SHA
+        default: main
+        type: string
+      backoffice_malacky:
+        description: Backoffice Malacky (ops-backoffice-saas), a branch, tag or full commit SHA. Empty, no Backoffice of Malacky
+        default: ""
+        type: string
+      backoffice_trnava:
+        description: Backoffice Trnava (ops-backoffice-saas), a branch, tag or full commit SHA. Empty, no Backoffice of Trnava
+        default: ""
+        type: string
+  workflow_call:
+    inputs:
+      name:
+        required: true
+        type: string
+      action:
+        type: string
+        default: up
+      portal:
+        type: string
+        default: main
+      triage:
+        type: string
+        default: main
+      backoffice_malacky:
+        type: string
+        default: ""
+      backoffice_trnava:
+        type: string
+        default: ""
+      # the PR whose comment gets the links and the status
+      pr:
+        type: number
+        default: 0
+
+permissions:
+  contents: read
+  pull-requests: write
+
+env:
+  ID: ${{ inputs.name }}
+  SERVER: kamal@dev.slovensko.digital
+
+jobs:
+  preview:
+    name: ${{ inputs.action }} ${{ inputs.name }}
+    runs-on: ubuntu-latest
+    environment: preview
+    # a newer run cancels the running one, the next up continues from where it stopped
+    concurrency:
+      group: preview-${{ inputs.name }}
+      cancel-in-progress: true
+    timeout-minutes: 45
+
+    steps:
+      - name: Check the inputs
+        id: inputs
+        env:
+          ACTION: ${{ inputs.action }}
+          MANUAL: ${{ github.event_name == 'workflow_dispatch' }}
+          MALACKY: ${{ inputs.backoffice_malacky }}
+          TRNAVA: ${{ inputs.backoffice_trnava }}
+        run: |
+          [[ $ID =~ ^[a-z][a-z0-9-]{0,20}$ ]] || { echo "::error::The name must be lowercase letters, digits and -, at most 21"; exit 1; }
+          if [ "$MANUAL" = true ] && [[ $ID =~ ^p[0-9]+$ ]]; then
+            echo "::error::p<number> is the environment of a PR, its commits update it. Pick another name"; exit 1
+          fi
+          [[ $ACTION =~ ^(up|reset|down)$ ]] || { echo "::error::The action must be up, reset or down"; exit 1; }
+          # in the order of config/local_backoffices.yml, the tenant ids follow it
+          backoffices=$( { [ -n "$MALACKY" ] && echo malacky; [ -n "$TRNAVA" ] && echo trnava; } | xargs)
+          echo "backoffices=$backoffices" >> "$GITHUB_OUTPUT"
+
+      - name: Checkout the portal
+        uses: actions/checkout@v6
+        with:
+          path: ops-portal
+          # down needs only the scripts, the branch may be gone
+          ref: ${{ inputs.action != 'down' && inputs.portal || '' }}
+
+      - name: Checkout Triage
+        if: inputs.action != 'down'
+        uses: actions/checkout@v6
+        with:
+          repository: slovensko-digital/ops-triage-zammad
+          ref: ${{ inputs.triage }}
+          path: ops-triage-zammad
+
+      - name: Checkout the Backoffice Malacky
+        if: inputs.action != 'down' && inputs.backoffice_malacky != ''
+        uses: actions/checkout@v6
+        with:
+          repository: slovensko-digital/ops-backoffice-saas
+          ref: ${{ inputs.backoffice_malacky }}
+          path: ops-backoffice-saas-malacky
+
+      - name: Checkout the Backoffice Trnava
+        if: inputs.action != 'down' && inputs.backoffice_trnava != ''
+        uses: actions/checkout@v6
+        with:
+          repository: slovensko-digital/ops-backoffice-saas
+          ref: ${{ inputs.backoffice_trnava }}
+          path: ops-backoffice-saas-trnava
+
+      - name: The commits
+        id: commits
+        if: inputs.action != 'down'
+        run: |
+          for dir in ops-portal ops-triage-zammad ops-backoffice-saas-malacky ops-backoffice-saas-trnava; do
+            [ -d "$dir" ] && echo "$dir=$(git -C "$dir" rev-parse HEAD)" >> "$GITHUB_OUTPUT"
+          done
+          true
+
+      - name: Comment, building
+        if: inputs.action != 'down'
+        uses: actions/github-script@v8
+        env:
+          STATUS: building
+          PR: ${{ inputs.pr }}
+          APPS: ${{ toJSON(inputs) }}
+          COMMITS: ${{ toJSON(steps.commits.outputs) }}
+        with:
+          script: await require('./ops-portal/preview/comment.js')({ github, context, core })
+
+      - uses: webfactory/ssh-agent@v0.10.0
+        with:
+          ssh-private-key: ${{ secrets.DEV_DEPLOY_KEY }}
+
+      - name: Trust the server
+        run: |
+          mkdir -p ~/.ssh
+          ssh-keyscan -t ed25519,rsa dev.slovensko.digital >> ~/.ssh/known_hosts 2>/dev/null
+
+      - name: Copy the checkouts and the secrets to the server
+        if: inputs.action != 'down'
+        env:
+          PORTAL_PASSWORD: ${{ secrets.PORTAL_PASSWORD }}
+          ZAMMAD_ADMIN_PASSWORD: ${{ secrets.ZAMMAD_ADMIN_PASSWORD }}
+          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+          GOOGLE_CLIENT_ID: ${{ vars.GOOGLE_CLIENT_ID }}
+          GOOGLE_CLIENT_SECRET: ${{ secrets.GOOGLE_CLIENT_SECRET }}
+          FACEBOOK_APP_ID: ${{ vars.FACEBOOK_APP_ID }}
+          FACEBOOK_APP_SECRET: ${{ secrets.FACEBOOK_APP_SECRET }}
+          AWS_S3_ACCESS_KEY_ID: ${{ secrets.AWS_S3_ACCESS_KEY_ID }}
+          AWS_S3_SECRET_ACCESS_KEY: ${{ secrets.AWS_S3_SECRET_ACCESS_KEY }}
+          AWS_ACCESS_KEY_ID: ${{ secrets.AWS_ACCESS_KEY_ID }}
+          AWS_SECRET_ACCESS_KEY: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
+          ROLLBAR_ACCESS_TOKEN: ${{ secrets.ROLLBAR_ACCESS_TOKEN }}
+          ADMIN_EMAILS: ${{ vars.ADMIN_EMAILS }}
+        run: |
+          # the checkouts of the run before go, the data of the environment is elsewhere
+          ssh "$SERVER" "mkdir -p previews/$ID && cd previews/$ID && rm -rf ops-portal ops-triage-zammad ops-backoffice-saas*"
+          for repo in ops-portal ops-triage-zammad ops-backoffice-saas-malacky ops-backoffice-saas-trnava; do
+            [ -d "$repo" ] || continue
+            tar -C "$repo" --exclude=.git -czf - . | ssh "$SERVER" "mkdir -p previews/$ID/$repo && tar -C previews/$ID/$repo -xzf -"
+          done
+          # only the set ones, the compose files have defaults for the others
+          for name in PORTAL_PASSWORD ZAMMAD_ADMIN_PASSWORD ANTHROPIC_API_KEY GEMINI_API_KEY GOOGLE_CLIENT_ID \
+            GOOGLE_CLIENT_SECRET FACEBOOK_APP_ID FACEBOOK_APP_SECRET AWS_S3_ACCESS_KEY_ID AWS_S3_SECRET_ACCESS_KEY \
+            AWS_ACCESS_KEY_ID AWS_SECRET_ACCESS_KEY ROLLBAR_ACCESS_TOKEN ADMIN_EMAILS; do
+            [ -n "${!name}" ] && printf "%s='%s'\n" "$name" "${!name}"
+          done | ssh "$SERVER" "umask 077; cat > previews/$ID/ci.env"
+
+      # where kamal-proxy reads the custom certificates of Kamal apps, see "Wildcard certificate" in preview/README.md
+      - name: Copy the wildcard certificate to the server
+        if: inputs.action != 'down'
+        env:
+          CERTIFICATE_PEM: ${{ secrets.PREVIEW_TLS_CERTIFICATE_PEM }}
+          PRIVATE_KEY_PEM: ${{ secrets.PREVIEW_TLS_PRIVATE_KEY_PEM }}
+        run: |
+          # optional, without it each host name gets its own Let's Encrypt certificate
+          if [ -z "$CERTIFICATE_PEM" ] || [ -z "$PRIVATE_KEY_PEM" ]; then exit 0; fi
+          tls=.kamal/proxy/apps-config/ops-previews/tls
+          printf '%s\n' "$CERTIFICATE_PEM" | ssh "$SERVER" "mkdir -p $tls && cat > $tls/cert.pem.new && mv $tls/cert.pem.new $tls/cert.pem"
+          # readable by kamal-proxy's user, as Kamal uploads them
+          printf '%s\n' "$PRIVATE_KEY_PEM" | ssh "$SERVER" "cat > $tls/key.pem.new && chmod 644 $tls/key.pem.new && mv $tls/key.pem.new $tls/key.pem"
+
+      - name: ${{ inputs.action == 'down' && 'Remove' || 'Start' }} the environment
+        id: preview
+        env:
+          ACTION: ${{ inputs.action }}
+          BACKOFFICES: ${{ steps.inputs.outputs.backoffices }}
+        run: |
+          set -o pipefail
+          script=previews/$ID/ops-portal/preview/preview
+          if [ "$ACTION" = down ]; then
+            # nothing to remove when it never started
+            ssh "$SERVER" "if [ -x $script ]; then $script down $ID; else echo 'No environment $ID'; fi" 2>&1 | tee preview.log
+          else
+            ssh "$SERVER" "PREVIEW_BACKOFFICES='$BACKOFFICES' $script $ACTION $ID" 2>&1 | tee preview.log
+          fi
+        continue-on-error: true
+
+      - name: Comment, the result
+        if: always()
+        uses: actions/github-script@v8
+        env:
+          STATUS: ${{ inputs.action == 'down' && (steps.preview.outcome == 'success' && 'removed' || 'failed') || (steps.preview.outcome == 'success' && 'ready' || 'failed') }}
+          PR: ${{ inputs.pr }}
+          APPS: ${{ toJSON(inputs) }}
+          COMMITS: ${{ toJSON(steps.commits.outputs) }}
+        with:
+          script: |
+            const fs = require('fs')
+            process.env.LOG = fs.existsSync('preview.log') ? fs.readFileSync('preview.log', 'utf8') : ''
+            await require('./ops-portal/preview/comment.js')({ github, context, core })
+
+      - name: Fail when the environment did not start
+        if: steps.preview.outcome != 'success'
+        run: exit 1

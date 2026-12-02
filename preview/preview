@@ -1,19 +1,21 @@
 #!/usr/bin/env bash
-# PR preview environments, see preview/README.md. Runs on the server (dev.slovensko.digital, user kamal), the GitHub
-# workflow .github/workflows/preview.yml copies the three checkouts there and calls it:
+# Preview environments, see preview/README.md. Runs on the server (dev.slovensko.digital, user kamal), the GitHub
+# workflow .github/workflows/preview-environment.yml copies the checkouts there and calls it:
 #
 #   preview/preview up <id>      # start or update the environment, e.g. p123, keeps its data
 #   preview/preview reset <id>   # wipe its data (databases, files), then start it like a new one
 #   preview/preview down <id>    # remove it with its data
 #   preview/preview list         # the environments on this server
 #
-# The checkouts are in ~/previews/<id>/{ops-portal,ops-triage-zammad,ops-backoffice-saas}, ci.env next to them has
-# the secrets of the GitHub environment "preview". secrets.env, written on the first up, has the generated ones
-# (database password, tokens and secrets between the apps), they stay until down.
+# The checkouts are in ~/previews/<id>/: ops-portal, ops-triage-zammad and ops-backoffice-saas-<instance> for each
+# Backoffice (ops-backoffice-saas when there is none, e.g. on your computer). ci.env next to them has the secrets of
+# the GitHub environment "preview". secrets.env, written on the first up, has the generated ones (database password,
+# tokens and secrets between the apps), they stay until down.
 #
-# Settings by ENV: PREVIEW_DOMAIN (ops.dev.slovensko.digital), PREVIEW_MAX_ENVS (5), PREVIEW_PROXY (kamal-proxy,
-# "none" to start an environment without public URLs, e.g. on your computer: cd ops-portal && PREVIEW_ROOT=..
-# PREVIEW_PROXY=none preview/preview up local).
+# Settings by ENV: PREVIEW_BACKOFFICES (the Backoffices to start, e.g. "malacky trnava", none by default),
+# PREVIEW_DOMAIN (ops.dev.slovensko.digital), PREVIEW_MAX_ENVS (5), PREVIEW_PROXY (kamal-proxy, "none" to start an
+# environment without public URLs, e.g. on your computer: cd ops-portal && PREVIEW_ROOT=.. PREVIEW_PROXY=none
+# PREVIEW_BACKOFFICES=malacky preview/preview up local).
 set -euo pipefail
 
 COMPOSE_VERSION=v5.6.0
@@ -33,8 +35,13 @@ TIMEOUT=$((25 * 60))
 log() { echo "== $*"; }
 die() { echo "!! $*" >&2; exit 1; }
 
+# The Backoffices a preview can have, as in config/local_backoffices.yml: instance, name, responsible subject id. Their
+# tenant ids follow this order (the activation creates Malacky's first), so with Trnava only, Trnava gets tenant 1.
+KNOWN_BACKOFFICES=("malacky Malacky 22" "trnava Trnava 20")
+BACKOFFICES=$(echo "${PREVIEW_BACKOFFICES:-}" | tr ',' ' ' | xargs)
+
 usage() {
-  sed -n '2,16p' "$0" | sed 's/^# \{0,1\}//' >&2
+  sed -n '2,18p' "$0" | sed 's/^# \{0,1\}//' >&2
   exit 1
 }
 
@@ -63,7 +70,6 @@ set_env() {
   ROOT=${PREVIEW_ROOT:-$PREVIEWS_DIR/$ID}
   PORTAL_DIR=$ROOT/ops-portal
   TRIAGE_DIR=$ROOT/ops-triage-zammad
-  BACKOFFICE_DIR=$ROOT/ops-backoffice-saas
   STATE_DIR=$ROOT/state-$ID
   NETWORK=preview-$ID
   PROJECT=preview-$ID
@@ -80,10 +86,38 @@ triage_compose() {
     -f "$TRIAGE_DIR/docker-compose.yml" -f "$PORTAL_DIR/preview/compose.triage.yml" "$@"
 }
 
-backoffice_compose() {
-  docker compose -p "$PROJECT-backoffice" --project-directory "$BACKOFFICE_DIR" --env-file "$ENV_FILE" \
-    -f "$BACKOFFICE_DIR/docker-compose.yml" -f "$PORTAL_DIR/preview/compose.backoffice.yml" "$@"
+# the line of KNOWN_BACKOFFICES and the tenant id of a Backoffice of this environment
+backoffice() {
+  local instance=$1 line known tenant=0
+  for line in "${KNOWN_BACKOFFICES[@]}"; do
+    known=${line%% *}
+    [[ " $BACKOFFICES " == *" $known "* ]] && tenant=$((tenant + 1))
+    if [ "$known" = "$instance" ]; then echo "$line $tenant"; return; fi
+  done
+  die "No Backoffice $instance, the known ones: ${KNOWN_BACKOFFICES[*]}"
 }
+
+backoffice_dir() {
+  if [ -d "$ROOT/ops-backoffice-saas-$1" ]; then echo "$ROOT/ops-backoffice-saas-$1"; else echo "$ROOT/ops-backoffice-saas"; fi
+}
+
+upper() { echo "$1" | tr '[:lower:]-' '[:upper:]_'; }
+
+# backoffice_compose <instance> <compose arguments>
+backoffice_compose() {
+  local instance name subject tenant dir
+  read -r instance name subject tenant <<< "$(backoffice "$1")"
+  shift
+  dir=$(backoffice_dir "$instance")
+  BACKOFFICE_INSTANCE=$instance BACKOFFICE_NAME=$name BACKOFFICE_RESPONSIBLE_SUBJECT_ID=$subject \
+    BACKOFFICE_TENANT_ID=$tenant BACKOFFICE_HOST=$ID-$instance.$DOMAIN \
+    BACKOFFICE_API_TOKEN=$(env_value "BACKOFFICE_API_TOKEN_$(upper "$instance")") \
+    BACKOFFICE_WEBHOOK_SECRET=$(env_value "BACKOFFICE_WEBHOOK_SECRET_$(upper "$instance")") \
+    docker compose -p "$PROJECT-backoffice-$instance" --project-directory "$dir" --env-file "$ENV_FILE" \
+    -f "$dir/docker-compose.yml" -f "$PORTAL_DIR/preview/compose.backoffice.yml" "$@"
+}
+
+env_value() { sed -n "s/^$1=//p" "$ENV_FILE" | tail -1; }
 
 random() { openssl rand -hex "${1:-32}"; }
 
@@ -102,9 +136,18 @@ ISSUE_PREVIEW_SECRET=$(random 32)
 TRIAGE_API_TOKEN=$(random 32)
 TRIAGE_ADMIN_API_TOKEN=$(random 32)
 TRIAGE_WEBHOOK_SECRET=$(random 32)
-BACKOFFICE_API_TOKEN=$(random 32)
-BACKOFFICE_WEBHOOK_SECRET=$(random 32)
 ENV
+}
+
+# for every known Backoffice, also when the environment got it later
+write_backoffice_secrets() {
+  local line name
+  for line in "${KNOWN_BACKOFFICES[@]}"; do
+    for name in BACKOFFICE_API_TOKEN BACKOFFICE_WEBHOOK_SECRET; do
+      name=${name}_$(upper "${line%% *}")
+      grep -q "^$name=" "$STATE_DIR/secrets.env" || echo "$name=$(random 32)" >> "$STATE_DIR/secrets.env"
+    done
+  done
 }
 
 write_compose_env() {
@@ -113,8 +156,14 @@ write_compose_env() {
     echo "PREVIEW_ID=$ID"
     echo "PORTAL_HOST=$ID.$DOMAIN"
     echo "TRIAGE_HOST=$ID-triage.$DOMAIN"
-    echo "BACKOFFICE_HOST=$ID-malacky.$DOMAIN"
     cat "$STATE_DIR/secrets.env"
+    # bin/activate-seeded-municipalities in portal-setup activates these as PRO
+    local instance tenant
+    for instance in $BACKOFFICES; do
+      read -r _ _ _ tenant <<< "$(backoffice "$instance")"
+      echo "BACKOFFICE_URL_$(upper "$instance")=http://backoffice-$instance:3000/"
+      echo "BACKOFFICE_TENANT_ID_$(upper "$instance")=$tenant"
+    done
     # the secrets of the GitHub environment "preview", see preview/README.md
     if [ -f "$ROOT/ci.env" ]; then cat "$ROOT/ci.env"; fi
   } > "$ENV_FILE"
@@ -160,18 +209,19 @@ answers() {
 }
 
 failed_container() {
-  local project
-  for project in "$PROJECT" "$PROJECT-triage" "$PROJECT-backoffice"; do
+  local project instance projects=("$PROJECT" "$PROJECT-triage")
+  for instance in $BACKOFFICES; do projects+=("$PROJECT-backoffice-$instance"); done
+  for project in "${projects[@]}"; do
     docker ps -a --filter "label=com.docker.compose.project=$project" \
       --format '{{.Names}} {{.Status}}' | grep -E 'Exited \([1-9]|OOM' || true
   done
 }
 
 wait_until_ready() {
-  log "Waiting for the portal, Triage and the Backoffice (the first start takes several minutes)"
+  log "Waiting for the portal, Triage and the Backoffices (the first start takes several minutes)"
   local deadline=$((SECONDS + TIMEOUT))
-  until answers http://localhost:3000/up && answers http://triage:3000/api/v1/signshow \
-    && answers http://backoffice-malacky:3000/api/v1/signshow && setup_done "$PROJECT-triage" && setup_done "$PROJECT-backoffice"; do
+  until answers http://localhost:3000/up && answers http://triage:3000/api/v1/signshow && setup_done "$PROJECT-triage" \
+    && backoffices_ready; do
     local failed
     failed=$(failed_container | grep -v 'zammad-init' || true)
     [ -z "$failed" ] || die "A container failed: $failed (docker logs <name>)"
@@ -179,6 +229,13 @@ wait_until_ready() {
     sleep 10
   done
   log "Ready"
+}
+
+backoffices_ready() {
+  local instance
+  for instance in $BACKOFFICES; do
+    answers "http://backoffice-$instance:3000/api/v1/signshow" && setup_done "$PROJECT-backoffice-$instance" || return 1
+  done
 }
 
 # zammad-dev-setup (the admin API token, the volunteer) finished
@@ -241,34 +298,71 @@ routes() {
   route "$PROJECT-triage" "$PROJECT-triage-zammad-railsserver-1:3000" "$ID-triage.$DOMAIN" /
   route "$PROJECT-triage-ws" "$PROJECT-triage-zammad-websocket-1:6042" "$ID-triage.$DOMAIN" /healthcheck \
     --path-prefix /ws --strip-path-prefix
-  route "$PROJECT-backoffice" "$PROJECT-backoffice-zammad-railsserver-1:3000" "$ID-malacky.$DOMAIN" /
-  route "$PROJECT-backoffice-ws" "$PROJECT-backoffice-zammad-websocket-1:6042" "$ID-malacky.$DOMAIN" /healthcheck \
-    --path-prefix /ws --strip-path-prefix
+  # the one Backoffice of before there could be more, it had Malacky's host
+  remove_route backoffice backoffice-ws
+  local line instance
+  for line in "${KNOWN_BACKOFFICES[@]}"; do
+    instance=${line%% *}
+    if [[ " $BACKOFFICES " != *" $instance "* ]]; then
+      remove_route "backoffice-$instance" "backoffice-$instance-ws"
+      continue
+    fi
+    local backoffice=$PROJECT-backoffice-$instance
+    route "$backoffice" "$backoffice-zammad-railsserver-1:3000" "$ID-$instance.$DOMAIN" /
+    route "$backoffice-ws" "$backoffice-zammad-websocket-1:6042" "$ID-$instance.$DOMAIN" /healthcheck \
+      --path-prefix /ws --strip-path-prefix
+  done
   route "$PROJECT-mail" "$PROJECT-mailpit-1:8025" "$ID-mail.$DOMAIN" /livez
+}
+
+remove_route() {
+  local service
+  for service in "$@"; do proxy remove "$PROJECT-$service" >/dev/null 2>&1 || true; done
+}
+
+# the projects of the environment, also of a Backoffice it doesn't have anymore, and the one Backoffice of before
+# there could be more (preview-<id>-backoffice)
+projects() {
+  local line
+  echo "$PROJECT" "$PROJECT-triage" "$PROJECT-backoffice"
+  for line in "${KNOWN_BACKOFFICES[@]}"; do echo "$PROJECT-backoffice-${line%% *}"; done
 }
 
 remove_routes() {
   [ "$PROXY" = none ] && return
-  local service
-  for service in portal triage triage-ws backoffice backoffice-ws mail; do
-    proxy remove "$PROJECT-$service" >/dev/null 2>&1 || true
-  done
+  local line
+  remove_route portal triage triage-ws mail backoffice backoffice-ws
+  for line in "${KNOWN_BACKOFFICES[@]}"; do remove_route "backoffice-${line%% *}" "backoffice-${line%% *}-ws"; done
   docker network disconnect "$NETWORK" kamal-proxy 2>/dev/null || true
 }
 
 up() {
-  [ -d "$PORTAL_DIR" ] && [ -d "$TRIAGE_DIR" ] && [ -d "$BACKOFFICE_DIR" ] || die "No checkouts in $ROOT"
+  [ -d "$PORTAL_DIR" ] && [ -d "$TRIAGE_DIR" ] || die "No checkouts in $ROOT"
+  local instance
+  for instance in $BACKOFFICES; do
+    backoffice "$instance" >/dev/null
+    [ -d "$(backoffice_dir "$instance")" ] || die "No checkout of the Backoffice $instance in $ROOT"
+  done
+  # the activation made the Backoffices PRO, another set needs a new one. Without the file: the one Backoffice of
+  # before there could be more, its project and tokens had other names.
+  local activated_with
+  activated_with=$(cat "$STATE_DIR/backoffices" 2>/dev/null || echo "the one of an older preview")
+  if [ -f "$STATE_DIR/activated" ] && [ "$activated_with" != "$BACKOFFICES" ]; then
+    echo "PREVIEW_RESET_NEEDED"
+    die "$ID was activated with the Backoffices '$activated_with', now '$BACKOFFICES'. Reset it to change them"
+  fi
   ensure_compose
   check_limit
   mkdir -p "$STATE_DIR"
   write_secrets
+  write_backoffice_secrets
   write_compose_env
   docker network inspect "$NETWORK" >/dev/null 2>&1 || docker network create "$NETWORK" >/dev/null
 
   log "Building the images"
   portal_compose build
   triage_compose build
-  backoffice_compose build
+  for instance in $BACKOFFICES; do backoffice_compose "$instance" build; done
 
   # Postgres first, Triage and the Backoffice keep their databases there. Then the portal: Zammad sets its webhooks
   # to http://portal:3000 on its first start, and accepts the URL only when the name resolves.
@@ -276,36 +370,45 @@ up() {
   portal_compose up -d --remove-orphans --no-deps postgres mailpit
   portal_compose up -d --wait --wait-timeout 600 postgres
   portal_compose up -d --no-deps portal-web portal-worker
-  # up waits for zammad-init, Triage and the Backoffice at once
-  local triage backoffice
+  # up waits for zammad-init, Triage and the Backoffices at once
+  local triage pids=()
   triage_compose up -d --remove-orphans & triage=$!
-  backoffice_compose up -d --remove-orphans & backoffice=$!
+  for instance in $BACKOFFICES; do backoffice_compose "$instance" up -d --remove-orphans & pids+=("$instance:$!"); done
   wait $triage || die "Triage did not start, see preview/preview logs $ID triage"
-  wait $backoffice || die "The Backoffice did not start, see preview/preview logs $ID backoffice"
+  local pid
+  for pid in "${pids[@]}"; do
+    wait "${pid#*:}" || die "The Backoffice ${pid%%:*} did not start, see preview/preview logs $ID ${pid%%:*}"
+  done
   portal_compose up -d --remove-orphans
   wait_until_ready
 
   if [ ! -f "$STATE_DIR/activated" ]; then
     log "Activating the seeded municipalities"
     portal_compose run --rm portal-setup 2>&1 | mask
+    echo "$BACKOFFICES" > "$STATE_DIR/backoffices"
     touch "$STATE_DIR/activated"
   fi
 
   routes
   # the images of the commits before
-  docker image prune -f --filter "label=com.docker.compose.project=$PROJECT" >/dev/null || true
+  local project
+  for project in $(projects); do
+    docker image prune -f --filter "label=com.docker.compose.project=$project" >/dev/null || true
+  done
   log "Up: https://$ID.$DOMAIN"
 }
 
-# compose down -v of the three projects: containers, volumes (the data); the images stay for the next up
+# the containers, volumes (the data) and networks of the projects, by their compose labels, also of a Backoffice
+# whose checkout is gone. The images stay for the next up.
 wipe() {
-  ensure_compose
-  if [ -f "$ENV_FILE" ]; then
-    portal_compose --profile setup down -v --remove-orphans || true
-    triage_compose down -v --remove-orphans || true
-    backoffice_compose down -v --remove-orphans || true
-  fi
-  rm -f "$STATE_DIR/activated"
+  local project label
+  for project in $(projects); do
+    label=label=com.docker.compose.project=$project
+    docker ps -aq --filter "$label" | xargs -r docker rm -f >/dev/null
+    docker volume ls -q --filter "$label" | xargs -r docker volume rm >/dev/null
+    docker network ls -q --filter "$label" | xargs -r docker network rm >/dev/null
+  done
+  rm -f "$STATE_DIR/activated" "$STATE_DIR/backoffices"
 }
 
 reset() {
@@ -321,7 +424,9 @@ down() {
   remove_routes
   wipe
   docker network rm "$NETWORK" >/dev/null 2>&1 || true
-  docker image rm "ops-preview/portal:$ID" "ops-preview/triage:$ID" "ops-preview/backoffice:$ID" >/dev/null 2>&1 || true
+  local line images=("ops-preview/portal:$ID" "ops-preview/triage:$ID" "ops-preview/backoffice:$ID")
+  for line in "${KNOWN_BACKOFFICES[@]}"; do images+=("ops-preview/backoffice-${line%% *}:$ID"); done
+  docker image rm "${images[@]}" >/dev/null 2>&1 || true
   if [ -z "${PREVIEW_ROOT:-}" ]; then rm -rf "$ROOT"; else rm -rf "$STATE_DIR"; fi
   log "Removed"
 }
@@ -340,8 +445,8 @@ logs() {
   case "${2:-portal}" in
     portal) portal_compose logs --tail 200 ;;
     triage) triage_compose logs --tail 200 ;;
-    backoffice) backoffice_compose logs --tail 200 ;;
-    *) die "logs <id> [portal|triage|backoffice]" ;;
+    malacky | trnava) BACKOFFICES=$2 && backoffice_compose "$2" logs --tail 200 ;;
+    *) die "logs <id> [portal|triage|malacky|trnava]" ;;
   esac
 }
 

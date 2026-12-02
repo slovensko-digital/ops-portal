@@ -1,17 +1,21 @@
-# PR preview environments
+# Preview environments
 
-Every PR in ops-portal gets its own environment on the dev server (`dev.slovensko.digital`, the staging server):
-the portal of the PR, Triage and the Backoffice of Malacky, with the seeded data activated by
-`bin/activate-seeded-municipalities`. A comment in the PR has the links and the status.
+A preview environment runs on the dev server (`dev.slovensko.digital`, the staging server): the portal, Triage and
+0-2 Backoffices (Malacky, Trnava), each from a branch, tag or commit, with the seeded data activated by
+`bin/activate-seeded-municipalities`. A Backoffice's municipality becomes PRO, the others stay BASIC.
+
+Every PR in ops-portal gets one, `p<PR>`, and anybody with write access can start one by hand (see "By hand"). The PR's
+comment, or the summary of the run, has the links, the branches and the commits.
 
 | | URL |
 |---|---|
-| Portal | `https://p<PR>.ops.dev.slovensko.digital` |
-| Triage | `https://p<PR>-triage.ops.dev.slovensko.digital` |
-| Backoffice Malacky | `https://p<PR>-malacky.ops.dev.slovensko.digital` |
-| Mailpit, every email of the three apps | `https://p<PR>-mail.ops.dev.slovensko.digital` |
+| Portal | `https://<name>.ops.dev.slovensko.digital` |
+| Triage | `https://<name>-triage.ops.dev.slovensko.digital` |
+| Backoffice Malacky | `https://<name>-malacky.ops.dev.slovensko.digital` |
+| Backoffice Trnava | `https://<name>-trnava.ops.dev.slovensko.digital` |
+| Mailpit, every email of the apps | `https://<name>-mail.ops.dev.slovensko.digital` |
 
-## When
+## A PR's environment
 
 - A PR of an internal developer (author association `OWNER`, `MEMBER` or `COLLABORATOR`) gets one when it is
   opened. Anybody else's gets one when a member adds the label `preview`. A PR from a fork never gets one: its code
@@ -20,9 +24,29 @@ the portal of the PR, Triage and the Backoffice of Malacky, with the seeded data
 - The label `preview-reset` wipes the data (databases, uploaded files) and starts it like a new one, e.g. after
   changing or deleting a migration. The workflow removes the label again.
 - Closing the PR removes it with its data.
-- The server runs at most 5 (`PREVIEW_MAX_ENVS`), about 4 GB each. The comment says when a PR got none.
+- The server runs at most 5 (`PREVIEW_MAX_ENVS`), PRs' and by hand together, about 4 GB each with one Backoffice, a second
+  one adds to it. The comment says when a PR got none.
 
-Triage and the Backoffice run the branch of the same name as the PR's in their repos, `main` when there is none.
+Triage and the Backoffice Malacky run the branch of the same name as the PR's in their repos, `main` when there is none.
+A PR's environment has no Backoffice Trnava.
+
+## By hand
+
+Actions, "Preview environment", "Run workflow" (`.github/workflows/preview-environment.yml`, it shows up there once it is
+on `main`):
+
+- name: the URLs' prefix, e.g. `ai-demo`. `p<number>` belongs to the PRs.
+- action: `up` starts or updates it and keeps its data, `reset` wipes the data first, `down` removes it. It stays until
+  `down`, mind the limit of the server.
+- portal, triage (`main` by default), backoffice_malacky, backoffice_trnava (empty by default, no Backoffice): a branch,
+  a tag or a full commit SHA.
+
+Once started, its Backoffices stay: another set of Backoffices needs `reset`.
+
+```bash
+gh workflow run preview-environment.yml -R slovensko-digital/ops-portal -f name=ai-demo -f portal=feat/ai \
+  -f backoffice_malacky=main -f backoffice_trnava=feat/upgrade
+```
 
 ## Logins
 
@@ -33,15 +57,18 @@ Triage and the Backoffice run the branch of the same name as the PR's in their r
 
 ## How it works
 
-`.github/workflows/preview.yml` checks out the three repos, copies them to `~/previews/p<PR>/` on the server (user
-`kamal`, key `DEV_DEPLOY_KEY`, an organization secret) with `ci.env`, the secrets of the GitHub environment `preview`, then runs
-`preview/preview up p<PR>` there:
+`.github/workflows/preview-environment.yml` checks out the repos, copies them to `~/previews/<name>/` on the server
+(user `kamal`, key `DEV_DEPLOY_KEY`, an organization secret) with `ci.env`, the secrets of the GitHub environment
+`preview`, then runs `PREVIEW_BACKOFFICES="malacky trnava" preview/preview up <name>` there.
+`.github/workflows/preview.yml` runs it for the PRs, with their branches.
 
-- three docker compose projects on one Docker network `preview-p<PR>`:
-  - `preview-p<PR>` (`compose.portal.yml`): the portal (web, GoodJob worker) from the production image, the one
-    Postgres (PostGIS) with the databases of all three apps, the one Mailpit,
-  - `preview-p<PR>-triage`: `docker-compose.yml` of ops-triage-zammad with `compose.triage.yml`,
-  - `preview-p<PR>-backoffice`: `docker-compose.yml` of ops-backoffice-saas with `compose.backoffice.yml`,
+- docker compose projects on one Docker network `preview-<name>`:
+  - `preview-<name>` (`compose.portal.yml`): the portal (web, GoodJob worker) from the production image, the one
+    Postgres (PostGIS) with the databases of all the apps, the one Mailpit,
+  - `preview-<name>-triage`: `docker-compose.yml` of ops-triage-zammad with `compose.triage.yml`,
+  - `preview-<name>-backoffice-<instance>` for each Backoffice: `docker-compose.yml` of its ops-backoffice-saas
+    checkout with `compose.backoffice.yml`, the ids of its municipality from `config/local_backoffices.yml`, the
+    tenant ids in that order (Trnava's is 1 when there is no Malacky),
 - the apps call each other on that network (`http://portal:3000`, `http://triage:3000`,
   `http://backoffice-malacky:3000`): webhooks, API calls and syncs never go through the public URLs or the basic auth,
 - like staging, Triage and the Backoffice run without nginx, and without Elasticsearch (Zammad searches in its
@@ -49,7 +76,7 @@ Triage and the Backoffice run the branch of the same name as the PR's in their r
 - `secrets.env` has the secrets the apps share (database password, API tokens, webhook secrets), generated on the
   first start of an environment,
 - the first start seeds the portal (`db:prepare`, the sample data with `SEED_SAMPLE_DATA=1`) and runs
-  `bin/activate-seeded-municipalities`, Malacky becomes PRO with its Backoffice,
+  `bin/activate-seeded-municipalities`, the municipalities with a Backoffice become PRO,
 - the existing kamal-proxy of the server gets the routes, with the wildcard certificate (see below) or, without it,
   a Let's Encrypt certificate per host name. The wildcard DNS record `*.ops.dev.slovensko.digital` points to the
   server already.
@@ -62,19 +89,20 @@ server makes a commit that changes no gems quick.
 ```bash
 ssh kamal@dev.slovensko.digital
 previews/p123/ops-portal/preview/preview list
-previews/p123/ops-portal/preview/preview logs p123 triage    # portal, triage or backoffice
+previews/p123/ops-portal/preview/preview logs p123 triage    # portal, triage, malacky or trnava
 previews/p123/ops-portal/preview/preview down p123           # e.g. an environment of a PR closed while CI was down
 ```
 
 ## On your computer
 
 The same stack starts on your computer, without public URLs, to try a change of the preview itself. It needs about
-4 GB of Docker memory, and builds amd64 images (slow on Apple Silicon). Put the three checkouts in one directory:
+4 GB of Docker memory, and builds amd64 images (slow on Apple Silicon). Put the three checkouts in one directory, the
+Backoffices use `ops-backoffice-saas`:
 
 ```bash
 cd ops-portal
 echo "ACTIVE_STORAGE_SERVICE=local" > ../ci.env   # no S3 keys: the uploads go to a Docker volume
-PREVIEW_ROOT=.. PREVIEW_PROXY=none preview/preview up local
+PREVIEW_ROOT=.. PREVIEW_PROXY=none PREVIEW_BACKOFFICES=malacky preview/preview up local
 PREVIEW_ROOT=.. PREVIEW_PROXY=none preview/preview down local
 ```
 
@@ -126,4 +154,5 @@ Kamal apps.
   environments is a follow-up.
 - Environments for PRs in ops-triage-zammad and ops-backoffice-saas (`t<PR>`, `b<PR>`), and updating `p<PR>` when its
   Triage or Backoffice branch gets a commit.
+- A PR's environment with no or both Backoffices.
 - Sleeping after an hour without use.

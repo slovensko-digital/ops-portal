@@ -1,7 +1,9 @@
-// The comment with the links and the status of the PR's preview environment, see preview/README.md. The workflow
-// .github/workflows/preview.yml runs it with actions/github-script, it updates the one comment it wrote before.
-// ENV: ID (p123), STATUS (building, ready, failed, limit, removed), TRIAGE_BRANCH, BACKOFFICE_BRANCH, LOG (the output
-// of preview/preview, for the wildcard certificate's warnings).
+// The links and the status of a preview environment, see preview/README.md. .github/workflows/preview-environment.yml
+// runs it with actions/github-script: it writes the run's summary, and for a PR it updates the one comment it wrote
+// there before.
+// ENV: STATUS (building, ready, failed, removed), PR (0 when none), APPS (the workflow's inputs: name, action, portal,
+// triage, backoffice_malacky, backoffice_trnava), COMMITS (the checked out commits by directory), LOG (the output of
+// preview/preview: the limit, a needed reset, the wildcard certificate's warnings).
 const MARKER = '<!-- preview-environment -->'
 const DOMAIN = 'ops.dev.slovensko.digital'
 
@@ -9,43 +11,61 @@ const STATUSES = {
   building: '⏳ Building',
   ready: '✅ Ready',
   failed: '❌ Failed',
-  limit: '⛔ Not started, the server has the most preview environments it can run. Close a PR with one, then push a commit or add the label `preview` again',
-  removed: '🗑️ Removed, the PR was closed'
+  removed: '🗑️ Removed'
 }
 
-module.exports = async ({ github, context, onlyUpdate = false }) => {
-  const { ID: id, STATUS: status, TRIAGE_BRANCH: triageBranch, BACKOFFICE_BRANCH: backofficeBranch } = process.env
-  const pr = context.payload.pull_request
+const commitLink = (repo, sha) => `[\`${sha.slice(0, 7)}\`](https://github.com/slovensko-digital/${repo}/commit/${sha})`
+
+// the branch (or tag) and its commit, only the commit when a commit was asked for
+const source = (repo, ref, sha) => {
+  if (!sha) return `\`${ref}\``
+  if (/^[0-9a-f]{40}$/.test(ref)) return commitLink(repo, sha)
+  return `[\`${ref}\`](https://github.com/slovensko-digital/${repo}/tree/${ref.split("/").map(encodeURIComponent).join("/")}) @ ${commitLink(repo, sha)}`
+}
+
+module.exports = async ({ github, context, core }) => {
+  const apps = JSON.parse(process.env.APPS || '{}')
+  const commits = JSON.parse(process.env.COMMITS || '{}')
+  const pr = Number(process.env.PR || 0)
+  const log = process.env.LOG || ''
+  const id = apps.name
+  let status = process.env.STATUS
   const run = `${context.serverUrl}/${context.repo.owner}/${context.repo.repo}/actions/runs/${context.runId}`
   const url = (host) => `https://${host}.${DOMAIN}`
-  const branch = (repo, name) =>
-    name === 'main' ? `\`main\`` : `[\`${name}\`](https://github.com/slovensko-digital/${repo}/tree/${encodeURIComponent(name)})`
+  // a reset, from a PR by its label, otherwise by running the workflow again
+  const reset = pr ? 'add the label `preview-reset`' : 'run the workflow "Preview environment" again with the action `reset`'
 
-  const lines = [
-    MARKER,
-    `### Preview environment \`${id}\``,
-    '',
-    `**${STATUSES[status] || status}** · commit ${pr.head.sha.slice(0, 7)} · [log](${run})`,
-    ''
-  ]
+  const lines = [MARKER, `### Preview environment \`${id}\``, '', `**${STATUSES[status] || status}** · [log](${run})`]
+  if (status === 'failed' && log.includes('PREVIEW_LIMIT_REACHED')) {
+    lines.push('', 'Not started, the server runs the most preview environments it can. Remove one (close its PR), then try again.')
+  } else if (status === 'failed' && log.includes('PREVIEW_RESET_NEEDED')) {
+    lines.push('', `Its Backoffices changed since it was started, to change them ${reset}.`)
+  }
+
   if (status !== 'removed') {
+    const rows = [
+      ['Portal', id, 'ops-portal', apps.portal, 'ops-portal'],
+      ['Triage', `${id}-triage`, 'ops-triage-zammad', apps.triage, 'ops-triage-zammad'],
+      ['Backoffice Malacky', `${id}-malacky`, 'ops-backoffice-saas', apps.backoffice_malacky, 'ops-backoffice-saas-malacky'],
+      ['Backoffice Trnava', `${id}-trnava`, 'ops-backoffice-saas', apps.backoffice_trnava, 'ops-backoffice-saas-trnava']
+    ].filter(([, , , ref]) => ref)
     lines.push(
-      '| | URL | Branch |',
+      '',
+      '| | URL | Branch @ commit |',
       '|---|---|---|',
-      `| Portal | ${url(id)} | \`${pr.head.ref}\` |`,
-      `| Triage | ${url(`${id}-triage`)} | ${branch('ops-triage-zammad', triageBranch)} |`,
-      `| Backoffice Malacky | ${url(`${id}-malacky`)} | ${branch('ops-backoffice-saas', backofficeBranch)} |`,
+      ...rows.map(([label, host, repo, ref, dir]) => `| ${label} | ${url(host)} | ${source(repo, ref, commits[dir])} |`),
       `| Mailpit (every email) | ${url(`${id}-mail`)} | |`,
       '',
       'Portal and Mailpit ask for a basic auth: user `ops`, password `PORTAL_PASSWORD` of the GitHub environment `preview`. Portal users are the seeded ones, ' +
-        'e.g. `admin@example.com` / `password`. Triage and Backoffice: `admin@example.org`, the volunteer ' +
+        'e.g. `admin@example.com` / `password`. Triage and the Backoffices: `admin@example.org`, the volunteer ' +
         '`dobrovolnik@example.org` in Triage, password `ZAMMAD_ADMIN_PASSWORD` of the GitHub environment `preview`.',
       '',
-      'A new commit updates the environment and keeps its data. To wipe the data (e.g. after changing a migration), ' +
-        'add the label `preview-reset`. Closing the PR removes the environment.'
+      (pr ? 'A new commit updates the environment and keeps its data.' : 'Running the workflow again updates the environment and keeps its data.') +
+        ` To wipe the data (e.g. after changing a migration), ${reset}. ` +
+        (pr ? 'Closing the PR removes the environment.' : 'The action `down` removes it.')
     )
   }
-  const log = process.env.LOG || ''
+
   const expiresSoon = log.match(/PREVIEW_TLS_EXPIRES_SOON (.+)/)
   if (log.includes('PREVIEW_TLS_EXPIRED')) {
     lines.push('', '> [!WARNING]', '> The wildcard certificate expired, each host name got its own Let\'s Encrypt certificate. Renew it, see "Wildcard certificate" in `preview/README.md`.')
@@ -54,11 +74,15 @@ module.exports = async ({ github, context, onlyUpdate = false }) => {
   }
   const body = lines.join('\n')
 
-  const comments = await github.paginate(github.rest.issues.listComments, { ...context.repo, issue_number: pr.number })
+  if (status !== 'building') await core.summary.addRaw(body.replace(MARKER, '')).write()
+  if (!pr) return
+
+  const comments = await github.paginate(github.rest.issues.listComments, { ...context.repo, issue_number: pr })
   const existing = comments.find((comment) => comment.body?.startsWith(MARKER))
   if (existing) {
     await github.rest.issues.updateComment({ ...context.repo, comment_id: existing.id, body })
-  } else if (!onlyUpdate) {
-    await github.rest.issues.createComment({ ...context.repo, issue_number: pr.number, body })
+  } else if (status !== 'removed') {
+    // a removed environment of a PR that never had one needs no comment
+    await github.rest.issues.createComment({ ...context.repo, issue_number: pr, body })
   }
 }
