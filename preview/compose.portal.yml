@@ -80,7 +80,6 @@ x-portal: &portal
     DISCOURSE_URL: https://forum.odkazprestarostu.sk/
     DISCOURSE_API_USERNAME: dummy
     DISCOURSE_API_KEY: dummy
-    DISCOURSE_WEBHOOK_SECRET: ${SECRET_KEY_BASE:?}
     DISCOURSE_IMPORT_CATEGORY_IDS: ""
     MAINTENANCE: 0
 
