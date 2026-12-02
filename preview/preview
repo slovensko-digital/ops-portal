@@ -176,13 +176,13 @@ write_compose_env() {
   done
 }
 
-# hides the secrets of the environment in the output, the workflow's log is public
+# hides the secrets of the environment (generated ones, GitHub's) in the output, the workflow's log is public
 mask() {
   local values=() value line
   while IFS='=' read -r _ value; do
     value=${value#\'}; value=${value%\'}
     if [ ${#value} -ge 8 ]; then values+=("$value"); fi
-  done < <(cat "$ENV_FILE")
+  done < <(cat "$STATE_DIR/secrets.env" "$ROOT/ci.env" 2>/dev/null)
   while IFS= read -r line; do
     for value in "${values[@]}"; do line=${line//"$value"/***}; done
     printf '%s\n' "$line"
