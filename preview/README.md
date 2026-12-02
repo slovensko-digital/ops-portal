@@ -37,7 +37,9 @@ run does (the comment links it), with the latest commits of their branches. A re
 Actions, "Preview environment", "Run workflow" (`.github/workflows/preview-environment.yml`, it shows up there once it is
 on `main`):
 
-- name: the URLs' prefix, e.g. `ai-demo`. `p<number>` belongs to the PRs.
+- name: the URLs' prefix, e.g. `ai-demo`. `p<number>` belongs to the PRs. Not a host name another app has already
+  (`triage` and `malacky` are staging's), and not ending with `-triage`, `-mail`, `-malacky` or `-trnava` (those are
+  the hosts of another environment): the run stops before building and says so.
 - action: `up` starts or updates it and keeps its data, `reset` wipes the data first, `down` removes it. It stays until
   `down`, mind the limit of the server.
 - portal, triage (`main` by default), backoffice_malacky, backoffice_trnava (empty by default, no Backoffice): a branch,
@@ -60,6 +62,53 @@ gh workflow run preview-environment.yml -R slovensko-digital/ops-portal -f name=
   environment gets them with a reset.
 - Triage and Backoffice: `admin@example.org`, and in Triage the volunteer `dobrovolnik@example.org`, both with
   `ZAMMAD_ADMIN_PASSWORD` of the GitHub environment `preview`.
+
+## How the layers fit
+
+```
+browser ── DNS *.ops.dev.slovensko.digital ──▶ dev server :443 ──▶ kamal-proxy ──(host name)──▶ a container
+                                                                       │
+                                     ┌─────────────────────────────────┼──────────────────────────────┐
+                                     ▼                                 ▼                              ▼
+                       staging (Kamal deploys it)        p319 (bin/preview starts it)       ai-demo, ...
+                ops.dev…, triage.ops.dev…, malacky.ops.dev…   p319.ops.dev…, p319-triage.ops.dev…, ...
+```
+
+| Layer | What it does | Set up by |
+|---|---|---|
+| DNS | The wildcard record `*.ops.dev.slovensko.digital` points every name to the dev server. It knows nothing about the environments: `p319-triage.ops.dev…` and staging's `triage.ops.dev…` are the same IP. | Exists already |
+| kamal-proxy | The one entry point of the server, ports 80 and 443, a container. It terminates TLS and routes each request by its host name (and a path prefix, `/ws`) to a container. No authentication. | Kamal boots it with staging's deploys, the environments only add routes to it |
+| Kamal | Deploys staging and production: builds the image, pushes it to the registry, starts the containers, registers their hosts in kamal-proxy. The environments don't use Kamal, only its kamal-proxy and its directory of custom certificates (`~/.kamal/proxy/apps-config/`). | `kamal deploy` in each repo |
+| GitHub Actions | `preview.yml` decides when (PR opened, commit, labels, closed). `preview-environment.yml` checks the limit and the name, copies the checkouts and the secrets to `~/previews/<name>/`, runs `bin/preview` and writes the comment. | This directory |
+| `bin/preview` | Runs an environment on the server: the limit, the secrets, the images, the compose projects, waiting until they answer, the activation, and its routes in kamal-proxy. From your computer it runs itself on the server over ssh. | This directory |
+| docker compose | The containers of one environment: the projects `preview-<name>` (portal, Postgres, Mailpit), `preview-<name>-triage`, `preview-<name>-backoffice-<instance>`. | `compose.*.yml` |
+| Docker network `preview-<name>` | The apps call each other by name (`portal:3000`, `triage:3000`, `backoffice-malacky:3000`, `postgres`, `mailpit`), webhooks and API calls never leave the server. kamal-proxy is connected to it to reach the containers. | `bin/preview` |
+| The apps | The logins: the portal's basic auth (`PORTAL_PASSWORD`), Mailpit's, Zammad's own in Triage and the Backoffice. | The apps |
+
+### kamal-proxy
+
+A request to `https://p319-triage.ops.dev.slovensko.digital/`:
+
+1. DNS (the wildcard) gives the dev server.
+2. kamal-proxy takes it on 443, with the wildcard certificate (or a Let's Encrypt one for this host).
+3. It finds the service with this host. `bin/preview up` registered it, as Kamal does for staging:
+   `kamal-proxy deploy preview-p319-triage --host p319-triage.ops.dev.slovensko.digital --target preview-p319-triage-zammad-railsserver-1:3000`.
+   `/ws` of the same host is another service, `preview-p319-triage-ws`, Zammad's websocket.
+4. It forwards the request to that container on the network `preview-p319`.
+
+Staging keeps working next to it: `https://triage.ops.dev.slovensko.digital/` is another host name, registered by
+`kamal deploy` of ops-triage-zammad, and kamal-proxy matches the host exactly. The same for `ops.dev…` (staging's portal)
+and `p319.ops.dev…`, or `malacky.ops.dev…` (staging's Backoffice) and `p319-malacky.ops.dev…`. Staging and the
+environments share only kamal-proxy and the server's CPU and memory, hence the limit.
+
+Two consequences:
+
+- One host belongs to one service. Before it builds, `bin/preview check` refuses a name whose host names another app
+  of kamal-proxy has (staging's `triage`, `malacky`, ..., or another environment's), and names ending with `-triage`,
+  `-mail`, `-malacky` or `-trnava`, the hosts of another environment.
+- A new kamal-proxy container (`kamal proxy reboot`, a Kamal upgrade on a staging deploy) keeps the routes, but it is on
+  none of the networks `preview-<name>`: the environments answer 502 while staging works. Every `up` connects it to
+  all the environments again, or `bin/preview reconnect` right away. `bin/preview list` shows the ones it can't reach.
 
 ## How it works
 
@@ -103,6 +152,7 @@ bin/preview logs p123 triage -f --since 10m   # follow them, the options of dock
 bin/preview logs p123 portal --tail all | grep Error
 bin/preview console p123 triage            # a Rails console, portal by default
 bin/preview down p123                      # e.g. an environment of a PR closed while CI was down
+bin/preview reconnect                      # the environments answer 502 after kamal-proxy was booted again
 ```
 
 It runs the script of your checkout on the server, the environment keeps running what its workflow copied there.

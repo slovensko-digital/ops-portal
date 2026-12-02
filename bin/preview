@@ -7,7 +7,8 @@
 #   bin/preview up <id>      # start or update the environment, e.g. p123, keeps its data
 #   bin/preview reset <id>   # wipe its data (databases, files), then start it like a new one
 #   bin/preview down <id>    # remove it with its data
-#   bin/preview check <id>   # fails when it would be over the limit
+#   bin/preview check <id>   # fails when it would be over the limit, or its host names are taken
+#   bin/preview reconnect    # connects kamal-proxy to all the environments again, e.g. after kamal proxy reboot
 #
 # The environments run on the dev server (dev.slovensko.digital, user kamal, PREVIEW_SERVER), the commands run there:
 # on your computer the script runs itself on the server over ssh, so you need ssh access as kamal. The GitHub workflow
@@ -53,6 +54,7 @@ bin/preview list
 bin/preview logs <id> [portal|triage|malacky|trnava] [-f, --since 10m, --tail 1000, ...]
 bin/preview console <id> [portal|triage|malacky|trnava]
 bin/preview up|reset|down|check <id>
+bin/preview reconnect
 See preview/README.md
 USAGE
   exit 1
@@ -238,6 +240,44 @@ check_limit() {
   fi
 }
 
+# The host names of the environment, the Backoffices' too: it may get them with a reset
+hosts() {
+  local line
+  echo "$ID.$DOMAIN" "$ID-triage.$DOMAIN" "$ID-mail.$DOMAIN"
+  for line in "${KNOWN_BACKOFFICES[@]}"; do echo "$ID-${line%% *}.$DOMAIN"; done
+}
+
+# The kamal-proxy services of the environment (routes)
+services() {
+  local line
+  echo "$PROJECT-portal" "$PROJECT-triage" "$PROJECT-triage-ws" "$PROJECT-mail" "$PROJECT-backoffice" "$PROJECT-backoffice-ws"
+  for line in "${KNOWN_BACKOFFICES[@]}"; do echo "$PROJECT-backoffice-${line%% *}" "$PROJECT-backoffice-${line%% *}-ws"; done
+}
+
+# kamal-proxy routes by the host name, one host belongs to one app. The name must not give a host another app has
+# already: staging's (Kamal: triage, malacky, ...) or another environment's (ai's Triage is ai-triage). PREVIEW_NAME_TAKEN
+# goes to the comment.
+check_name() {
+  local suffix line
+  for suffix in triage mail $(for line in "${KNOWN_BACKOFFICES[@]}"; do echo "${line%% *}"; done); do
+    if [[ $ID == *-"$suffix" ]]; then
+      echo "PREVIEW_NAME_TAKEN"
+      die "The name must not end with -$suffix: it is a host name of the environment ${ID%-"$suffix"}. Pick another"
+    fi
+  done
+  [ "$PROXY" = none ] && return
+  # the hosts in kamal-proxy's routes, of the services that are not this environment's
+  local taken
+  taken=$(docker exec kamal-proxy kamal-proxy list | awk -v hosts="$(hosts | xargs)" -v own="$(services | xargs)" '
+    BEGIN { split(hosts, h, " "); for (i in h) mine[h[i]] = 1; split(own, o, " "); for (i in o) ours[o[i]] = 1 }
+    !($1 in ours) { for (i = 2; i <= NF; i++) { n = split($i, p, ","); for (j = 1; j <= n; j++) if (p[j] in mine) print p[j] " (" $1 ")" } }' \
+    | sort -u | xargs)
+  if [ -n "$taken" ]; then
+    echo "PREVIEW_NAME_TAKEN $taken"
+    die "Another app of kamal-proxy has these host names already: $taken. Pick another name"
+  fi
+}
+
 # answers 2xx inside the network of the environment, asked from the portal's container (it has curl)
 answers() {
   portal_compose exec -T portal-web curl -fsS -o /dev/null --max-time 5 "$1" >/dev/null 2>&1
@@ -325,9 +365,27 @@ route() {
     --deploy-timeout 120s "$@" >/dev/null
 }
 
+# kamal-proxy reaches the containers of an environment on its network. A new kamal-proxy container (kamal proxy reboot,
+# a Kamal upgrade on a staging deploy) keeps the routes but is on none of these networks, the previews answer 502.
+# Every up connects it to all the environments again, bin/preview reconnect too.
+connect_proxy() {
+  [ "$PROXY" = none ] && return
+  local id
+  for id in $(environments); do
+    if ! proxy_connected "$id"; then
+      log "Connecting kamal-proxy to preview-$id"
+      docker network connect "preview-$id" kamal-proxy || log "Could not connect kamal-proxy to preview-$id"
+    fi
+  done
+}
+
+proxy_connected() {
+  docker inspect -f '{{range $name, $_ := .NetworkSettings.Networks}}{{$name}} {{end}}' kamal-proxy | grep -qw "preview-$1"
+}
+
 routes() {
   [ "$PROXY" = none ] && return
-  docker network connect "$NETWORK" kamal-proxy 2>/dev/null || true
+  connect_proxy
   pick_certificate
   route "$PROJECT-portal" "$PROJECT-portal-web-1:3000" "$ID.$DOMAIN" /up
   route "$PROJECT-triage" "$PROJECT-triage-zammad-railsserver-1:3000" "$ID-triage.$DOMAIN" /
@@ -387,6 +445,7 @@ up() {
     die "$ID was activated with the Backoffices '$activated_with', now '$BACKOFFICES'. Reset it to change them"
   fi
   ensure_compose
+  check_name
   check_limit
   mkdir -p "$STATE_DIR"
   write_secrets
@@ -482,7 +541,10 @@ list() {
     set_env "$id"
     local running
     running=$(docker ps --filter "label=com.docker.compose.project=$PROJECT" --format '{{.Names}}' | wc -l | tr -d ' ')
-    echo "$id https://$id.$DOMAIN $([ "$running" -gt 0 ] && echo running || echo stopped)"
+    local state=stopped
+    [ "$running" -gt 0 ] && state=running
+    if [ "$PROXY" != none ] && ! proxy_connected "$id"; then state="$state, kamal-proxy not connected (bin/preview reconnect)"; fi
+    echo "$id https://$id.$DOMAIN $state"
   done
 }
 
@@ -516,7 +578,8 @@ command=${1:-}
 here || on_server "$@"
 case "$command" in
   up | reset | down) [ $# -eq 2 ] || usage; set_env "$2"; "$command" ;;
-  check) [ $# -eq 2 ] || usage; set_env "$2"; check_limit ;;
+  check) [ $# -eq 2 ] || usage; set_env "$2"; check_name; check_limit ;;
+  reconnect) connect_proxy; log "kamal-proxy is on the networks of: $(environments | xargs)" ;;
   logs) [ $# -ge 2 ] || usage; set_env "$2"; ensure_compose; logs "${@:3}" ;;
   console) [ $# -ge 2 ] || usage; set_env "$2"; console "${3:-}" ;;
   list) list ;;

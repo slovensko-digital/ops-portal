@@ -38,6 +38,8 @@ module.exports = async ({ github, context, core }) => {
   const lines = [MARKER, `### Preview environment \`${id}\``, '', `**${STATUSES[status] || status}** · [log](${run})`]
   // bin/preview check: PREVIEW_LIMIT_REACHED and the environments there are, p<number> is a PR's
   const limit = log.match(/PREVIEW_LIMIT_REACHED(.*)/)
+  // bin/preview check: the host names of the name belong to another app of kamal-proxy (staging, another environment)
+  const nameTaken = log.match(/PREVIEW_NAME_TAKEN(.*)/)
   if (status === 'failed' && limit) {
     const others = limit[1].trim().split(/\s+/).filter(Boolean)
       .map((name) => (/^p\d+$/.test(name) ? `\`${name}\` (#${name.slice(1)})` : `\`${name}\` (by hand)`))
@@ -49,12 +51,19 @@ module.exports = async ({ github, context, core }) => {
         `environment" with the action \`down\`, or \`bin/preview down <name>\`). Then [re-run this workflow](${run}) ` +
         '("Re-run all jobs") or push a commit.'
     )
+  } else if (status === 'failed' && nameTaken) {
+    const hosts = nameTaken[1].trim()
+    lines.push(
+      '',
+      `Not started: kamal-proxy routes by the host name, and ${hosts ? `these are taken by other apps already: ${hosts}` : 'the name ends with the host name of another environment (`-triage`, `-mail`, `-malacky`, `-trnava`)'}. ` +
+        'Run the workflow again with another name.'
+    )
   } else if (status === 'failed' && log.includes('PREVIEW_RESET_NEEDED')) {
     lines.push('', `Its Backoffices changed since it was started, to change them ${reset}.`)
   }
 
-  // nothing to link to when it did not start for the limit
-  if (status !== 'removed' && !(status === 'failed' && limit)) {
+  // nothing to link to when it did not start for the limit or the name
+  if (status !== 'removed' && !(status === 'failed' && (limit || nameTaken))) {
     const rows = [
       ['Portal', id, 'ops-portal', apps.portal, 'ops-portal'],
       ['Triage', `${id}-triage`, 'ops-triage-zammad', apps.triage, 'ops-triage-zammad'],
