@@ -6,6 +6,8 @@
 #   preview/preview reset <id>   # wipe its data (databases, files), then start it like a new one
 #   preview/preview down <id>    # remove it with its data
 #   preview/preview list         # the environments on this server
+#   preview/preview console <id> [portal|triage|malacky|trnava]   # a Rails console (ssh -t to the server)
+#   preview/preview logs <id> [portal|triage|malacky|trnava]
 #
 # The checkouts are in ~/previews/<id>/: ops-portal, ops-triage-zammad and ops-backoffice-saas-<instance> for each
 # Backoffice (ops-backoffice-saas when there is none, e.g. on your computer). ci.env next to them has the secrets of
@@ -41,7 +43,7 @@ KNOWN_BACKOFFICES=("malacky Malacky 22" "trnava Trnava 20")
 BACKOFFICES=$(echo "${PREVIEW_BACKOFFICES:-}" | tr ',' ' ' | xargs)
 
 usage() {
-  sed -n '2,18p' "$0" | sed 's/^# \{0,1\}//' >&2
+  sed -n '2,20p' "$0" | sed 's/^# \{0,1\}//' >&2
   exit 1
 }
 
@@ -455,10 +457,24 @@ logs() {
   esac
 }
 
+# a Rails console in the app's running container
+console() {
+  local app=${2:-portal} container rails=(bundle exec rails console)
+  case "$app" in
+    portal) container=$PROJECT-portal-web-1 rails=(bin/rails console) ;;
+    triage) container=$PROJECT-triage-zammad-railsserver-1 ;;
+    malacky | trnava) container=$PROJECT-backoffice-$app-zammad-railsserver-1 ;;
+    *) die "console <id> [portal|triage|malacky|trnava]" ;;
+  esac
+  docker ps -q --filter "name=^$container\$" | grep -q . || die "$container is not running, see preview/preview list"
+  exec docker exec -it "$container" "${rails[@]}"
+}
+
 command=${1:-}
 case "$command" in
   up | reset | down) [ $# -eq 2 ] || usage; set_env "$2"; "$command" ;;
   logs) [ $# -ge 2 ] || usage; set_env "$2"; ensure_compose; logs "$@" ;;
+  console) [ $# -ge 2 ] || usage; set_env "$2"; console "$@" ;;
   list) list ;;
   *) usage ;;
 esac

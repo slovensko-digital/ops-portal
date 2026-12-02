@@ -41,7 +41,8 @@ on `main`):
 - portal, triage (`main` by default), backoffice_malacky, backoffice_trnava (empty by default, no Backoffice): a branch,
   a tag or a full commit SHA.
 
-Once started, its Backoffices stay: another set of Backoffices needs `reset`.
+Once started, its Backoffices stay: another set of Backoffices needs `reset`. To update, reset or remove it, run the
+workflow again with the same name and another action, the run's summary has the commands.
 
 ```bash
 gh workflow run preview-environment.yml -R slovensko-digital/ops-portal -f name=ai-demo -f portal=feat/ai \
@@ -89,10 +90,13 @@ server makes a commit that changes no gems quick.
 
 ## On the server
 
+Each comment (and summary) has the commands for a Rails console. Over ssh, as `ssh -t kamal@dev.slovensko.digital <command>`:
+
 ```bash
 ssh kamal@dev.slovensko.digital
 previews/p123/ops-portal/preview/preview list
 previews/p123/ops-portal/preview/preview logs p123 triage    # portal, triage, malacky or trnava
+previews/p123/ops-portal/preview/preview console p123 triage # a Rails console, portal by default
 previews/p123/ops-portal/preview/preview down p123           # e.g. an environment of a PR closed while CI was down
 ```
 

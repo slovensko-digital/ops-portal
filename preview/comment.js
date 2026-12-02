@@ -64,6 +64,43 @@ module.exports = async ({ github, context, core }) => {
         ` To wipe the data (e.g. after changing a migration), ${reset}. ` +
         (pr ? 'Closing the PR removes the environment.' : 'The action `down` removes it.')
     )
+
+    // a manual environment: the same run again, with another action
+    if (!pr) {
+      const inputs = ['portal', 'triage', 'backoffice_malacky', 'backoffice_trnava']
+        .filter((name) => apps[name])
+        .map((name) => ` -f ${name}=${apps[name]}`)
+        .join('')
+      const run = (action) => `gh workflow run preview-environment.yml -R ${context.repo.owner}/${context.repo.repo} -f name=${id} -f action=${action}`
+      lines.push(
+        '',
+        '<details><summary>Update, reset or remove it</summary>',
+        '',
+        'In Actions, "Preview environment", "Run workflow" with the same name, or:',
+        '',
+        '```bash',
+        `${run('up')}${inputs}      # update it, keeps the data`,
+        `${run('reset')}${inputs}   # wipe the data, start it like a new one`,
+        `${run('down')}             # remove it`,
+        '```',
+        '',
+        '</details>'
+      )
+    }
+
+    const consoles = ['portal', 'triage', ...['malacky', 'trnava'].filter((name) => apps[`backoffice_${name}`])]
+    lines.push(
+      '',
+      '<details><summary>Rails console</summary>',
+      '',
+      '```bash',
+      ...consoles.map((app) => `ssh -t kamal@dev.slovensko.digital previews/${id}/ops-portal/preview/preview console ${id} ${app}`),
+      '```',
+      '',
+      'Logs: `preview/preview logs ' + id + ' <app>` the same way.',
+      '',
+      '</details>'
+    )
   }
 
   const expiresSoon = log.match(/PREVIEW_TLS_EXPIRES_SOON (.+)/)
