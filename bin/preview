@@ -1,0 +1,688 @@
+#!/usr/bin/env bash
+# Preview environments, see preview/README.md. From your ops-portal checkout:
+#
+#   bin/preview list         # the environments, at most PREVIEW_MAX_ENVS (5)
+#   bin/preview show <id>    # its apps with their links, memory, whether they run
+#   bin/preview logs <id> [portal|triage|malacky|trnava] [-f, --since 10m, --tail 1000, ...]
+#   bin/preview console <id> [portal|triage|malacky|trnava]   # a Rails console
+#   bin/preview up <id>      # start or update the environment, e.g. p123, keeps its data
+#   bin/preview reset <id>   # wipe its data (databases, files), then start it like a new one
+#   bin/preview down <id>    # remove it with its data
+#   bin/preview check <id>   # fails when it would be over the limit, or its host names are taken
+#   bin/preview reconnect    # connects kamal-proxy to all the environments again, e.g. after kamal proxy reboot
+#
+# The environments run on the dev server (dev.slovensko.digital, user kamal, PREVIEW_SERVER), the commands run there:
+# on your computer the script runs itself on the server over ssh, so you need ssh access as kamal. The GitHub workflow
+# .github/workflows/preview-environment.yml copies the checkouts to the server first, then runs bin/preview up.
+#
+# The checkouts are in ~/previews/<id>/ on the server: ops-portal, ops-triage-zammad and ops-backoffice-saas-<instance>
+# for each Backoffice (ops-backoffice-saas when there is none, e.g. on your computer). ci.env next to them has the
+# secrets of the GitHub environment "preview". secrets.env, written on the first up, has the generated ones (database
+# password, tokens and secrets between the apps), they stay until down.
+#
+# Settings by ENV: PREVIEW_BACKOFFICES (the Backoffices to start, e.g. "malacky trnava", none by default),
+# PREVIEW_DOMAIN (ops.dev.slovensko.digital), PREVIEW_MAX_ENVS (5), PREVIEW_PROXY (kamal-proxy, "none" to run an
+# environment on your own Docker without public URLs: cd ops-portal && PREVIEW_ROOT=.. PREVIEW_PROXY=none
+# PREVIEW_BACKOFFICES=malacky bin/preview up local).
+set -euo pipefail
+
+COMPOSE_VERSION=v5.6.0
+BUILDX_VERSION=v0.37.2
+SERVER=${PREVIEW_SERVER:-kamal@dev.slovensko.digital}
+DOMAIN=${PREVIEW_DOMAIN:-ops.dev.slovensko.digital}
+MAX_ENVS=${PREVIEW_MAX_ENVS:-5}
+PROXY=${PREVIEW_PROXY:-kamal-proxy}
+PREVIEWS_DIR=${PREVIEWS_DIR:-$HOME/previews}
+# The wildcard certificate of *.$DOMAIN, renewed by hand (preview/README.md). The workflow writes it to the directory
+# kamal-proxy has mounted for the custom certificates of Kamal apps. Without it each host name gets its own Let's
+# Encrypt certificate.
+TLS_DIR=$HOME/.kamal/proxy/apps-config/ops-previews/tls
+TLS_PROXY_DIR=/home/kamal-proxy/.apps-config/ops-previews/tls
+# the first start runs zammad-init twice (Triage, Backoffice), it takes minutes
+TIMEOUT=$((25 * 60))
+
+log() { echo "== $*"; }
+die() { echo "!! $*" >&2; exit 1; }
+
+# The Backoffices a preview can have, as in config/local_backoffices.yml: instance, name, responsible subject id. Their
+# tenant ids follow this order (the activation creates Malacky's first), so with Trnava only, Trnava gets tenant 1.
+KNOWN_BACKOFFICES=("malacky Malacky 22" "trnava Trnava 20")
+BACKOFFICES=$(echo "${PREVIEW_BACKOFFICES:-}" | tr ',' ' ' | xargs)
+
+usage() {
+  cat >&2 <<'USAGE'
+bin/preview list
+bin/preview show <id>
+bin/preview logs <id> [portal|triage|malacky|trnava] [-f, --since 10m, --tail 1000, ...]
+bin/preview console <id> [portal|triage|malacky|trnava]
+bin/preview up|reset|down|check <id>
+bin/preview reconnect
+See preview/README.md
+USAGE
+  exit 1
+}
+
+# on the server (it runs kamal-proxy), or an environment on your own Docker (PREVIEW_PROXY=none)
+here() {
+  [ "$PROXY" = none ] || docker inspect kamal-proxy >/dev/null 2>&1
+}
+
+# Runs this script on the server with the same arguments and settings. The script goes as base64, safe in any shell
+# there. A terminal gets ssh -t (console, logs -f), a pipe doesn't (logs | grep). LogLevel=ERROR: no "Connection to … closed."
+on_server() {
+  local tty="" vars="" name script
+  if [ -t 0 ] && [ -t 1 ]; then tty=-t; fi
+  for name in PREVIEW_BACKOFFICES PREVIEW_DOMAIN PREVIEW_MAX_ENVS; do
+    if [ -n "${!name:-}" ]; then vars="$vars $name=$(printf %q "${!name}")"; fi
+  done
+  script=$(base64 < "$0" | tr -d '\n')
+  exec ssh $tty -o LogLevel=ERROR "$SERVER" "$vars bash -c \"\$(echo $script | base64 -d)\" bin/preview $(printf '%q ' "$@")"
+}
+
+# The server has neither the docker compose nor the buildx plugin, they go to ~/.docker/cli-plugins, only for the
+# user kamal. Without buildx compose falls back to the classic builder, which fails on the Backoffice's Dockerfile.
+install_plugin() {
+  local name=$1 url=$2
+  log "Installing docker $name to ~/.docker/cli-plugins"
+  mkdir -p ~/.docker/cli-plugins
+  curl -fsSL "$url" -o ~/.docker/cli-plugins/docker-"$name"
+  chmod +x ~/.docker/cli-plugins/docker-"$name"
+}
+
+ensure_compose() {
+  docker compose version >/dev/null 2>&1 \
+    || install_plugin compose "https://github.com/docker/compose/releases/download/$COMPOSE_VERSION/docker-compose-linux-$(uname -m)"
+  local arch
+  arch=$(uname -m | sed 's/x86_64/amd64/; s/aarch64/arm64/')
+  docker buildx version >/dev/null 2>&1 \
+    || install_plugin buildx "https://github.com/docker/buildx/releases/download/$BUILDX_VERSION/buildx-$BUILDX_VERSION.linux-$arch"
+}
+
+set_env() {
+  ID=$1
+  [[ $ID =~ ^[a-z][a-z0-9-]{0,20}$ ]] || die "The id must be lowercase letters, digits and -, e.g. p123"
+  ROOT=${PREVIEW_ROOT:-$PREVIEWS_DIR/$ID}
+  PORTAL_DIR=$ROOT/ops-portal
+  TRIAGE_DIR=$ROOT/ops-triage-zammad
+  STATE_DIR=$ROOT/state-$ID
+  NETWORK=preview-$ID
+  PROJECT=preview-$ID
+  ENV_FILE=$STATE_DIR/compose.env
+}
+
+portal_compose() {
+  docker compose -p "$PROJECT" --project-directory "$PORTAL_DIR" --env-file "$ENV_FILE" \
+    -f "$PORTAL_DIR/preview/compose.portal.yml" "$@"
+}
+
+triage_compose() {
+  docker compose -p "$PROJECT-triage" --project-directory "$TRIAGE_DIR" --env-file "$ENV_FILE" \
+    -f "$TRIAGE_DIR/docker-compose.yml" -f "$PORTAL_DIR/preview/compose.triage.yml" "$@"
+}
+
+# the line of KNOWN_BACKOFFICES and the tenant id of a Backoffice of this environment
+backoffice() {
+  local instance=$1 line known tenant=0
+  for line in "${KNOWN_BACKOFFICES[@]}"; do
+    known=${line%% *}
+    [[ " $BACKOFFICES " == *" $known "* ]] && tenant=$((tenant + 1))
+    if [ "$known" = "$instance" ]; then echo "$line $tenant"; return; fi
+  done
+  die "No Backoffice $instance, the known ones: ${KNOWN_BACKOFFICES[*]}"
+}
+
+backoffice_dir() {
+  if [ -d "$ROOT/ops-backoffice-saas-$1" ]; then echo "$ROOT/ops-backoffice-saas-$1"; else echo "$ROOT/ops-backoffice-saas"; fi
+}
+
+upper() { echo "$1" | tr '[:lower:]-' '[:upper:]_'; }
+
+# backoffice_compose <instance> <compose arguments>
+backoffice_compose() {
+  local instance name subject tenant dir
+  read -r instance name subject tenant <<< "$(backoffice "$1")"
+  shift
+  dir=$(backoffice_dir "$instance")
+  BACKOFFICE_INSTANCE=$instance BACKOFFICE_NAME=$name BACKOFFICE_RESPONSIBLE_SUBJECT_ID=$subject \
+    BACKOFFICE_TENANT_ID=$tenant BACKOFFICE_HOST=$ID-$instance.$DOMAIN \
+    BACKOFFICE_API_TOKEN=$(env_value "BACKOFFICE_API_TOKEN_$(upper "$instance")") \
+    BACKOFFICE_WEBHOOK_SECRET=$(env_value "BACKOFFICE_WEBHOOK_SECRET_$(upper "$instance")") \
+    docker compose -p "$PROJECT-backoffice-$instance" --project-directory "$dir" --env-file "$ENV_FILE" \
+    -f "$dir/docker-compose.yml" -f "$PORTAL_DIR/preview/compose.backoffice.yml" "$@"
+}
+
+env_value() { sed -n "s/^$1=//p" "$ENV_FILE" | tail -1; }
+
+random() { openssl rand -hex "${1:-32}"; }
+
+# once per environment, the data in the databases depends on them
+write_secrets() {
+  [ -f "$STATE_DIR/secrets.env" ] && return
+  log "Generating the secrets of $ID"
+  umask 077
+  cat > "$STATE_DIR/secrets.env" <<ENV
+POSTGRES_PASSWORD=$(random 16)
+SECRET_KEY_BASE=$(random 64)
+ACTIVE_RECORD_ENCRYPTION_PRIMARY_KEY=$(random 16)
+ACTIVE_RECORD_ENCRYPTION_DETERMINISTIC_KEY=$(random 16)
+ACTIVE_RECORD_ENCRYPTION_KEY_DERIVATION_SALT=$(random 16)
+ISSUE_PREVIEW_SECRET=$(random 32)
+TRIAGE_API_TOKEN=$(random 32)
+TRIAGE_ADMIN_API_TOKEN=$(random 32)
+TRIAGE_WEBHOOK_SECRET=$(random 32)
+ENV
+}
+
+# for every known Backoffice, also when the environment got it later
+write_backoffice_secrets() {
+  local line name
+  for line in "${KNOWN_BACKOFFICES[@]}"; do
+    for name in BACKOFFICE_API_TOKEN BACKOFFICE_WEBHOOK_SECRET; do
+      name=${name}_$(upper "${line%% *}")
+      grep -q "^$name=" "$STATE_DIR/secrets.env" || echo "$name=$(random 32)" >> "$STATE_DIR/secrets.env"
+    done
+  done
+}
+
+write_compose_env() {
+  umask 077
+  {
+    echo "PREVIEW_ID=$ID"
+    echo "PORTAL_HOST=$ID.$DOMAIN"
+    echo "TRIAGE_HOST=$ID-triage.$DOMAIN"
+    # Google's one redirect URI of all the environments, see login_redirect
+    [ "$PROXY" = none ] || echo "GOOGLE_REDIRECT_URI=https://$LOGIN_HOST/auth/google/callback"
+    cat "$STATE_DIR/secrets.env"
+    # bin/activate-seeded-municipalities in portal-setup activates these as PRO
+    local instance tenant
+    for instance in $BACKOFFICES; do
+      read -r _ _ _ tenant <<< "$(backoffice "$instance")"
+      echo "BACKOFFICE_URL_$(upper "$instance")=http://backoffice-$instance:3000/"
+      echo "BACKOFFICE_TENANT_ID_$(upper "$instance")=$tenant"
+    done
+    # the secrets of the GitHub environment "preview", see preview/README.md
+    if [ -f "$ROOT/ci.env" ]; then cat "$ROOT/ci.env"; fi
+  } > "$ENV_FILE"
+  local name
+  for name in PORTAL_PASSWORD ZAMMAD_ADMIN_PASSWORD; do
+    grep -q "^$name=." "$ENV_FILE" && continue
+    # public URLs need real passwords, the GitHub environment "preview" has them
+    [ "$PROXY" = none ] || die "No $name in ci.env, set the secret $name in the GitHub environment preview"
+    echo "$name=PASSword123" >> "$ENV_FILE"
+  done
+}
+
+# hides the secrets of the environment (generated ones, GitHub's) in the output, the workflow's log is public
+mask() {
+  local values=() value line
+  while IFS='=' read -r _ value; do
+    value=${value#\'}; value=${value%\'}
+    if [ ${#value} -ge 8 ]; then values+=("$value"); fi
+  done < <(cat "$STATE_DIR/secrets.env" "$ROOT/ci.env" 2>/dev/null)
+  while IFS= read -r line; do
+    for value in "${values[@]}"; do line=${line//"$value"/***}; done
+    printf '%s\n' "$line"
+  done
+}
+
+# The environments: the network preview-<id> each one has (docker network create in up). The compose projects of
+# Triage and the Backoffices have their own networks too (preview-<id>-triage_default), with the compose label.
+environments() {
+  docker network ls --format '{{.Name}} {{.Label "com.docker.compose.project"}}' \
+    | awk '$1 ~ /^preview-/ && $2 == "" { print substr($1, 9) }' | sort
+}
+
+# Counts the environments, not their containers. PREVIEW_LIMIT_REACHED and the environments go to the PR comment.
+check_limit() {
+  docker network inspect "$NETWORK" >/dev/null 2>&1 && return
+  local all count
+  all=$(environments | xargs)
+  count=$(echo "$all" | wc -w | tr -d ' ')
+  if [ "$count" -ge "$MAX_ENVS" ]; then
+    echo "PREVIEW_LIMIT_REACHED $all"
+    die "There are $count preview environments already, at most $MAX_ENVS: $all. Remove one (bin/preview down <id>)"
+  fi
+}
+
+# The host names of the environment, the Backoffices' too: it may get them with a reset
+hosts() {
+  local line
+  echo "$ID.$DOMAIN" "$ID-triage.$DOMAIN" "$ID-mail.$DOMAIN"
+  for line in "${KNOWN_BACKOFFICES[@]}"; do echo "$ID-${line%% *}.$DOMAIN"; done
+}
+
+# The kamal-proxy services of the environment (routes)
+services() {
+  local line
+  echo "$PROJECT-portal" "$PROJECT-triage" "$PROJECT-triage-ws" "$PROJECT-mail" "$PROJECT-backoffice" "$PROJECT-backoffice-ws"
+  for line in "${KNOWN_BACKOFFICES[@]}"; do echo "$PROJECT-backoffice-${line%% *}" "$PROJECT-backoffice-${line%% *}-ws"; done
+}
+
+# kamal-proxy routes by the host name, one host belongs to one app. The name must not give a host another app has
+# already: staging's (Kamal: triage, malacky, ...) or another environment's (ai's Triage is ai-triage). PREVIEW_NAME_TAKEN
+# goes to the comment.
+check_name() {
+  local suffix line
+  for suffix in triage mail $(for line in "${KNOWN_BACKOFFICES[@]}"; do echo "${line%% *}"; done); do
+    if [[ $ID == *-"$suffix" ]]; then
+      echo "PREVIEW_NAME_TAKEN"
+      die "The name must not end with -$suffix: it is a host name of the environment ${ID%-"$suffix"}. Pick another"
+    fi
+  done
+  [ "$PROXY" = none ] && return
+  # the hosts in kamal-proxy's routes, of the services that are not this environment's
+  local taken
+  # kamal-proxy list colors its output also into a pipe, without the colors the fields are the plain names
+  taken=$(docker exec kamal-proxy kamal-proxy list | sed "s/$(printf '\033')\\[[0-9;]*m//g" | awk -v hosts="$(hosts | xargs)" -v own="$(services | xargs)" '
+    BEGIN { split(hosts, h, " "); for (i in h) mine[h[i]] = 1; split(own, o, " "); for (i in o) ours[o[i]] = 1 }
+    !($1 in ours) { for (i = 2; i <= NF; i++) { n = split($i, p, ","); for (j = 1; j <= n; j++) if (p[j] in mine) print p[j] } }' \
+    | sort -u | xargs)
+  if [ -n "$taken" ]; then
+    echo "PREVIEW_NAME_TAKEN $taken"
+    die "The name $ID can't be used, staging or another environment has these addresses already: $taken. Pick another name"
+  fi
+}
+
+# answers 2xx inside the network of the environment, asked from the portal's container (it has curl)
+answers() {
+  portal_compose exec -T portal-web curl -fsS -o /dev/null --max-time 5 "$1" >/dev/null 2>&1
+}
+
+failed_container() {
+  local project instance projects=("$PROJECT" "$PROJECT-triage")
+  for instance in $BACKOFFICES; do projects+=("$PROJECT-backoffice-$instance"); done
+  for project in "${projects[@]}"; do
+    docker ps -a --filter "label=com.docker.compose.project=$project" \
+      --format '{{.Names}} {{.Status}}' | grep -E 'Exited \([1-9]|OOM' || true
+  done
+}
+
+wait_until_ready() {
+  log "Waiting for the portal, Triage and the Backoffices (the first start takes several minutes)"
+  local deadline=$((SECONDS + TIMEOUT))
+  until answers http://localhost:3000/up && answers http://triage:3000/api/v1/signshow && setup_done "$PROJECT-triage" \
+    && backoffices_ready; do
+    local failed
+    failed=$(failed_container | grep -v 'zammad-init' || true)
+    [ -z "$failed" ] || die "A container failed: $failed (docker logs <name>)"
+    [ $SECONDS -lt $deadline ] || die "Not ready in $((TIMEOUT / 60)) minutes, see bin/preview logs $ID"
+    sleep 10
+  done
+  log "Ready"
+}
+
+backoffices_ready() {
+  local instance
+  for instance in $BACKOFFICES; do
+    answers "http://backoffice-$instance:3000/api/v1/signshow" && setup_done "$PROJECT-backoffice-$instance" || return 1
+  done
+}
+
+# zammad-dev-setup (the admin API token, the volunteer) finished
+setup_done() {
+  docker ps -a --filter "label=com.docker.compose.project=$1" --filter "label=com.docker.compose.service=zammad-dev-setup" \
+    --format '{{.Status}}' | grep -q '^Exited (0)'
+}
+
+proxy() {
+  [ "$PROXY" = none ] && return
+  docker exec kamal-proxy kamal-proxy "$@"
+}
+
+# kamal-proxy reaches the containers on the network of the environment, by their names
+# the wildcard certificate when it is there, valid and for *.$DOMAIN, and kamal-proxy sees its directory
+TLS_ARGS=()
+pick_certificate() {
+  local cert=$TLS_DIR/cert.pem key=$TLS_DIR/key.pem
+  if [ ! -s "$cert" ] || [ ! -s "$key" ]; then
+    log "No wildcard certificate, Let's Encrypt issues one per host name"
+    return
+  fi
+  if ! openssl x509 -in "$cert" -noout -checkend 0 >/dev/null; then
+    echo "PREVIEW_TLS_EXPIRED"
+    log "The wildcard certificate expired, Let's Encrypt issues one per host name. Renew it, see preview/README.md"
+    return
+  fi
+  if ! openssl x509 -in "$cert" -noout -ext subjectAltName | grep -qF "*.$DOMAIN"; then
+    log "The wildcard certificate is not for *.$DOMAIN, Let's Encrypt issues one per host name"
+    return
+  fi
+  if ! docker inspect -f '{{range .Mounts}}{{.Destination}} {{end}}' kamal-proxy | grep -q '/home/kamal-proxy/.apps-config'; then
+    log "kamal-proxy has no apps-config volume (an older Kamal booted it), Let's Encrypt issues one per host name"
+    return
+  fi
+  # two weeks before, the PR comment says it too
+  if ! openssl x509 -in "$cert" -noout -checkend $((14 * 24 * 3600)) >/dev/null; then
+    echo "PREVIEW_TLS_EXPIRES_SOON $(openssl x509 -in "$cert" -noout -enddate | cut -d= -f2)"
+  fi
+  log "Wildcard certificate, valid until $(openssl x509 -in "$cert" -noout -enddate | cut -d= -f2)"
+  TLS_ARGS=(--tls-certificate-path "$TLS_PROXY_DIR/cert.pem" --tls-private-key-path "$TLS_PROXY_DIR/key.pem")
+}
+
+route() {
+  local service=$1 target=$2 host=$3 health=$4
+  shift 4
+  log "https://$host$( [ $# -gt 0 ] && echo "/ws" ) -> $target"
+  # a path prefix route (/ws) takes the TLS of the host's root route, kamal-proxy refuses TLS options on it
+  local tls=(--tls "${TLS_ARGS[@]}")
+  [ $# -gt 0 ] && tls=()
+  proxy deploy "$service" --target "$target" --host "$host" "${tls[@]}" --health-check-path "$health" \
+    --deploy-timeout 120s "$@" >/dev/null
+}
+
+# kamal-proxy reaches the containers of an environment on its network. A new kamal-proxy container (kamal proxy reboot,
+# a Kamal upgrade on a staging deploy) keeps the routes but is on none of these networks, the previews answer 502.
+# Every up connects it to all the environments again, bin/preview reconnect too.
+connect_proxy() {
+  [ "$PROXY" = none ] && return
+  local id
+  for id in $(environments); do
+    if ! proxy_connected "$id"; then
+      log "Connecting kamal-proxy to preview-$id"
+      docker network connect "preview-$id" kamal-proxy || log "Could not connect kamal-proxy to preview-$id"
+    fi
+  done
+}
+
+proxy_connected() {
+  docker inspect -f '{{range $name, $_ := .NetworkSettings.Networks}}{{$name}} {{end}}' kamal-proxy | grep -qw "preview-$1"
+}
+
+routes() {
+  [ "$PROXY" = none ] && return
+  connect_proxy
+  pick_certificate
+  route "$PROJECT-portal" "$PROJECT-portal-web-1:3000" "$ID.$DOMAIN" /up
+  route "$PROJECT-triage" "$PROJECT-triage-zammad-railsserver-1:3000" "$ID-triage.$DOMAIN" /
+  route "$PROJECT-triage-ws" "$PROJECT-triage-zammad-websocket-1:6042" "$ID-triage.$DOMAIN" /healthcheck \
+    --path-prefix /ws --strip-path-prefix
+  # the one Backoffice of before there could be more, it had Malacky's host
+  remove_route backoffice backoffice-ws
+  local line instance
+  for line in "${KNOWN_BACKOFFICES[@]}"; do
+    instance=${line%% *}
+    if [[ " $BACKOFFICES " != *" $instance "* ]]; then
+      remove_route "backoffice-$instance" "backoffice-$instance-ws"
+      continue
+    fi
+    local backoffice=$PROJECT-backoffice-$instance
+    route "$backoffice" "$backoffice-zammad-railsserver-1:3000" "$ID-$instance.$DOMAIN" /
+    route "$backoffice-ws" "$backoffice-zammad-websocket-1:6042" "$ID-$instance.$DOMAIN" /healthcheck \
+      --path-prefix /ws --strip-path-prefix
+  done
+  route "$PROJECT-mail" "$PROJECT-mailpit-1:8025" "$ID-mail.$DOMAIN" /livez
+  login_redirect
+}
+
+# Google takes no wildcard in a redirect URI, so all the environments share https://login.$DOMAIN/auth/google/callback,
+# registered at Google once (preview/README.md). preview/login.nginx.conf redirects from there to the environment the
+# state names. One nginx container for the server, on kamal-proxy's network kamal. It stays after down, a changed
+# config replaces it.
+LOGIN_HOST=login.$DOMAIN
+LOGIN_CONTAINER=ops-preview-login
+login_redirect() {
+  local conf hash
+  conf=$(sed "s/@DOMAIN@/$DOMAIN/g" "$PORTAL_DIR/preview/login.nginx.conf")
+  hash=$(printf '%s' "$conf" | sha256sum | cut -c1-16)
+  if [ "$(docker inspect -f '{{index .Config.Labels "ops-preview-login-conf"}}' "$LOGIN_CONTAINER" 2>/dev/null)" != "$hash" ]; then
+    log "Starting the Google login redirect $LOGIN_CONTAINER"
+    docker rm -f "$LOGIN_CONTAINER" >/dev/null 2>&1 || true
+    # the config goes as ENV, no file of a checkout that goes away with its environment
+    docker run -d --name "$LOGIN_CONTAINER" --network kamal --restart unless-stopped \
+      --label "ops-preview-login-conf=$hash" -e NGINX_CONF="$conf" nginx:1.29-alpine \
+      sh -c 'printf "%s\n" "$NGINX_CONF" > /etc/nginx/conf.d/default.conf && exec nginx -g "daemon off;"' >/dev/null
+  fi
+  route "$LOGIN_CONTAINER" "$LOGIN_CONTAINER:80" "$LOGIN_HOST" /up
+}
+
+remove_route() {
+  local service
+  for service in "$@"; do proxy remove "$PROJECT-$service" >/dev/null 2>&1 || true; done
+}
+
+# the projects of the environment, also of a Backoffice it doesn't have anymore, and the one Backoffice of before
+# there could be more (preview-<id>-backoffice)
+projects() {
+  local line
+  echo "$PROJECT" "$PROJECT-triage" "$PROJECT-backoffice"
+  for line in "${KNOWN_BACKOFFICES[@]}"; do echo "$PROJECT-backoffice-${line%% *}"; done
+}
+
+remove_routes() {
+  [ "$PROXY" = none ] && return
+  local line
+  remove_route portal triage triage-ws mail backoffice backoffice-ws
+  for line in "${KNOWN_BACKOFFICES[@]}"; do remove_route "backoffice-${line%% *}" "backoffice-${line%% *}-ws"; done
+  docker network disconnect "$NETWORK" kamal-proxy 2>/dev/null || true
+}
+
+up() {
+  [ -d "$PORTAL_DIR" ] && [ -d "$TRIAGE_DIR" ] || die "No checkouts in $ROOT"
+  local instance
+  for instance in $BACKOFFICES; do
+    backoffice "$instance" >/dev/null
+    [ -d "$(backoffice_dir "$instance")" ] || die "No checkout of the Backoffice $instance in $ROOT"
+  done
+  # the activation made the Backoffices PRO, another set needs a new one. Without the file: the one Backoffice of
+  # before there could be more, its project and tokens had other names.
+  local activated_with
+  activated_with=$(cat "$STATE_DIR/backoffices" 2>/dev/null || echo "the one of an older preview")
+  if [ -f "$STATE_DIR/activated" ] && [ "$activated_with" != "$BACKOFFICES" ]; then
+    echo "PREVIEW_RESET_NEEDED"
+    die "$ID was activated with the Backoffices '$activated_with', now '$BACKOFFICES'. Reset it to change them"
+  fi
+  ensure_compose
+  check_name
+  check_limit
+  mkdir -p "$STATE_DIR"
+  write_secrets
+  write_backoffice_secrets
+  write_compose_env
+  docker network inspect "$NETWORK" >/dev/null 2>&1 || docker network create "$NETWORK" >/dev/null
+
+  log "Building the images"
+  portal_compose build
+  triage_compose build
+  for instance in $BACKOFFICES; do backoffice_compose "$instance" build; done
+
+  # Postgres first, Triage and the Backoffice keep their databases there. Then the portal: Zammad sets its webhooks
+  # to http://portal:3000 on its first start, and accepts the URL only when the name resolves.
+  log "Starting $ID"
+  portal_compose up -d --remove-orphans --no-deps postgres mailpit
+  portal_compose up -d --wait --wait-timeout 600 postgres
+  portal_compose up -d --no-deps portal-web portal-worker
+  # up waits for zammad-init, Triage and the Backoffices at once
+  local triage pids=()
+  triage_compose up -d --remove-orphans & triage=$!
+  for instance in $BACKOFFICES; do backoffice_compose "$instance" up -d --remove-orphans & pids+=("$instance:$!"); done
+  wait $triage || die "Triage did not start, see bin/preview logs $ID triage"
+  local pid
+  for pid in "${pids[@]}"; do
+    wait "${pid#*:}" || die "The Backoffice ${pid%%:*} did not start, see bin/preview logs $ID ${pid%%:*}"
+  done
+  portal_compose up -d --remove-orphans
+  wait_until_ready
+
+  if [ ! -f "$STATE_DIR/activated" ]; then
+    log "Activating the seeded municipalities"
+    portal_compose run --rm portal-setup 2>&1 | mask
+    echo "$BACKOFFICES" > "$STATE_DIR/backoffices"
+    touch "$STATE_DIR/activated"
+  fi
+
+  routes
+  # the images of the commits before
+  local project
+  for project in $(projects); do
+    docker image prune -f --filter "label=com.docker.compose.project=$project" >/dev/null || true
+  done
+  log "Up: https://$ID.$DOMAIN"
+}
+
+# the containers, volumes (the data) and networks of the projects, by their compose labels, also of a Backoffice
+# whose checkout is gone. The images stay for the next up.
+wipe() {
+  local project label
+  for project in $(projects); do
+    label=label=com.docker.compose.project=$project
+    docker ps -aq --filter "$label" | xargs -r docker rm -f >/dev/null
+    docker volume ls -q --filter "$label" | xargs -r docker volume rm >/dev/null
+    docker network ls -q --filter "$label" | xargs -r docker network rm >/dev/null
+  done
+  rm -f "$STATE_DIR/activated" "$STATE_DIR/backoffices"
+}
+
+reset() {
+  log "Wiping the data of $ID"
+  wipe
+  # new database, new secrets
+  rm -f "$STATE_DIR/secrets.env"
+  up
+}
+
+down() {
+  # e.g. a closed PR that never got one
+  if ! docker network inspect "$NETWORK" >/dev/null 2>&1 && [ ! -d "$ROOT" ]; then
+    log "No environment $ID"
+    return
+  fi
+  log "Removing $ID"
+  remove_routes
+  wipe
+  docker network rm "$NETWORK" >/dev/null 2>&1 || true
+  local line images=("ops-preview/portal:$ID" "ops-preview/triage:$ID" "ops-preview/backoffice:$ID")
+  for line in "${KNOWN_BACKOFFICES[@]}"; do images+=("ops-preview/backoffice-${line%% *}:$ID"); done
+  docker image rm "${images[@]}" >/dev/null 2>&1 || true
+  # Docker creates a missing bind mount source of Zammad as root, a container removes that too
+  if [ -z "${PREVIEW_ROOT:-}" ]; then
+    docker run --rm -v "$(dirname "$ROOT"):/previews" alpine:3 rm -rf "/previews/$(basename "$ROOT")"
+  else
+    rm -rf "$STATE_DIR"
+  fi
+  log "Removed"
+}
+
+list() {
+  local id
+  for id in $(environments); do
+    set_env "$id"
+    local running
+    running=$(docker ps --filter "label=com.docker.compose.project=$PROJECT" --format '{{.Names}}' | wc -l | tr -d ' ')
+    local state=stopped
+    [ "$running" -gt 0 ] && state=running
+    if [ "$PROXY" != none ] && ! proxy_connected "$id"; then state="$state, kamal-proxy not connected (bin/preview reconnect)"; fi
+    echo "$id https://$id.$DOMAIN $state"
+  done
+}
+
+# "running" when all the given containers run, otherwise the state of each, e.g. "portal-worker-1 exited"
+containers_state() {
+  local container state states=() all=running
+  for container in "$@"; do
+    state=$(docker inspect -f '{{.State.Status}}' "$container" 2>/dev/null || echo missing)
+    [ "$state" = running ] || all=
+    states+=("${container#"$PROJECT"-} $state")
+  done
+  if [ -n "$all" ]; then echo running; else (IFS=,; echo "${states[*]}" | sed 's/,/, /g'); fi
+}
+
+# MiB as "512 MiB" or "1.4 GiB"
+human_mib() { awk -v m="$1" 'BEGIN { if (m >= 1024) printf "%.1f GiB", m / 1024; else printf "%d MiB", m }'; }
+
+# The memory of the running containers of the environment, "<name> <MiB>" per line, read once by show (docker stats
+# takes a few seconds)
+MEMORY=""
+read_memory() {
+  MEMORY=$(docker stats --no-stream --format '{{.Name}} {{.MemUsage}}' | awk -v p="$PROJECT-" '
+    index($1, p) == 1 {
+      v = $2; u = v; sub(/[0-9.]+/, "", u); sub(/[A-Za-z]+$/, "", v)
+      f = (u == "GiB" || u == "GB") ? 1024 : (u == "MiB" || u == "MB") ? 1 : (u == "KiB" || u == "kB") ? 1 / 1024 : 1 / 1048576
+      printf "%s %.1f\n", $1, v * f
+    }')
+}
+
+# the MiB of the containers whose names start with the prefix
+memory_of() { echo "$MEMORY" | awk -v p="$1" 'index($1, p) == 1 { s += $2 } END { printf "%d", s }'; }
+
+# label, host name (empty: none), the prefix of the app's containers (its memory), its long-running containers
+TOTAL_MIB=0
+show_row() {
+  local label=$1 host=$2 prefix=$3 link mib
+  shift 3
+  mib=$(memory_of "$prefix")
+  TOTAL_MIB=$((TOTAL_MIB + mib))
+  if [ -z "$host" ]; then link="(only inside the environment)"
+  elif [ "$PROXY" = none ]; then link="(no public URL, PREVIEW_PROXY=none)"
+  else link="https://$host"; fi
+  printf '  %-20s %-50s %9s  %s\n' "$label" "$link" "$(human_mib "$mib")" "$(containers_state "$@")"
+}
+
+# the apps of the environment with their links, their memory (all their containers, also Redis and memcached of
+# Zammad) and whether their long-running containers run
+show() {
+  docker network inspect "$NETWORK" >/dev/null 2>&1 || die "No environment $ID, see bin/preview list"
+  local note=""
+  if [ "$PROXY" != none ] && ! proxy_connected "$ID"; then note=" (kamal-proxy not connected, bin/preview reconnect)"; fi
+  echo "$ID$note"
+  read_memory
+  show_row Portal "$ID.$DOMAIN" "$PROJECT-portal-" "$PROJECT-portal-web-1" "$PROJECT-portal-worker-1"
+  show_row Triage "$ID-triage.$DOMAIN" "$PROJECT-triage-" "$PROJECT-triage-zammad-railsserver-1" \
+    "$PROJECT-triage-zammad-websocket-1" "$PROJECT-triage-zammad-scheduler-1"
+  local line instance name prefix
+  for line in "${KNOWN_BACKOFFICES[@]}"; do
+    read -r instance name _ <<< "$line"
+    prefix=$PROJECT-backoffice-$instance-zammad
+    # only the Backoffices the environment has
+    docker inspect "$prefix-railsserver-1" >/dev/null 2>&1 || continue
+    show_row "Backoffice $name" "$ID-$instance.$DOMAIN" "$PROJECT-backoffice-$instance-" "$prefix-railsserver-1" \
+      "$prefix-websocket-1" "$prefix-scheduler-1"
+  done
+  show_row Mailpit "$ID-mail.$DOMAIN" "$PROJECT-mailpit-" "$PROJECT-mailpit-1"
+  show_row Postgres "" "$PROJECT-postgres-" "$PROJECT-postgres-1"
+  # the sum of the rows: the prefix $PROJECT- would match another environment too (ai-demo for ai)
+  printf '  %-71s %9s\n' "Memory of $ID" "$(human_mib "$TOTAL_MIB")"
+  # the server's, all the environments and staging share it
+  if [ -r /proc/meminfo ]; then
+    awk '/^MemTotal:/ { t = $2 } /^MemAvailable:/ { a = $2 }
+      END { printf "  Server: %.1f GiB of %.1f GiB available\n", a / 1048576, t / 1048576 }' /proc/meminfo
+  fi
+}
+
+# the options after the app go to docker compose logs: -f, --since 10m, --tail 1000 (200 by default)
+logs() {
+  local app=${1:-portal}
+  shift || true
+  case "$app" in
+    portal) portal_compose logs --tail 200 "$@" ;;
+    triage) triage_compose logs --tail 200 "$@" ;;
+    malacky | trnava) BACKOFFICES=$app && backoffice_compose "$app" logs --tail 200 "$@" ;;
+    *) die "logs <id> [portal|triage|malacky|trnava]" ;;
+  esac
+}
+
+# a Rails console in the app's running container
+console() {
+  local app=${1:-portal} container rails=(bundle exec rails console)
+  case "$app" in
+    portal) container=$PROJECT-portal-web-1 rails=(bin/rails console) ;;
+    triage) container=$PROJECT-triage-zammad-railsserver-1 ;;
+    malacky | trnava) container=$PROJECT-backoffice-$app-zammad-railsserver-1 ;;
+    *) die "console <id> [portal|triage|malacky|trnava]" ;;
+  esac
+  docker ps -q --filter "name=^$container\$" | grep -q . || die "$container is not running, see bin/preview list"
+  exec docker exec -it "$container" "${rails[@]}"
+}
+
+command=${1:-}
+[ $# -gt 0 ] || usage
+here || on_server "$@"
+case "$command" in
+  up | reset | down) [ $# -eq 2 ] || usage; set_env "$2"; "$command" ;;
+  check) [ $# -eq 2 ] || usage; set_env "$2"; check_name; check_limit ;;
+  reconnect) connect_proxy; log "kamal-proxy is on the networks of: $(environments | xargs)" ;;
+  logs) [ $# -ge 2 ] || usage; set_env "$2"; ensure_compose; logs "${@:3}" ;;
+  console) [ $# -ge 2 ] || usage; set_env "$2"; console "${3:-}" ;;
+  list) list ;;
+  show) [ $# -eq 2 ] || usage; set_env "$2"; show ;;
+  *) usage ;;
+esac

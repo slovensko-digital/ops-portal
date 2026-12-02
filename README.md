@@ -328,7 +328,7 @@ portal, the seeds don't send them to Triage.
 Portal users, all with the password `password`: `admin@example.com`, `jana@example.com`, `peter@example.com`,
 `anonym@example.com`, `novy@example.com` (phone not verified), `citizen1@example.com` … `citizen20@example.com` and
 the responsible subject's `stare-mesto@example.com`. Set `DEFAULT_USER_EMAIL` in `.env` to seed a verified account
-with your own email too.
+with your own email too, the emails of `ADMIN_EMAILS` get one each.
 
 ## Responsible subject activation
 
@@ -377,6 +377,11 @@ bin/rails responsible_subjects:downgrade_to_basic NAME="Malacky" USERS="podateln
 `activate_pro` and `upgrade_to_pro` generate the Backoffice's `API_TOKEN` and `WEBHOOK_SECRET` unless you pass
 `BACKOFFICE_API_TOKEN` and `BACKOFFICE_WEBHOOK_SECRET`, and print the environment to deploy the Backoffice with at
 the end. After `downgrade_to_basic`, stop the Backoffice, the portal no longer accepts it.
+
+## PR preview environments
+
+Every PR gets its own portal, Triage and Backoffice of Malacky with the seeded data on the dev server, the links are
+in a comment of the PR. See [preview/README.md](preview/README.md).
 
 ## Testing
 

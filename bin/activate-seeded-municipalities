@@ -19,6 +19,11 @@
 #   5. checks that each of these Backoffices runs with the portal's ids (.env.<instance> in ../ops-backoffice-saas),
 #      runs dev/up there for one that doesn't, e.g. Trnava gets tenant 1 when only its Backoffice answers
 #
+# A Backoffice that runs elsewhere, e.g. in a preview environment (preview/README.md), is set by ENV, <INSTANCE>
+# is its instance in upper case (MALACKY): BACKOFFICE_URL_<INSTANCE>, BACKOFFICE_API_TOKEN_<INSTANCE>,
+# BACKOFFICE_WEBHOOK_SECRET_<INSTANCE> and BACKOFFICE_TENANT_ID_<INSTANCE> (e.g. 1 for Trnava when Malacky has
+# none). It has to run with these ids already, the script cannot start it again (step 5).
+#
 # Then start bin/dev. New issues in the activated municipalities go to the volunteer in Triage. The seeded
 # issues stay only in the portal, the seeds don't send them to Triage.
 require "bundler/setup"
@@ -31,7 +36,18 @@ require "yaml"
 APP_ROOT = File.expand_path("..", __dir__)
 # created by dev/setup_users.rb in ops-triage-zammad
 TRIAGE_AGENT_EMAIL = "dobrovolnik@example.org"
-LOCAL_BACKOFFICES = YAML.load_file(File.join(APP_ROOT, "config/local_backoffices.yml")).freeze
+def env(name) = ENV[name].to_s.empty? ? nil : ENV[name]
+
+# with the ENV overrides of a Backoffice running elsewhere, see above
+LOCAL_BACKOFFICES = YAML.load_file(File.join(APP_ROOT, "config/local_backoffices.yml")).map do |backoffice|
+  suffix = backoffice["instance"].upcase.tr("-", "_")
+  backoffice.merge(
+    "url" => env("BACKOFFICE_URL_#{suffix}"),
+    "api_token" => env("BACKOFFICE_API_TOKEN_#{suffix}") || backoffice["api_token"],
+    "webhook_secret" => env("BACKOFFICE_WEBHOOK_SECRET_#{suffix}") || backoffice["webhook_secret"],
+    "tenant_id" => env("BACKOFFICE_TENANT_ID_#{suffix}")&.to_i || backoffice["tenant_id"]
+  ).compact
+end.freeze
 BACKOFFICE_DIR = File.expand_path("../ops-backoffice-saas", APP_ROOT)
 
 def run!(*command)
@@ -39,7 +55,7 @@ def run!(*command)
   system(*command, exception: true)
 end
 
-def backoffice_url(backoffice) = "http://localhost:#{8080 + backoffice["slot"]}/"
+def backoffice_url(backoffice) = backoffice["url"] || "http://localhost:#{8080 + backoffice["slot"]}/"
 
 def backoffice_answers?(backoffice)
   Net::HTTP.get_response(URI.join(backoffice_url(backoffice), "api/v1/signshow")).is_a?(Net::HTTPSuccess)
@@ -49,6 +65,11 @@ end
 
 # .env.<instance>, written by dev/up, has these ids
 def started_with?(backoffice, responsible_subject_id, tenant_id)
+  # one running elsewhere was started with the ids of config/local_backoffices.yml and the ENV
+  if backoffice["url"]
+    return [ backoffice["responsible_subject_id"], backoffice["tenant_id"] ].map(&:to_s) == [ responsible_subject_id, tenant_id ]
+  end
+
   env = File.read(File.join(BACKOFFICE_DIR, ".env.#{backoffice["instance"]}")).lines(chomp: true)
   env.include?("OPS_RESPONSIBLE_SUBJECT_ID=#{responsible_subject_id}") && env.include?("WEBHOOK_TENANT_ID=#{tenant_id}")
 rescue Errno::ENOENT
@@ -155,6 +176,11 @@ Dir.chdir APP_ROOT do
   backoffices.each do |backoffice|
     responsible_subject_id, tenant_id = ids.fetch(backoffice["name"]).split("\t")
     next if started_with?(backoffice, responsible_subject_id, tenant_id)
+
+    if backoffice["url"]
+      abort "\n== The Backoffice #{backoffice["instance"]} at #{backoffice["url"]} has to run with responsible subject " \
+        "#{responsible_subject_id} and tenant #{tenant_id}, start it with them"
+    end
 
     puts "\n== The Backoffice #{backoffice["instance"]} runs with other ids than the portal's " \
       "(responsible subject #{responsible_subject_id}, tenant #{tenant_id}), starting it again with them"
