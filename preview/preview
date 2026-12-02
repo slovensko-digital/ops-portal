@@ -427,7 +427,12 @@ down() {
   local line images=("ops-preview/portal:$ID" "ops-preview/triage:$ID" "ops-preview/backoffice:$ID")
   for line in "${KNOWN_BACKOFFICES[@]}"; do images+=("ops-preview/backoffice-${line%% *}:$ID"); done
   docker image rm "${images[@]}" >/dev/null 2>&1 || true
-  if [ -z "${PREVIEW_ROOT:-}" ]; then rm -rf "$ROOT"; else rm -rf "$STATE_DIR"; fi
+  # Docker creates a missing bind mount source of Zammad as root, a container removes that too
+  if [ -z "${PREVIEW_ROOT:-}" ]; then
+    docker run --rm -v "$(dirname "$ROOT"):/previews" alpine:3 rm -rf "/previews/$(basename "$ROOT")"
+  else
+    rm -rf "$STATE_DIR"
+  fi
   log "Removed"
 }
 

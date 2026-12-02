@@ -173,8 +173,17 @@ jobs:
           ROLLBAR_ACCESS_TOKEN: ${{ secrets.ROLLBAR_ACCESS_TOKEN }}
           ADMIN_EMAILS: ${{ vars.ADMIN_EMAILS }}
         run: |
-          # the checkouts of the run before go, the data of the environment is elsewhere
-          ssh "$SERVER" "mkdir -p previews/$ID && cd previews/$ID && rm -rf ops-portal ops-triage-zammad ops-backoffice-saas*"
+          # The checkouts of the run before go, the data of the environment is in volumes. Its containers stop first:
+          # Zammad's bind-mount files of its checkout, and Docker creates a missing source again (as root) when such a
+          # container restarts. "Start the environment" starts them again, with the new files. A container removes
+          # the checkouts, also what Docker created as root.
+          ssh "$SERVER" bash -s -- "$ID" <<'SH'
+          set -e
+          mkdir -p "previews/$1" && cd "previews/$1"
+          docker ps --filter label=com.docker.compose.project --format '{{.ID}} {{.Label "com.docker.compose.project"}}' \
+            | awk -v id="$1" '$2 ~ ("^preview-" id "(-triage|-backoffice(-[a-z]+)?)?$") { print $1 }' | xargs -r docker stop >/dev/null
+          docker run --rm -v "$PWD:/checkouts" alpine:3 sh -c 'rm -rf /checkouts/ops-portal /checkouts/ops-triage-zammad /checkouts/ops-backoffice-saas*'
+          SH
           for repo in ops-portal ops-triage-zammad ops-backoffice-saas-malacky ops-backoffice-saas-trnava; do
             [ -d "$repo" ] || continue
             tar -C "$repo" --exclude=.git -czf - . | ssh "$SERVER" "mkdir -p previews/$ID/$repo && tar -C previews/$ID/$repo -xzf -"
