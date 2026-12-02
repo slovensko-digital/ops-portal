@@ -271,11 +271,11 @@ check_name() {
   # kamal-proxy list colors its output also into a pipe, without the colors the fields are the plain names
   taken=$(docker exec kamal-proxy kamal-proxy list | sed "s/$(printf '\033')\\[[0-9;]*m//g" | awk -v hosts="$(hosts | xargs)" -v own="$(services | xargs)" '
     BEGIN { split(hosts, h, " "); for (i in h) mine[h[i]] = 1; split(own, o, " "); for (i in o) ours[o[i]] = 1 }
-    !($1 in ours) { for (i = 2; i <= NF; i++) { n = split($i, p, ","); for (j = 1; j <= n; j++) if (p[j] in mine) print p[j] " (" $1 ")" } }' \
+    !($1 in ours) { for (i = 2; i <= NF; i++) { n = split($i, p, ","); for (j = 1; j <= n; j++) if (p[j] in mine) print p[j] } }' \
     | sort -u | xargs)
   if [ -n "$taken" ]; then
     echo "PREVIEW_NAME_TAKEN $taken"
-    die "Another app of kamal-proxy has these host names already: $taken. Pick another name"
+    die "The name $ID can't be used, staging or another environment has these addresses already: $taken. Pick another name"
   fi
 }
 
