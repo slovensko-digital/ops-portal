@@ -29,7 +29,19 @@ class RodauthMain < Rodauth::Rails::Auth
       omniauth_provider :google_oauth2,
                         ENV.fetch("GOOGLE_CLIENT_ID"),
                         ENV.fetch("GOOGLE_CLIENT_SECRET"),
-                        name: "google" # Using a string instead of symbol
+                        name: "google", # Using a string instead of symbol
+                        **{ redirect_uri: ENV["GOOGLE_REDIRECT_URI"].presence }.compact
+    end
+
+    # The preview environments share one redirect URI at Google, GOOGLE_REDIRECT_URI, because Google takes no
+    # wildcards. The state starts with the environment's subdomain, the redirect there sends the browser back to
+    # it (preview/login.nginx.conf). The strategy takes the state from its request's params and checks it against
+    # the session as usual.
+    omniauth_before_request_phase do
+      strategy = request.env["omniauth.strategy"]
+      if ENV["GOOGLE_REDIRECT_URI"].present? && strategy.name.to_s == "google"
+        strategy.request.update_param("state", "#{request.host.split(".").first}.#{SecureRandom.hex(24)}")
+      end
     end
 
     use_multi_phase_login? false

@@ -190,6 +190,8 @@ write_compose_env() {
     echo "PREVIEW_ID=$ID"
     echo "PORTAL_HOST=$ID.$DOMAIN"
     echo "TRIAGE_HOST=$ID-triage.$DOMAIN"
+    # Google's one redirect URI of all the environments, see login_redirect
+    [ "$PROXY" = none ] || echo "GOOGLE_REDIRECT_URI=https://$LOGIN_HOST/auth/google/callback"
     cat "$STATE_DIR/secrets.env"
     # bin/activate-seeded-municipalities in portal-setup activates these as PRO
     local instance tenant
@@ -409,6 +411,28 @@ routes() {
       --path-prefix /ws --strip-path-prefix
   done
   route "$PROJECT-mail" "$PROJECT-mailpit-1:8025" "$ID-mail.$DOMAIN" /livez
+  login_redirect
+}
+
+# Google takes no wildcard in a redirect URI, so all the environments share https://login.$DOMAIN/auth/google/callback,
+# registered at Google once (preview/README.md). preview/login.nginx.conf redirects from there to the environment the
+# state names. One nginx container for the server, on kamal-proxy's network kamal. It stays after down, a changed
+# config replaces it.
+LOGIN_HOST=login.$DOMAIN
+LOGIN_CONTAINER=ops-preview-login
+login_redirect() {
+  local conf hash
+  conf=$(sed "s/@DOMAIN@/$DOMAIN/g" "$PORTAL_DIR/preview/login.nginx.conf")
+  hash=$(printf '%s' "$conf" | sha256sum | cut -c1-16)
+  if [ "$(docker inspect -f '{{index .Config.Labels "ops-preview-login-conf"}}' "$LOGIN_CONTAINER" 2>/dev/null)" != "$hash" ]; then
+    log "Starting the Google login redirect $LOGIN_CONTAINER"
+    docker rm -f "$LOGIN_CONTAINER" >/dev/null 2>&1 || true
+    # the config goes as ENV, no file of a checkout that goes away with its environment
+    docker run -d --name "$LOGIN_CONTAINER" --network kamal --restart unless-stopped \
+      --label "ops-preview-login-conf=$hash" -e NGINX_CONF="$conf" nginx:1.29-alpine \
+      sh -c 'printf "%s\n" "$NGINX_CONF" > /etc/nginx/conf.d/default.conf && exec nginx -g "daemon off;"' >/dev/null
+  fi
+  route "$LOGIN_CONTAINER" "$LOGIN_CONTAINER:80" "$LOGIN_HOST" /up
 }
 
 remove_route() {

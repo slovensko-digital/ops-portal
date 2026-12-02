@@ -73,6 +73,8 @@ x-portal: &portal
     GEMINI_API_KEY: ${GEMINI_API_KEY:-}
     GOOGLE_CLIENT_ID: ${GOOGLE_CLIENT_ID:-}
     GOOGLE_CLIENT_SECRET: ${GOOGLE_CLIENT_SECRET:-}
+    # the one redirect URI of the environments at Google, bin/preview sets it, see preview/login.nginx.conf
+    GOOGLE_REDIRECT_URI: ${GOOGLE_REDIRECT_URI:-}
     FACEBOOK_APP_ID: ${FACEBOOK_APP_ID:-}
     FACEBOOK_APP_SECRET: ${FACEBOOK_APP_SECRET:-}
     ADMIN_EMAILS: ${ADMIN_EMAILS:-}
