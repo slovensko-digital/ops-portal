@@ -21,6 +21,15 @@ class SearchEngine::LocalitySelectionTest < ActiveSupport::TestCase
     assert_equal "Nitra", localities.label("Nitra")
   end
 
+  test "a single locality is the only municipality or district selected" do
+    assert_equal municipalities(:Nitra), SearchEngine::LocalitySelection.new([ "Nitra", " Nitra " ]).single_locality
+    assert_equal municipality_districts(:Petržalka), SearchEngine::LocalitySelection.new([ "Bratislava-Petržalka" ]).single_locality
+    assert_nil SearchEngine::LocalitySelection.new([ "Nitra", "Bratislava" ]).single_locality
+    assert_nil SearchEngine::LocalitySelection.new([ "Nitra", "Bratislava-Petržalka" ]).single_locality
+    assert_nil SearchEngine::LocalitySelection.new([ "Neexistujúca" ]).single_locality
+    assert_nil SearchEngine::LocalitySelection.new([]).single_locality
+  end
+
   test "a municipality with a hyphen in its name stays a municipality" do
     localities = SearchEngine::LocalitySelection.new([ "Súľov-Hradná" ])
 

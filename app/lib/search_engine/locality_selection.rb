@@ -26,12 +26,21 @@ module SearchEngine
       "#{municipality_name}#{SEPARATOR}#{district_name}"
     end
 
+    attr_reader :values
+
     def initialize(values)
       @values = Array(values).select { _1.is_a?(String) }.map(&:strip).reject(&:blank?).uniq
     end
 
     def municipalities
       @municipalities ||= Municipality.active.where(name: @values).to_a
+    end
+
+    # nil unless exactly one known locality is selected.
+    def single_locality
+      return unless @values.one?
+
+      municipalities.first || districts.first
     end
 
     def districts

@@ -73,7 +73,7 @@ namespace :responsible_subjects do
       TRIAGE_ZAMMAD_AGENT_EMAIL  email of the Triage Zammad agent (volunteer) who reviews, accepts and rejects
                                  incoming issues from the municipality
       DRY_RUN=1               only validate, change nothing
-      EXISTING_MUNICIPALITY=1 local development only: activates the inactive municipality and responsible subject
+      EXISTING_MUNICIPALITY=1 sample data only (development, SEED_SAMPLE_DATA=1): activates the inactive municipality and responsible subject
                               named NAME, which the dev seeds create, instead of creating them. BOUNDARY_ID and
                               DISTRICT default to the municipality's own. Its issues are not sent to Triage.
                               E.g. after db:seed, municipality_boundaries:import_all and with the local Triage up:
@@ -129,7 +129,9 @@ namespace :responsible_subjects do
     end
 
     use_existing_municipality = ENV["EXISTING_MUNICIPALITY"].present?
-    abort "EXISTING_MUNICIPALITY is for local development only" if use_existing_municipality && !Rails.env.development?
+    if use_existing_municipality && !Rails.env.development? && ENV["SEED_SAMPLE_DATA"] != "1"
+      abort "EXISTING_MUNICIPALITY is for the sample data only: local development and the PR preview environments"
+    end
 
     activation = ResponsibleSubjects::BasicActivation.new(
       boundary_id: ENV["BOUNDARY_ID"],
@@ -219,7 +221,9 @@ namespace :responsible_subjects do
     end
 
     use_existing_municipality = ENV["EXISTING_MUNICIPALITY"].present?
-    abort "EXISTING_MUNICIPALITY is for local development only" if use_existing_municipality && !Rails.env.development?
+    if use_existing_municipality && !Rails.env.development? && ENV["SEED_SAMPLE_DATA"] != "1"
+      abort "EXISTING_MUNICIPALITY is for the sample data only: local development and the PR preview environments"
+    end
 
     activation = ResponsibleSubjects::ProActivation.new(
       boundary_id: ENV["BOUNDARY_ID"],

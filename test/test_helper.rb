@@ -1,19 +1,16 @@
 ENV["RAILS_ENV"] ||= "test"
 
-require "simplecov"
+require_relative "support/simplecov_profile"
 SimpleCov.command_name "test"
 SimpleCov.merge_timeout 3600
-SimpleCov.start "rails" do
-  enable_coverage :branch
-  group "Lib", "app/lib"
-  group "Misc", "app/misc"
-end
+SimpleCov.start "ops"
 
 require_relative "../config/environment"
 require "rails/test_help"
 require "minitest/autorun"
 require "webmock/minitest"
 require_relative "support/municipality_boundary_test_helper"
+require_relative "support/test_timings"
 
 Minitest.load_plugins
 WebMock.disable_net_connect!(allow_localhost: true)
