@@ -449,17 +449,17 @@ list() {
 }
 
 logs() {
-  case "${2:-portal}" in
+  case "${1:-portal}" in
     portal) portal_compose logs --tail 200 ;;
     triage) triage_compose logs --tail 200 ;;
-    malacky | trnava) BACKOFFICES=$2 && backoffice_compose "$2" logs --tail 200 ;;
+    malacky | trnava) BACKOFFICES=$1 && backoffice_compose "$1" logs --tail 200 ;;
     *) die "logs <id> [portal|triage|malacky|trnava]" ;;
   esac
 }
 
 # a Rails console in the app's running container
 console() {
-  local app=${2:-portal} container rails=(bundle exec rails console)
+  local app=${1:-portal} container rails=(bundle exec rails console)
   case "$app" in
     portal) container=$PROJECT-portal-web-1 rails=(bin/rails console) ;;
     triage) container=$PROJECT-triage-zammad-railsserver-1 ;;
@@ -473,8 +473,8 @@ console() {
 command=${1:-}
 case "$command" in
   up | reset | down) [ $# -eq 2 ] || usage; set_env "$2"; "$command" ;;
-  logs) [ $# -ge 2 ] || usage; set_env "$2"; ensure_compose; logs "$@" ;;
-  console) [ $# -ge 2 ] || usage; set_env "$2"; console "$@" ;;
+  logs) [ $# -ge 2 ] || usage; set_env "$2"; ensure_compose; logs "${3:-}" ;;
+  console) [ $# -ge 2 ] || usage; set_env "$2"; console "${3:-}" ;;
   list) list ;;
   *) usage ;;
 esac
