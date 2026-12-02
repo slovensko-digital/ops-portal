@@ -226,7 +226,10 @@ route() {
   local service=$1 target=$2 host=$3 health=$4
   shift 4
   log "https://$host$( [ $# -gt 0 ] && echo "/ws" ) -> $target"
-  proxy deploy "$service" --target "$target" --host "$host" --tls "${TLS_ARGS[@]}" --health-check-path "$health" \
+  # a path prefix route (/ws) takes the TLS of the host's root route, kamal-proxy refuses TLS options on it
+  local tls=(--tls "${TLS_ARGS[@]}")
+  [ $# -gt 0 ] && tls=()
+  proxy deploy "$service" --target "$target" --host "$host" "${tls[@]}" --health-check-path "$health" \
     --deploy-timeout 120s "$@" >/dev/null
 }
 
