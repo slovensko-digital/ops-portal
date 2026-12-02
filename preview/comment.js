@@ -67,6 +67,26 @@ module.exports = async ({ github, context, core }) => {
       `**Reset** (wipe the data, e.g. after changing a migration): ${reset}.`
     )
 
+    // a PR's environment follows only the PR's events: new commits of Triage or a Backoffice need a run again
+    if (pr) {
+      lines.push(
+        '',
+        '<details><summary>Update it with new commits of Triage or the Backoffice</summary>',
+        '',
+        'A commit in their repos doesn\'t update this environment. To get the latest commits of their branches (or of ' +
+          '`main`, or of a branch of the same name created since), [re-run this workflow](' + run + ') ("Re-run all ' +
+          'jobs"), or:',
+        '',
+        '```bash',
+        `gh run rerun ${context.runId} -R ${context.repo.owner}/${context.repo.repo}`,
+        '```',
+        '',
+        'The data stays, only the changed images are built again.',
+        '',
+        '</details>'
+      )
+    }
+
     // a manual environment: the same run again, with another action
     if (!pr) {
       const inputs = ['portal', 'triage', 'backoffice_malacky', 'backoffice_trnava']

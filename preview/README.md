@@ -28,7 +28,8 @@ comment, or the summary of the run, has the links, the branches and the commits.
   one adds to it. The comment says when a PR got none.
 
 Triage and the Backoffice Malacky run the branch of the same name as the PR's in their repos, `main` when there is none.
-A PR's environment has no Backoffice Trnava.
+A PR's environment has no Backoffice Trnava. A commit in those repos doesn't update it: re-running the PR's last Preview
+run does (the comment links it), with the latest commits of their branches. A re-run of a reset only updates.
 
 ## By hand
 

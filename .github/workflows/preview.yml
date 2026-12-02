@@ -36,9 +36,15 @@ jobs:
         env:
           EVENT: ${{ github.event.action }}
           LABEL: ${{ github.event.label.name }}
+          GH_TOKEN: ${{ github.token }}
+          PR: ${{ github.event.pull_request.number }}
+        # A reset only while the PR still has the label: the reset removes it, a re-run of that run ("update it with new
+        # commits of Triage or the Backoffice" in the comment) only updates.
         run: |
           if [ "$EVENT" = closed ]; then echo action=down
-          elif [ "$EVENT" = labeled ] && [ "$LABEL" = preview-reset ]; then echo action=reset
+          elif [ "$EVENT" = labeled ] && [ "$LABEL" = preview-reset ] \
+            && gh pr view "$PR" -R "$GITHUB_REPOSITORY" --json labels -q '.labels[].name' | grep -qx preview-reset; then
+            echo action=reset
           else echo action=up; fi >> "$GITHUB_OUTPUT"
 
       - name: Pick the branches of Triage and the Backoffice
