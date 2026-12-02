@@ -136,13 +136,12 @@ module.exports = async ({ github, context, core }) => {
     const script = (command) => `bin/preview ${command}`
     lines.push(
       '',
-      '<details><summary>Rails console, psql</summary>',
+      '<details><summary>Rails console</summary>',
       '',
       'From your ops-portal checkout, with ssh access to `kamal@dev.slovensko.digital`:',
       '',
       '```bash',
       ...appNames.map((app) => script(app === 'portal' ? `console ${id}` : `console ${id} ${app}`)),
-      ...appNames.map((app) => script(app === 'portal' ? `psql ${id}` : `psql ${id} ${app}`)),
       '```',
       '',
       '</details>',
