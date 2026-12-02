@@ -183,6 +183,16 @@ jobs:
           ROLLBAR_ACCESS_TOKEN: ${{ secrets.ROLLBAR_ACCESS_TOKEN }}
           ADMIN_EMAILS: ${{ vars.ADMIN_EMAILS }}
         run: |
+          names="PORTAL_PASSWORD ZAMMAD_ADMIN_PASSWORD ANTHROPIC_API_KEY GEMINI_API_KEY GOOGLE_CLIENT_ID
+            GOOGLE_CLIENT_SECRET FACEBOOK_APP_ID FACEBOOK_APP_SECRET AWS_S3_ACCESS_KEY_ID AWS_S3_SECRET_ACCESS_KEY
+            AWS_ACCESS_KEY_ID AWS_SECRET_ACCESS_KEY ROLLBAR_ACCESS_TOKEN ADMIN_EMAILS"
+          # ci.env has NAME='value', docker compose reads a single-quoted value as it is, with no escaping: a ' or a
+          # new line would break it. Checked before anything changes on the server.
+          for name in $names; do
+            case "${!name}" in
+              *"'"* | *$'\n'*) echo "::error::$name contains ' or a new line, which ci.env can't hold. Change it in the GitHub environment preview"; exit 1 ;;
+            esac
+          done
           # The checkouts of the run before go, the data of the environment is in volumes. Its containers stop first:
           # Zammad's bind-mount files of its checkout, and Docker creates a missing source again (as root) when such a
           # container restarts. "Start the environment" starts them again, with the new files. A container removes
@@ -199,9 +209,7 @@ jobs:
             tar -C "$repo" --exclude=.git -czf - . | ssh "$SERVER" "mkdir -p previews/$ID/$repo && tar -C previews/$ID/$repo -xzf -"
           done
           # only the set ones, the compose files have defaults for the others
-          for name in PORTAL_PASSWORD ZAMMAD_ADMIN_PASSWORD ANTHROPIC_API_KEY GEMINI_API_KEY GOOGLE_CLIENT_ID \
-            GOOGLE_CLIENT_SECRET FACEBOOK_APP_ID FACEBOOK_APP_SECRET AWS_S3_ACCESS_KEY_ID AWS_S3_SECRET_ACCESS_KEY \
-            AWS_ACCESS_KEY_ID AWS_SECRET_ACCESS_KEY ROLLBAR_ACCESS_TOKEN ADMIN_EMAILS; do
+          for name in $names; do
             [ -n "${!name}" ] && printf "%s='%s'\n" "$name" "${!name}"
           done | ssh "$SERVER" "umask 077; cat > previews/$ID/ci.env"
 
