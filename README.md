@@ -381,7 +381,9 @@ the end. After `downgrade_to_basic`, stop the Backoffice, the portal no longer a
 ## PR preview environments
 
 Every PR gets its own portal, Triage and Backoffice of Malacky with the seeded data on the dev server, the links are
-in a comment of the PR. See [preview/README.md](preview/README.md).
+in a comment of the PR. Triage and the Backoffice run the branch with the same name as the PR's in their repos (`main`
+when there is none): for a change in Triage or a Backoffice, open the ops-portal PR from a branch with exactly the
+same name, or the preview won't have it. See [preview/README.md](preview/README.md).
 
 ## Testing
 
