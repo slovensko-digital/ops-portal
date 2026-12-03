@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Preview environments, see preview/README.md. From your ops-portal checkout:
 #
-#   bin/preview list         # the environments, at most PREVIEW_MAX_ENVS (5), with their PR or workflow run
+#   bin/preview list         # the environments with their PR or workflow run
 #   bin/preview show <id>    # its PR or run, its apps with their links, memory, refs, whether they run
 #   bin/preview logs <id> [portal|triage|malacky|trnava] [-f, --since 10m, --tail 1000, ...]
 #   bin/preview console <id> [portal|triage|malacky|trnava]   # a Rails console
@@ -228,7 +228,7 @@ mask() {
 
 # The environments: the network preview-<id> each one has (docker network create in up). The compose projects of
 # Triage and the Backoffices have their own networks too (preview-<id>-triage_default), with the compose label.
-# the names of the environments, the PRs' by their number (p70 before p301)
+# sort -V puts p70 before p301.
 environments() {
   docker network ls --format '{{.Name}} {{.Label "com.docker.compose.project"}}' \
     | awk '$1 ~ /^preview-/ && $2 == "" { print substr($1, 9) }' | sort -V
@@ -564,12 +564,12 @@ down() {
   log "Removed"
 }
 
-# What the environment runs, written by .github/workflows/preview-environment.yml next to the checkouts: "run <URL of
-# the workflow run>", then "<app> <ref> <commit>" for each app (portal, triage, malacky, trnava). There is none for an
-# environment started by bin/preview up alone, e.g. on your computer, or by a run before the workflow wrote it.
+# The source file, written by .github/workflows/preview-environment.yml: "run <URL of the workflow run>", then
+# "<app> <ref> <commit>" for each app (portal, triage, malacky, trnava). Missing when bin/preview up ran without the
+# workflow, or an older workflow started the environment.
 source_value() { awk -v key="$1" -v field="$2" '$1 == key { print $field }' "$ROOT/source" 2>/dev/null || true; }
 
-# The ref and the commit of an app, e.g. "feat/ai @ 3181179", only the commit for a commit SHA, empty when unknown
+# e.g. "feat/ai @ 3181179", only the commit for a commit SHA
 app_source() {
   local ref sha
   ref=$(source_value "$1" 2)
@@ -578,16 +578,16 @@ app_source() {
   if [ "$ref" = "$sha" ]; then echo "${sha:0:7}"; else echo "$ref @ ${sha:0:7}"; fi
 }
 
-# The link of the environment: its PR (p<number> is a PR's, .github/workflows/preview.yml), or the workflow run that
-# started or updated it by hand, its summary has the refs and the commands. Empty when unknown
+# the PR of p<number>, or the last workflow run of an environment started by hand
 env_link() {
   if [[ $ID =~ ^p([0-9]+)$ ]]; then echo "https://github.com/slovensko-digital/ops-portal/pull/${BASH_REMATCH[1]}"
   else source_value run 2; fi
 }
 
 list() {
-  local id link
+  local id link count=0
   for id in $(environments); do
+    count=$((count + 1))
     set_env "$id"
     local running
     running=$(docker ps --filter "label=com.docker.compose.project=$PROJECT" --format '{{.Names}}' | wc -l | tr -d ' ')
@@ -598,6 +598,9 @@ list() {
     # the link column fits a workflow run's URL (72 characters)
     printf '%-22s %-50s %-74s %s\n' "$id" "https://$id.$DOMAIN" "${link:--}" "$state"
   done
+  if [ "$count" -ge "$MAX_ENVS" ]; then
+    echo "!! The limit of $MAX_ENVS environments is reached, a new one won't start until one is removed (bin/preview down <id>)"
+  fi
 }
 
 # "running" when all the given containers run, otherwise the state of each, e.g. "portal-worker-1 exited"
@@ -630,8 +633,7 @@ read_memory() {
 memory_of() { echo "$MEMORY" | awk -v p="$1" 'index($1, p) == 1 { s += $2 } END { printf "%d", s }'; }
 
 # label, the app in the source file (- for none), host name (empty: none), the prefix of the app's containers (its
-# memory), its long-running containers. The ref and the commit go in a column as wide as the longest (SOURCE_WIDTH),
-# none when the environment has no source file.
+# memory), its long-running containers. No ref column without a source file (SOURCE_WIDTH 0).
 TOTAL_MIB=0
 SOURCE_WIDTH=0
 show_row() {

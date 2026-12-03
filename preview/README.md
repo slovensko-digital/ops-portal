@@ -148,7 +148,7 @@ over ssh (`kamal@dev.slovensko.digital`, fixed in the script): you need ssh acce
 computer. The comment of each environment (or the summary of its run) has its commands.
 
 ```bash
-bin/preview list                           # the environments, at most 5, with their PR or workflow run
+bin/preview list                           # the environments with their PR or workflow run
 bin/preview show p123                      # its PR or run, its apps with their links, memory, refs, whether they run
 bin/preview logs p123 triage               # portal, triage, malacky or trnava, the last 200 lines
 bin/preview logs p123 triage -f --since 10m   # follow them, the options of docker compose logs
