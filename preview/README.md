@@ -115,7 +115,8 @@ Two consequences:
 
 `.github/workflows/preview-environment.yml` checks out the repos, copies them to `~/previews/<name>/` on the server
 (user `kamal`, key `DEV_DEPLOY_KEY`, an organization secret) with `ci.env`, the secrets of the GitHub environment
-`preview`, then runs `PREVIEW_BACKOFFICES="malacky trnava" bin/preview up <name>`, which runs itself on the server.
+`preview`, and `source`, the run and the ref and commit of each app (`bin/preview list` and `show` print them), then
+runs `PREVIEW_BACKOFFICES="malacky trnava" bin/preview up <name>`, which runs itself on the server.
 `.github/workflows/preview.yml` runs it for the PRs, with their branches.
 
 - docker compose projects on one Docker network `preview-<name>`:
@@ -147,8 +148,8 @@ over ssh (`kamal@dev.slovensko.digital`, fixed in the script): you need ssh acce
 computer. The comment of each environment (or the summary of its run) has its commands.
 
 ```bash
-bin/preview list                           # the environments, at most 5
-bin/preview show p123                      # its apps with their links, memory, whether they run
+bin/preview list                           # the environments, at most 5, with their PR or workflow run
+bin/preview show p123                      # its PR or run, its apps with their links, memory, refs, whether they run
 bin/preview logs p123 triage               # portal, triage, malacky or trnava, the last 200 lines
 bin/preview logs p123 triage -f --since 10m   # follow them, the options of docker compose logs
 bin/preview logs p123 portal --tail all | grep Error
