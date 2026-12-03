@@ -228,9 +228,10 @@ mask() {
 
 # The environments: the network preview-<id> each one has (docker network create in up). The compose projects of
 # Triage and the Backoffices have their own networks too (preview-<id>-triage_default), with the compose label.
+# the names of the environments, the PRs' by their number (p70 before p301)
 environments() {
   docker network ls --format '{{.Name}} {{.Label "com.docker.compose.project"}}' \
-    | awk '$1 ~ /^preview-/ && $2 == "" { print substr($1, 9) }' | sort
+    | awk '$1 ~ /^preview-/ && $2 == "" { print substr($1, 9) }' | sort -V
 }
 
 # Counts the environments, not their containers. PREVIEW_LIMIT_REACHED and the environments go to the PR comment.
