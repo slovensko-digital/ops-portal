@@ -1,17 +1,19 @@
-# Starting test cases for the admin prompt playground, written against the production prompt.
+# Starting test cases of the generatechecks prompt for the admin prompt playground, written against the
+# production prompt. Development databases get them from db/seeds/ai_prompt_test_cases.rb.
 #
 # Self-contained (its own record class, no app models) so it keeps working when the models change.
-# The column is renamed to expected later, by RenameExpectedCheckTitlesOnAiPromptTestCases.
-class CreateGeneratechecksTestCases < ActiveRecord::Migration[8.1]
+# A case that already exists (by name) is skipped.
+class ImportAiPromptTestCases < ActiveRecord::Migration[8.1]
   class TestCase < ActiveRecord::Base
     self.table_name = "ai_prompt_test_cases"
+    self.inheritance_column = nil
   end
 
   def up
     YAML.load_file(Rails.root.join("db/seeds/fixtures/ai_prompt_test_cases.yml")).each do |attributes|
       TestCase.find_or_create_by!(prompt_name: "generatechecks", name: attributes.fetch("name")) do |test_case|
         test_case.input = attributes.slice("title", "description", "address")
-        test_case.expected_check_titles = attributes.fetch("expected")
+        test_case.expected = attributes.fetch("expected")
       end
     end
   end

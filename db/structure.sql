@@ -193,10 +193,10 @@ CREATE TABLE public.ai_prompt_snapshots (
     reason character varying NOT NULL,
     note character varying,
     author_id bigint,
-    created_at timestamp(6) without time zone NOT NULL,
-    updated_at timestamp(6) without time zone NOT NULL,
     published_at timestamp(6) without time zone,
-    published_by_id bigint
+    published_by_id bigint,
+    created_at timestamp(6) without time zone NOT NULL,
+    updated_at timestamp(6) without time zone NOT NULL
 );
 
 
@@ -332,13 +332,13 @@ CREATE TABLE public.ai_prompts (
     id bigint NOT NULL,
     name character varying NOT NULL,
     live_snapshot_id bigint NOT NULL,
-    created_at timestamp(6) without time zone NOT NULL,
-    updated_at timestamp(6) without time zone NOT NULL,
     draft_content text NOT NULL,
     draft_version integer DEFAULT 0 NOT NULL,
     draft_updated_by_id bigint,
     draft_updated_at timestamp(6) without time zone,
-    draft_editor_ids bigint[] DEFAULT '{}'::bigint[] NOT NULL
+    draft_editor_ids bigint[] DEFAULT '{}'::bigint[] NOT NULL,
+    created_at timestamp(6) without time zone NOT NULL,
+    updated_at timestamp(6) without time zone NOT NULL
 );
 
 
@@ -4872,15 +4872,9 @@ ALTER TABLE ONLY public.cms_categories
 SET search_path TO "$user", public;
 
 INSERT INTO "schema_migrations" (version) VALUES
-('20261204100400'),
-('20261204100300'),
 ('20261204100200'),
 ('20261204100100'),
-('20261204100050'),
 ('20261204100000'),
-('20261126120000'),
-('20261126110000'),
-('20261126100000'),
 ('20261116100000'),
 ('20261109100000'),
 ('20261103100000'),
