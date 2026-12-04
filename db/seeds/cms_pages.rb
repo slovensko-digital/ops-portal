@@ -26,13 +26,51 @@ end
 # Static pages
 [
   "O nás",
-  "Pravidla",
   "Kontakt",
   "Pridajte sa",
   "Podporte nás",
   "Zásady ochrany osobných údajov",
   "Partneri"
 ].each { |title| generate_cms_page(category_id: cms_root.id, title: title, slug: title.parameterize) }
+
+# Pages about a kind of issue, at their production paths. Čo (ne)môžem nahlásiť lists them.
+issue_pages = [
+  { slug: "podnet-tykajuci-sa-nespravneho-parkovania", title: "Podnet týkajúci sa nesprávneho parkovania",
+    text: "<p><strong>Prečo to nie je iba na rozhodnutí obce?</strong></p>" \
+          "<p>Obec môže postihovať iba tie priestupky v doprave, ktoré jej umožňuje riešiť zákon. Nesprávne parkovanie sa deje v konkrétnom čase, " \
+          "preto ho nahláste priamo obecnej alebo mestskej polícii.</p>" },
+  { slug: "podnet-tykajuci-sa-rusenia-nocneho-pokoja", title: "Podnet týkajúci sa rušenia nočného pokoja",
+    text: "<p><strong>Komu to nahlásiť?</strong></p>" \
+          "<p>Rušenie nočného pokoja treba riešiť hneď, keď sa deje. Zavolajte obecnú alebo mestskú políciu, prípadne Policajný zbor na čísle 158.</p>" },
+  { slug: "podnet-tykajuci-sa-pitia-alkoholu-na-verejnosti", title: "Podnet týkajúci sa pitia alkoholu na verejnosti",
+    text: "<p><strong>Kde platí zákaz?</strong></p>" \
+          "<p>Či je pitie alkoholu na verejnosti zakázané, určuje všeobecne záväzné nariadenie obce. Porušovanie zákazu nahláste obecnej polícii.</p>" }
+]
+issue_pages.each { |params| generate_cms_page(category_id: cms_root.id, **params) }
+
+# The rules, linking what can be reported, which lists the pages about a kind of issue, as on production
+generate_cms_page(
+  category_id: cms_root.id, slug: "co-ne-mozem-nahlasit", title: "Čo (ne)môžem nahlásiť",
+  text: "<p>Odkaz pre starostu slúži na nahlasovanie problémov vo verejnom priestore, ktoré sa dajú vyčistiť, opraviť, vymeniť " \
+        "alebo odstrániť. Podnet potrebuje konkrétne miesto a fotografiu.</p>" \
+        "<p>Nenahlasujte cez neho veci, ktoré ohrozujú bezpečnosť a treba ich riešiť hneď, ani to, čo patrí polícii alebo iným úradom, " \
+        "napríklad rýchlu jazdu, rušenie nočného pokoja alebo nesprávne parkovanie.</p>" \
+        "<p><strong>Príklady s bližšími informáciami</strong></p>" \
+        "<ul>#{issue_pages.map { |page| %(<li><a href="/#{page[:slug]}">#{page[:title]}</a></li>) }.join}</ul>"
+)
+generate_cms_page(
+  category_id: cms_root.id, slug: "mudre-mesta", title: "Múdre mestá",
+  text: "<p>Postupne tu budeme zverejňovať riešenia pre mestá a obce, ktoré sa chcú pripraviť na budúcnosť: múdre a praktické prístupy, " \
+        "ktoré samosprávam pomáhajú lepšie fungovať a obyvateľom zlepšujú kvalitu života.</p>" \
+        "<p>Múdre riešenia nie sú len technológie. Patrí k nim aj doprava, komunikácia s obyvateľmi či udržateľnosť, " \
+        "a chceme ukazovať príklady, ktoré sa dajú použiť v praxi.</p>"
+)
+generate_cms_page(
+  category_id: cms_root.id, slug: "pravidla", title: "Pravidlá",
+  text: "<p>Aby Odkaz pre starostu dobre slúžil občanom aj samosprávam, dodržiavajte, prosím, tieto pravidlá:</p>" \
+        '<ul><li><a href="/co-ne-mozem-nahlasit">Čo (ne)môžem nahlásiť</a></li></ul>' \
+        "<p>Administrátori si vyhradzujú právo rozhodnúť vo výnimočných prípadoch aj inak.</p>"
+)
 
 # Named announcements
 [
