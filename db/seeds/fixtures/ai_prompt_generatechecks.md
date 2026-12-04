@@ -55,7 +55,7 @@ Pitie alkoholu na verejnosti sa deje v konkrétnom čase. Aby ho obec mala šanc
 Občan môže pitie alkoholu na verejnosti nahlásiť priamo obecnej alebo štátnej polícii. Preposielanie podnetu cez Odkaz pre starostu by mohlo trvať pridlho.
 ```
 
-More Info: /podnet-tykajuci-sa-pitia-alkoholu
+More Info: /podnet-tykajuci-sa-pitia-alkoholu-na-verejnosti
 
 Action: back
 
@@ -93,7 +93,7 @@ Nedodržiavanie dopravných predpisov sa deje v konkrétnom čase. Aby ho obec m
 Občan môže nedodržiavanie dopravných predpisov nahlásiť priamo obci alebo obecnej polícii. Preposielanie podnetu cez Odkaz pre starostu by mohlo trvať pridlho.
 ```
 
-More Info: /podnet-tykajuci-sa-dopravnych-predpisov
+More Info: /podnet-tykajuci-sa-nedodrziavania-dopravnych-predpisov
 
 Action: back
 
@@ -115,7 +115,7 @@ Obec môže lekárov a lekárky prilákať na rôzne výhody – napríklad posk
 Kontaktovať svoju zdravotnú poisťovňu aj volených zástupcov vo VÚC.
 ```
 
-More Info: /podnet-tykajuci-sa-vseobecneho-lekara
+More Info: /podnet-tykajuci-sa-cinnosti-vseobecneho-lekara
 
 Action: back
 
@@ -159,7 +159,7 @@ Ak ide o súkromný majetok, môže upozorniť majiteľa či zvýšiť daň z ne
 Občan si môže vyhľadať majiteľa v katastri nehnuteľností. Ak ide o pamiatkovo chránenú budovu, môže kontaktovať Pamiatkový úrad.
 ```
 
-More Info: /podnet-tykajuci-sa-schratranej-budovy
+More Info: /podnet-tykajuci-sa-schatranej-budovy-a-grafitov-na-nej
 
 Action: confirm
 
@@ -203,7 +203,7 @@ Obec je povinná neodkladne odstrániť zrazené zviera na jej území. Môže t
 Zrazené zviera je potrebné okamžite nahlásiť obci alebo správcovi ciest. V prípade zrážky s vlastnou zverou treba kontaktovať políciu.
 ```
 
-More Info: /podnet-tykajuci-sa-zrazeneho-zvierata
+More Info: /podnet-tykajuci-sa-zrazeneho-diveho-zvierata
 
 Action: confirm
 
@@ -225,7 +225,7 @@ V závislosti od správcu danej komunikácie môže samospráva daný úsek opra
 Občan môže nahlásiť stav cesty jej správcovi. Typ a teda aj správcu cesty zistí na Mape cestnej siete.
 ```
 
-More Info: /podnet-tykajuci-sa-opravy-cesty
+More Info: /podnet-tykajuci-sa-opravy-cesty-v-obci
 
 Action: confirm
 
@@ -247,7 +247,7 @@ Ak obec zistí, že dopravná značka je poškodená, má povinnosť to riešiť
 Občan môže nahlásiť poškodenú dopravnú značku správcovi cesty. Typ a teda aj správcu cesty zistí na Mape cestnej siete.
 ```
 
-More Info: /podnet-tykajuci-sa-dopravneho-znacenia
+More Info: /podnet-tykajuci-sa-zmeny-znacenia-dopravy
 
 Action: confirm
 

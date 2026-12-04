@@ -266,11 +266,12 @@ jobs:
           PREVIEW_BACKOFFICES="$BACKOFFICES" ops-portal/bin/preview "$ACTION" "$ID" 2>&1 | tee preview.log
         continue-on-error: true
 
+      # also when the run is cancelled: a newer run of the environment (a commit, the PR merged or closed) or by hand
       - name: Comment, the result
         if: always()
         uses: actions/github-script@v8
         env:
-          STATUS: ${{ inputs.action == 'down' && (steps.preview.outcome == 'success' && 'removed' || 'failed') || (steps.preview.outcome == 'success' && 'ready' || 'failed') }}
+          STATUS: ${{ job.status == 'cancelled' && 'cancelled' || inputs.action == 'down' && (steps.preview.outcome == 'success' && 'removed' || 'failed') || (steps.preview.outcome == 'success' && 'ready' || 'failed') }}
           PR: ${{ inputs.pr }}
           APPS: ${{ toJSON(inputs) }}
           COMMITS: ${{ toJSON(steps.commits.outputs) }}

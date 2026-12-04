@@ -1,7 +1,7 @@
 // The links and the status of a preview environment, see preview/README.md. .github/workflows/preview-environment.yml
 // runs it with actions/github-script: it writes the run's summary, and for a PR it updates the one comment it wrote
 // there before.
-// ENV: STATUS (building, ready, failed, removed), PR (0 when none), APPS (the workflow's inputs: name, action, portal,
+// ENV: STATUS (building, ready, failed, cancelled, removed), PR (0 when none), APPS (the workflow's inputs: name, action, portal,
 // triage, backoffice_malacky, backoffice_trnava), COMMITS (the checked out commits by directory), STARTED (the run's
 // start, Unix seconds), LOG (the output of bin/preview: the limit, a needed reset, the wildcard certificate's
 // warnings).
@@ -12,6 +12,7 @@ const STATUSES = {
   building: '⏳ Building',
   ready: '✅ Ready',
   failed: '❌ Failed',
+  cancelled: '⚪ Cancelled',
   removed: '🗑️ Removed'
 }
 
@@ -19,6 +20,7 @@ const STATUSES = {
 const DURATIONS = {
   ready: 'built in',
   failed: 'after',
+  cancelled: 'after',
   removed: 'in'
 }
 
@@ -199,9 +201,10 @@ module.exports = async ({ github, context, core }) => {
   const existing = comments.find((comment) => comment.body?.startsWith(MARKER))
   if (existing) {
     await github.rest.issues.updateComment({ ...context.repo, comment_id: existing.id, body })
-  } else if (status !== 'removed' && status !== 'building') {
-    // GitHub emails a new comment, not an edit: the first one comes when the first run ends, with the links. A removed
-    // environment of a PR that never had one needs no comment
+  } else if (!['building', 'cancelled', 'removed'].includes(status)) {
+    // GitHub emails a new comment, not an edit: the first one comes when the first run ends, with the links. A
+    // cancelled run (e.g. the PR merged before its environment was built) or a removed environment of a PR that never
+    // had one needs no comment
     await github.rest.issues.createComment({ ...context.repo, issue_number: pr, body })
   }
 }
