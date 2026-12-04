@@ -102,7 +102,7 @@ class Admin::PromptPlaygroundTest < ApplicationSystemTestCase
 
   test "admin runs at most three single test cases at a time, the others wait" do
     2.times do |index|
-      Ai::PromptTestCases::IssueChecks.create!(name: "Ďalší prípad #{index}", title: "Auto", description: "Auto na chodníku.")
+      Ai::PromptTestCases::IssueChecks.create!(prompt: ai_prompts(:generatechecks), name: "Ďalší prípad #{index}", title: "Auto", description: "Auto na chodníku.")
     end
     running = 0
     most_running = 0
@@ -207,7 +207,7 @@ class Admin::PromptPlaygroundTest < ApplicationSystemTestCase
       click_on "Zrušiť"
     end
 
-    prompt.publish_draft!(by: users(:two), based_on: prompt.live_snapshot_id, version: 1)
+    prompt.publish_draft!(by: users(:two), based_on: prompt.live_snapshot.id, version: 1)
     poll_draft
 
     assert_text "Rovnaký ako publikovaná verzia"
@@ -597,7 +597,7 @@ class Admin::PromptPlaygroundTest < ApplicationSystemTestCase
   end
 
   test "a version the admin restores gets the --- lines between its checks and the blank lines between their fields" do
-    Ai::PromptSnapshot.take(prompt_name: "generatechecks", content: unwritten(@live.sub("checks prompt", "older prompt")), reason: "manual",
+    Ai::PromptSnapshot.take(prompt: ai_prompts(:generatechecks), content: unwritten(@live.sub("checks prompt", "older prompt")), reason: "manual",
                             note: "bez oddeľovačov")
     login_as(@admin)
     visit_playground
@@ -775,7 +775,7 @@ class Admin::PromptPlaygroundTest < ApplicationSystemTestCase
     fill_in "Úvod", with: "my prompt"
     assert_draft_saved
     prompt = ai_prompts(:generatechecks)
-    prompt.publish!("other admin's prompt", by: users(:two), based_on: prompt.live_snapshot_id)
+    prompt.publish!("other admin's prompt", by: users(:two), based_on: prompt.live_snapshot.id)
 
     click_on "Publikovať…"
     within("dialog[open]") { click_on "Publikovať" }
@@ -905,7 +905,7 @@ class Admin::PromptPlaygroundTest < ApplicationSystemTestCase
   def publish_checks_prompt(content)
     prompt = ai_prompts(:generatechecks).reload
     prompt.save_draft!(content, by: users(:two), version: prompt.draft_version)
-    prompt.publish_draft!(by: users(:two), based_on: prompt.live_snapshot_id, version: prompt.draft_version)
+    prompt.publish_draft!(by: users(:two), based_on: prompt.live_snapshot.id, version: prompt.draft_version)
   end
 
   def check_row(title)

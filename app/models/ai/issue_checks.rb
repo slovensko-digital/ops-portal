@@ -4,6 +4,7 @@
 module Ai
   class IssueChecks
     PROMPT_NAME = "generatechecks"
+    LABEL = "Kontroly podnetu"
 
     RESPONSE_SCHEMA = {
       "type": "ARRAY",
@@ -19,6 +20,12 @@ module Ai
         required: [ "title", "info", "action" ]
       }
     }.freeze
+
+    def self.test_case_class = Ai::PromptTestCases::IssueChecks
+
+    # The playground shows the checks dictionary of the prompt as a list of checks and edits them one by one,
+    # it writes them back into the text.
+    def self.checks_editor? = true
 
     def self.generate(...)
       request(...).result

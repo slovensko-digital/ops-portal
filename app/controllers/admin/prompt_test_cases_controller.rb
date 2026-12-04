@@ -4,11 +4,11 @@ class Admin::PromptTestCasesController < ApplicationController
   before_action :set_test_case, only: [ :edit, :update, :destroy, :run ]
 
   def new
-    @test_case = @prompt.test_case_class.new
+    @test_case = @prompt.build_test_case
   end
 
   def create
-    @test_case = @prompt.test_case_class.new(test_case_params)
+    @test_case = @prompt.build_test_case(test_case_params)
 
     if @test_case.save
       render turbo_stream: turbo_stream.append("test_cases", partial: "test_case", locals: { test_case: @test_case })
@@ -48,7 +48,7 @@ class Admin::PromptTestCasesController < ApplicationController
   # A check renamed in the checks view of the prompt, renamed in the cases that expect it too.
   def rename_expected
     from, to = params.require([ :from, :to ])
-    test_cases = @prompt.test_case_class.rename_expected!(from, to)
+    test_cases = @prompt.test_cases.rename_expected!(from, to)
 
     render turbo_stream: test_cases.map { turbo_stream.replace(it, partial: "test_case", locals: { test_case: it }) }
   end
@@ -56,7 +56,7 @@ class Admin::PromptTestCasesController < ApplicationController
   private
 
   def set_prompt
-    @prompt = Ai::Prompt.includes(:live_snapshot).find_by!(name: params[:prompt_name])
+    @prompt = Ai::Prompt.find_by!(name: params[:prompt_name])
     raise ActiveRecord::RecordNotFound unless @prompt.testable?
   end
 

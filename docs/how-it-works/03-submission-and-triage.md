@@ -76,9 +76,11 @@ The portal sends three prompts to Gemini: `generatechecks` and
 `generatesuggestions` (this wizard) and `moderatecomments`
 ([06](06-comments-likes-routing.md#comment-moderation-ai)). They are stored
 in the portal: each prompt (`ai_prompts`) has one **draft**, shared by all
-admins, and a history of versions (`ai_prompt_snapshots`). The prompt points to
-the **live** version, which `Ai::Prompt.get` returns with
-`{{ CATEGORIES_TABLE }}` filled in. Until 2026-12 they were pages in the
+admins, and a history of versions (`ai_prompt_snapshots`). The version
+published last is the **live** one, which `Ai::Prompt.get` returns with
+`{{ CATEGORIES_TABLE }}` filled in. `Ai::Prompt::KINDS` lists the prompts by
+the class that sends each one (`Ai::IssueChecks`, `Ai::DraftSuggestions`,
+`Ai::CommentModeration`), which also gives its label and its test case class. Until 2026-12 they were pages in the
 forum's AI category. The `ImportAiPromptsFromCms` migration published each
 page's content as the first live version. The pages are still on the forum
 but nothing reads them.
@@ -150,14 +152,14 @@ new version unless the newest version holds it. The draft stays, and nobody
 has changed it since that publish.
 
 A prompt with test cases has its own kind of them (`ai_prompt_test_cases`, one
-`Ai::PromptTestCases` class per prompt), sent the way production sends it:
+`Ai::PromptTestCases` class per prompt, stored in `type`), sent the way production sends it:
 
 | Prompt | Input | Passes when |
 |---|---|---|
 | `generatechecks` | title, description, address | the returned check titles are exactly the expected ones |
 | `moderatecomments` | issue title and description, comment | not ok: every expected criterion scores above 0.5, others may too. Ok: no criterion above 0.5 and the comment is not hidden |
 
-`generatesuggestions` has no test cases (no class in `Ai::Prompt::KINDS`), as
+`generatesuggestions` has no test cases (`Ai::DraftSuggestions.test_case_class` is nil), as
 it is not settled how to judge its suggestions. Its page says so in place of
 the test cases; the draft, history and publishing work as for the others.
 

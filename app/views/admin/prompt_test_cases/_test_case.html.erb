@@ -1,11 +1,11 @@
 <article id="<%= dom_id(test_case) %>" class="test-case" data-prompt-playground-target="testCase"
-         data-run-url="<%= run_admin_prompt_test_case_path(test_case.prompt_name, test_case) %>">
+         data-run-url="<%= run_admin_prompt_test_case_path(test_case.prompt, test_case) %>">
   <div class="test-case-header">
     <h3><%= test_case.name %></h3>
     <button type="button" class="icon-button" title="Spustiť" aria-label="Spustiť" data-run-button data-action="prompt-playground#runOne"><%= lucide_icon("play") %></button>
-    <%= link_to lucide_icon("pencil"), edit_admin_prompt_test_case_path(test_case.prompt_name, test_case),
+    <%= link_to lucide_icon("pencil"), edit_admin_prompt_test_case_path(test_case.prompt, test_case),
                 class: "button icon-button", title: "Upraviť", aria: { label: "Upraviť" }, data: { turbo_frame: "test_case_form" } %>
-    <%= button_to admin_prompt_test_case_path(test_case.prompt_name, test_case), method: :delete, class: "icon-button danger",
+    <%= button_to admin_prompt_test_case_path(test_case.prompt, test_case), method: :delete, class: "icon-button danger",
                   title: "Zmazať", aria: { label: "Zmazať" },
                   form: { data: { confirm: "Naozaj zmazať testovací prípad #{test_case.name}?", action: "submit->prompt-playground#confirmSubmit" } } do %>
       <%= lucide_icon("trash-2") %>
@@ -13,7 +13,7 @@
   </div>
 
   <dl>
-    <%= render "admin/prompt_test_cases/#{test_case.prompt_name}/input", test_case: %>
+    <%= render "admin/prompt_test_cases/#{test_case.prompt.name}/input", test_case: %>
   </dl>
 
   <div id="<%= dom_id(test_case, :result) %>" data-result></div>

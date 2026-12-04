@@ -10,7 +10,7 @@ class Ai::PromptTestRunTest < ActiveSupport::TestCase
       run = Ai::PromptTestRun.start!(prompt: ai_prompts(:generatechecks), content: "edited prompt", model: "gemini-2.5-pro")
     end
 
-    assert_equal [ "generatechecks", "edited prompt", "gemini-2.5-pro" ], [ run.prompt_name, run.content, run.model ]
+    assert_equal [ ai_prompts(:generatechecks), "edited prompt", "gemini-2.5-pro" ], [ run.prompt, run.content, run.model ]
     assert_equal ai_prompt_test_cases(:parking, :pothole).sort_by(&:id), run.results.map(&:test_case).sort_by(&:id)
     assert_not run.finished?
   end

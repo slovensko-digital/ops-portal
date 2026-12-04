@@ -5,13 +5,14 @@
 #
 # Table name: ai_prompt_test_cases
 #
-#  id          :bigint           not null, primary key
-#  prompt_name :string           not null
-#  expected    :string           default([]), not null, is an Array
-#  input       :jsonb            not null
-#  name        :string           not null
-#  created_at  :datetime         not null
-#  updated_at  :datetime         not null
+#  id         :bigint           not null, primary key
+#  type       :string           not null
+#  prompt_id  :bigint           not null
+#  expected   :string           default([]), not null, is an Array
+#  input      :jsonb            not null
+#  name       :string           not null
+#  created_at :datetime         not null
+#  updated_at :datetime         not null
 #
 module Ai
   module PromptTestCases

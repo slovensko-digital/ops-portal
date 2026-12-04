@@ -26,8 +26,8 @@ class ImportAiPromptsFromCms < ActiveRecord::Migration[8.1]
 
       content, note = content_for(name)
       now = Time.current
-      snapshot = Snapshot.create!(prompt_name: name, content:, reason: "imported", note:, published_at: now)
-      Prompt.create!(name:, live_snapshot_id: snapshot.id, draft_content: content)
+      prompt = Prompt.create!(name:, draft_content: content)
+      Snapshot.create!(prompt_id: prompt.id, content:, reason: "imported", note:, published_at: now)
     end
   end
 

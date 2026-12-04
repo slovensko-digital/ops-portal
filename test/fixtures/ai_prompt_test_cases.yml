@@ -2,7 +2,8 @@ _fixture:
   model_class: Ai::PromptTestCase
 
 parking:
-  prompt_name: generatechecks
+  prompt: generatechecks
+  type: Ai::PromptTestCases::IssueChecks
   name: Zle zaparkované auto
   input:
     title: Auto na chodníku
@@ -11,7 +12,8 @@ parking:
   expected: ["Parkovanie"]
 
 pothole:
-  prompt_name: generatechecks
+  prompt: generatechecks
+  type: Ai::PromptTestCases::IssueChecks
   name: Výtlk na ceste
   input:
     title: Výtlk na Hlavnej
@@ -20,7 +22,8 @@ pothole:
   expected: []
 
 fair_criticism:
-  prompt_name: moderatecomments
+  prompt: moderatecomments
+  type: Ai::PromptTestCases::CommentModeration
   name: Oprávnená kritika
   input:
     issue_title: Výtlk na Hlavnej
@@ -29,7 +32,8 @@ fair_criticism:
   expected: []
 
 insult:
-  prompt_name: moderatecomments
+  prompt: moderatecomments
+  type: Ai::PromptTestCases::CommentModeration
   name: Urážka starostu
   input:
     issue_title: Výtlk na Hlavnej

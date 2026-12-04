@@ -188,7 +188,7 @@ ALTER SEQUENCE public.active_storage_variant_records_id_seq OWNED BY public.acti
 
 CREATE TABLE public.ai_prompt_snapshots (
     id bigint NOT NULL,
-    prompt_name character varying NOT NULL,
+    prompt_id bigint NOT NULL,
     content text NOT NULL,
     reason character varying NOT NULL,
     note character varying,
@@ -225,7 +225,8 @@ ALTER SEQUENCE public.ai_prompt_snapshots_id_seq OWNED BY public.ai_prompt_snaps
 
 CREATE TABLE public.ai_prompt_test_cases (
     id bigint NOT NULL,
-    prompt_name character varying NOT NULL,
+    prompt_id bigint NOT NULL,
+    type character varying NOT NULL,
     name character varying NOT NULL,
     input jsonb DEFAULT '{}'::jsonb NOT NULL,
     expected character varying[] DEFAULT '{}'::character varying[] NOT NULL,
@@ -297,7 +298,7 @@ ALTER SEQUENCE public.ai_prompt_test_results_id_seq OWNED BY public.ai_prompt_te
 
 CREATE TABLE public.ai_prompt_test_runs (
     id bigint NOT NULL,
-    prompt_name character varying NOT NULL,
+    prompt_id bigint NOT NULL,
     content text NOT NULL,
     model character varying NOT NULL,
     created_at timestamp(6) without time zone NOT NULL,
@@ -331,7 +332,6 @@ ALTER SEQUENCE public.ai_prompt_test_runs_id_seq OWNED BY public.ai_prompt_test_
 CREATE TABLE public.ai_prompts (
     id bigint NOT NULL,
     name character varying NOT NULL,
-    live_snapshot_id bigint NOT NULL,
     draft_content text NOT NULL,
     draft_version integer DEFAULT 0 NOT NULL,
     draft_updated_by_id bigint,
@@ -3088,10 +3088,17 @@ CREATE INDEX index_ai_prompt_snapshots_on_author_id ON public.ai_prompt_snapshot
 
 
 --
--- Name: index_ai_prompt_snapshots_on_prompt_name_and_created_at; Type: INDEX; Schema: public; Owner: -
+-- Name: index_ai_prompt_snapshots_on_prompt_id_and_created_at; Type: INDEX; Schema: public; Owner: -
 --
 
-CREATE INDEX index_ai_prompt_snapshots_on_prompt_name_and_created_at ON public.ai_prompt_snapshots USING btree (prompt_name, created_at);
+CREATE INDEX index_ai_prompt_snapshots_on_prompt_id_and_created_at ON public.ai_prompt_snapshots USING btree (prompt_id, created_at);
+
+
+--
+-- Name: index_ai_prompt_snapshots_on_prompt_id_and_published_at; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX index_ai_prompt_snapshots_on_prompt_id_and_published_at ON public.ai_prompt_snapshots USING btree (prompt_id, published_at) WHERE (published_at IS NOT NULL);
 
 
 --
@@ -3102,10 +3109,10 @@ CREATE INDEX index_ai_prompt_snapshots_on_published_by_id ON public.ai_prompt_sn
 
 
 --
--- Name: index_ai_prompt_test_cases_on_prompt_name; Type: INDEX; Schema: public; Owner: -
+-- Name: index_ai_prompt_test_cases_on_prompt_id; Type: INDEX; Schema: public; Owner: -
 --
 
-CREATE INDEX index_ai_prompt_test_cases_on_prompt_name ON public.ai_prompt_test_cases USING btree (prompt_name);
+CREATE INDEX index_ai_prompt_test_cases_on_prompt_id ON public.ai_prompt_test_cases USING btree (prompt_id);
 
 
 --
@@ -3123,17 +3130,17 @@ CREATE INDEX index_ai_prompt_test_results_on_test_run_id ON public.ai_prompt_tes
 
 
 --
+-- Name: index_ai_prompt_test_runs_on_prompt_id; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX index_ai_prompt_test_runs_on_prompt_id ON public.ai_prompt_test_runs USING btree (prompt_id);
+
+
+--
 -- Name: index_ai_prompts_on_draft_updated_by_id; Type: INDEX; Schema: public; Owner: -
 --
 
 CREATE INDEX index_ai_prompts_on_draft_updated_by_id ON public.ai_prompts USING btree (draft_updated_by_id);
-
-
---
--- Name: index_ai_prompts_on_live_snapshot_id; Type: INDEX; Schema: public; Owner: -
---
-
-CREATE INDEX index_ai_prompts_on_live_snapshot_id ON public.ai_prompts USING btree (live_snapshot_id);
 
 
 --
@@ -4250,6 +4257,14 @@ ALTER TABLE ONLY public.user_password_reset_keys
 
 
 --
+-- Name: ai_prompt_test_cases fk_rails_16642cd9c5; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.ai_prompt_test_cases
+    ADD CONSTRAINT fk_rails_16642cd9c5 FOREIGN KEY (prompt_id) REFERENCES public.ai_prompts(id) ON DELETE CASCADE;
+
+
+--
 -- Name: user_email_auth_keys fk_rails_1a2acb61d1; Type: FK CONSTRAINT; Schema: public; Owner: -
 --
 
@@ -4271,14 +4286,6 @@ ALTER TABLE ONLY public.legacy_agents
 
 ALTER TABLE ONLY public.issue_subscriptions
     ADD CONSTRAINT fk_rails_270021a150 FOREIGN KEY (subscriber_id) REFERENCES public.users(id) ON DELETE CASCADE;
-
-
---
--- Name: ai_prompts fk_rails_283e05e6b1; Type: FK CONSTRAINT; Schema: public; Owner: -
---
-
-ALTER TABLE ONLY public.ai_prompts
-    ADD CONSTRAINT fk_rails_283e05e6b1 FOREIGN KEY (live_snapshot_id) REFERENCES public.ai_prompt_snapshots(id);
 
 
 --
@@ -4319,6 +4326,14 @@ ALTER TABLE ONLY public.legacy_issues_communications
 
 ALTER TABLE ONLY public.issues_responsible_subject_changes
     ADD CONSTRAINT fk_rails_3919e03351 FOREIGN KEY (responsible_subject_id) REFERENCES public.responsible_subjects(id);
+
+
+--
+-- Name: ai_prompt_test_runs fk_rails_4168e4fea6; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.ai_prompt_test_runs
+    ADD CONSTRAINT fk_rails_4168e4fea6 FOREIGN KEY (prompt_id) REFERENCES public.ai_prompts(id) ON DELETE CASCADE;
 
 
 --
@@ -4543,6 +4558,14 @@ ALTER TABLE ONLY public.issues_responsible_subject_changes
 
 ALTER TABLE ONLY public.responsible_subjects
     ADD CONSTRAINT fk_rails_77e9cc3151 FOREIGN KEY (district_id) REFERENCES public.districts(id);
+
+
+--
+-- Name: ai_prompt_snapshots fk_rails_7f5040afe4; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.ai_prompt_snapshots
+    ADD CONSTRAINT fk_rails_7f5040afe4 FOREIGN KEY (prompt_id) REFERENCES public.ai_prompts(id) ON DELETE CASCADE;
 
 
 --

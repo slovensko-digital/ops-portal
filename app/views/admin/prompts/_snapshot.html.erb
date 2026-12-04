@@ -4,7 +4,7 @@
   <button type="button" class="version" data-action="prompt-playground#selectSnapshot">
     <span class="version-title">
       <strong data-snapshot-label><%= prompt_snapshot_label(snapshot) %></strong>
-      <% if snapshot.id == prompt.live_snapshot_id %>
+      <% if snapshot == prompt.live_snapshot %>
         <span class="badge badge-live">Publikovaná</span>
       <% end %>
     </span>

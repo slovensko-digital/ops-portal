@@ -16,11 +16,11 @@ class Admin::PromptTestRunsController < ApplicationController
 
   # The results the page does not have yet (delivered: the ids it has, comma separated), as turbo streams.
   def show
-    run = Ai::PromptTestRun.where(prompt_name: @prompt.name).find(params[:id])
+    run = Ai::PromptTestRun.where(prompt: @prompt).find(params[:id])
     run.give_up_if_stale!
     # before the results, so a result that finishes in between is sent in the next poll
     finished = run.finished?
-    results = run.results.finished.where.not(id: params[:delivered].to_s.split(",")).includes(:test_run, :test_case)
+    results = run.results.finished.where.not(id: params[:delivered].to_s.split(",")).includes(:test_run, test_case: :prompt)
 
     render json: { finished:, delivered: results.map(&:id), streams: results.map { result_stream(it) }.join }
   end

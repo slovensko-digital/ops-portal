@@ -41,7 +41,7 @@ class Admin::PromptsController < ApplicationController
   private
 
   def set_prompt
-    @prompt = Ai::Prompt.includes(:live_snapshot).find_by!(name: params[:name])
+    @prompt = Ai::Prompt.find_by!(name: params[:name])
   end
 
   def available_models

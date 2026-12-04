@@ -2,7 +2,7 @@ require "test_helper"
 
 class Ai::PromptTest < ActiveSupport::TestCase
   test "gets the live version of the prompt with the placeholders replaced" do
-    ai_prompts(:generatesuggestions).then { it.publish!("Categories:\n{{ CATEGORIES_TABLE }}", by: users(:one), based_on: it.live_snapshot_id) }
+    ai_prompts(:generatesuggestions).then { it.publish!("Categories:\n{{ CATEGORIES_TABLE }}", by: users(:one), based_on: it.live_snapshot.id) }
 
     prompt = Ai::Prompt.get("generatesuggestions")
 
@@ -15,7 +15,7 @@ class Ai::PromptTest < ActiveSupport::TestCase
     prompt = ai_prompts(:moderatecomments)
 
     freeze_time do
-      snapshot = prompt.publish!("new prompt", by: users(:one), based_on: prompt.live_snapshot_id, note: "stricter")
+      snapshot = prompt.publish!("new prompt", by: users(:one), based_on: prompt.live_snapshot.id, note: "stricter")
 
       assert_equal snapshot, prompt.reload.live_snapshot
       assert_equal [ "new prompt", "published", "stricter", users(:one), users(:one), Time.current ],
@@ -26,10 +26,10 @@ class Ai::PromptTest < ActiveSupport::TestCase
 
   test "publishes the latest snapshot when it holds the content instead of adding a copy" do
     prompt = ai_prompts(:moderatecomments)
-    latest = Ai::PromptSnapshot.take(prompt_name: "moderatecomments", content: "tried prompt", reason: "manual", note: "v2")
+    latest = Ai::PromptSnapshot.take(prompt: ai_prompts(:moderatecomments), content: "tried prompt", reason: "manual", note: "v2")
 
     assert_no_difference -> { Ai::PromptSnapshot.count } do
-      assert_equal latest, prompt.publish!("tried prompt", by: users(:one), based_on: prompt.live_snapshot_id)
+      assert_equal latest, prompt.publish!("tried prompt", by: users(:one), based_on: prompt.live_snapshot.id)
     end
     assert_equal [ "v2", users(:one) ], [ latest.reload.note, latest.published_by ]
     assert_equal latest, prompt.reload.live_snapshot
@@ -37,7 +37,7 @@ class Ai::PromptTest < ActiveSupport::TestCase
 
   test "does not publish over a version published since the edit started" do
     prompt = ai_prompts(:moderatecomments)
-    edit_started_on = prompt.live_snapshot_id
+    edit_started_on = prompt.live_snapshot.id
     published_meanwhile = prompt.publish!("other admin's prompt", by: users(:two), based_on: edit_started_on)
 
     assert_no_difference -> { Ai::PromptSnapshot.count } do
@@ -91,7 +91,7 @@ class Ai::PromptTest < ActiveSupport::TestCase
 
   test "replaces the draft with a version from the history, the draft goes to the history first" do
     prompt = ai_prompts(:moderatecomments)
-    older = Ai::PromptSnapshot.take(prompt_name: "moderatecomments", content: "older prompt", reason: "manual", note: "v1")
+    older = Ai::PromptSnapshot.take(prompt: ai_prompts(:moderatecomments), content: "older prompt", reason: "manual", note: "v1")
     prompt.save_draft!("my draft", by: users(:two), version: 0)
 
     prompt.replace_draft!(older.content, reason: "restore", by: users(:one))
@@ -122,7 +122,7 @@ class Ai::PromptTest < ActiveSupport::TestCase
     assert_raises(Ai::Prompt::DraftConflict) { prompt.save_version!("stale", by: users(:one), version: 0) }
 
     # the published version keeps its note
-    prompt.publish_draft!(by: users(:one), based_on: prompt.live_snapshot_id, version: 1, note: "publikované")
+    prompt.publish_draft!(by: users(:one), based_on: prompt.live_snapshot.id, version: 1, note: "publikované")
     assert_difference -> { Ai::PromptSnapshot.count } do
       prompt.save_version!("pomenované", by: users(:one), version: 1)
     end
@@ -134,10 +134,10 @@ class Ai::PromptTest < ActiveSupport::TestCase
     prompt.save_draft!("my draft", by: users(:one), version: 0)
     prompt.save_draft!("our draft", by: users(:two), version: 1)
 
-    assert_raises(Ai::Prompt::DraftConflict) { prompt.publish_draft!(by: users(:one), based_on: prompt.live_snapshot_id, version: 1) }
+    assert_raises(Ai::Prompt::DraftConflict) { prompt.publish_draft!(by: users(:one), based_on: prompt.live_snapshot.id, version: 1) }
     assert_equal "moderate comments prompt", Ai::Prompt.raw("moderatecomments")
 
-    snapshot = prompt.publish_draft!(by: users(:one), based_on: prompt.live_snapshot_id, version: 2, note: "spolu")
+    snapshot = prompt.publish_draft!(by: users(:one), based_on: prompt.live_snapshot.id, version: 2, note: "spolu")
 
     assert_equal [ "our draft", "published", "spolu" ], [ snapshot.content, snapshot.reason, snapshot.note ]
     assert_equal "our draft", Ai::Prompt.raw("moderatecomments")

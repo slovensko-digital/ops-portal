@@ -7,7 +7,7 @@ class Admin::PromptDraftsController < ApplicationController
   # only when another one is there now.
   def show
     render json: draft_json(with_content: @prompt.draft_version != params[:version].to_i)
-      .merge(published: published_json(with_content: @prompt.live_snapshot_id != params[:published_id].to_i))
+      .merge(published: published_json(with_content: @prompt.live_snapshot.id != params[:published_id].to_i))
   end
 
   # version: the draft version the page's edit is based on. 409 with the other admin's draft when they saved
@@ -23,7 +23,7 @@ class Admin::PromptDraftsController < ApplicationController
 
   # The admin takes the other admin's draft in a conflict: their own edit, never saved, goes to the history.
   def set_aside
-    Ai::PromptSnapshot.take(prompt_name: @prompt.name, content: content_param, reason: "conflict", author: current_admin)
+    Ai::PromptSnapshot.take(prompt: @prompt, content: content_param, reason: "conflict", author: current_admin)
 
     render json: { streams: newest_snapshot_stream(params[:newest_snapshot_id]) }
   end
@@ -46,7 +46,7 @@ class Admin::PromptDraftsController < ApplicationController
   private
 
   def set_prompt
-    @prompt = Ai::Prompt.includes(:live_snapshot).find_by!(name: params[:prompt_name])
+    @prompt = Ai::Prompt.find_by!(name: params[:prompt_name])
   end
 
   def current_admin

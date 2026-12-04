@@ -1,14 +1,13 @@
 # A system prompt sent to Gemini. Admins edit, test and publish prompts in the prompt playground
 # (/admin/prompt_playground). Each prompt has one draft, shared by all admins and saved as they type, and
 # a history of snapshots: versions named by hand, the draft before it was replaced (restore, discard,
-# conflict) and every published version. The live snapshot is what production sends.
+# conflict) and every published version. The live snapshot, the one published last, is what production sends.
 # == Schema Information
 #
 # Table name: ai_prompts
 #
 #  id                  :bigint           not null, primary key
 #  draft_updated_by_id :bigint
-#  live_snapshot_id    :bigint           not null
 #  draft_content       :text             not null
 #  draft_editor_ids    :bigint           default([]), not null, is an Array
 #  draft_version       :integer          default(0), not null
@@ -32,20 +31,14 @@ module Ai
     class DraftConflict < StandardError
     end
 
-    # The prompts the portal sends, in the order the playground lists them, with the class of their
-    # test cases; a prompt without one has no test cases (generatesuggestions: how to judge its suggestions
-    # is not settled yet). checks_editor: the playground can show the checks dictionary of the text as a list
-    # of checks and edit them one by one, it writes them back into the text.
-    KINDS = {
-      "generatechecks" => { label: "Kontroly podnetu", test_case_class: "Ai::PromptTestCases::IssueChecks", checks_editor: true },
-      "generatesuggestions" => { label: "Návrhy podnetu z fotiek" },
-      "moderatecomments" => { label: "Moderovanie komentárov", test_case_class: "Ai::PromptTestCases::CommentModeration" }
-    }.freeze
+    # The prompts the portal sends, in the order the playground lists them, by the class that sends each one.
+    # The class gives its LABEL, its test_case_class (nil: the prompt has no test cases) and checks_editor?.
+    KINDS = [ Ai::IssueChecks, Ai::DraftSuggestions, Ai::CommentModeration ].index_by { it::PROMPT_NAME }.freeze
 
-    belongs_to :live_snapshot, class_name: "Ai::PromptSnapshot"
     belongs_to :draft_updated_by, class_name: "User", optional: true
-    has_many :snapshots, -> { order(created_at: :desc, id: :desc) },
-             class_name: "Ai::PromptSnapshot", foreign_key: :prompt_name, primary_key: :name, inverse_of: false
+    has_many :snapshots, -> { order(created_at: :desc, id: :desc) }, class_name: "Ai::PromptSnapshot", inverse_of: :prompt
+    has_one :live_snapshot, -> { published }, class_name: "Ai::PromptSnapshot", inverse_of: :prompt
+    has_many :test_cases, -> { order(:created_at) }, class_name: "Ai::PromptTestCase", inverse_of: :prompt
 
     validates :name, inclusion: { in: KINDS.keys }
 
@@ -57,21 +50,17 @@ module Ai
 
     # The live version, placeholders not yet replaced.
     def self.raw(prompt_name)
-      PromptSnapshot.where(id: where(name: prompt_name).select(:live_snapshot_id)).pick(:content) || raise(PromptNotFoundException, prompt_name)
+      PromptSnapshot.joins(:prompt).where(ai_prompts: { name: prompt_name }).merge(PromptSnapshot.published).pick(:content) ||
+        raise(PromptNotFoundException, prompt_name)
     end
 
     # Creates the prompt with the content as its live version, used to start a fresh database.
     def self.create_published!(name:, content:, note: nil)
       transaction do
-        snapshot = PromptSnapshot.create!(prompt_name: name, content:, reason: "imported", note:, published_at: Time.current)
-        create!(name:, live_snapshot: snapshot, draft_content: content)
+        create!(name:, draft_content: content).tap do |prompt|
+          prompt.snapshots.create!(content:, reason: "imported", note:, published_at: Time.current)
+        end
       end
-    end
-
-    # The class name comes from KINDS, never from input; KeyError for a name not in it, nil for a prompt
-    # without test cases.
-    def self.test_case_class(name)
-      KINDS.fetch(name)[:test_case_class]&.constantize
     end
 
     def self.replace_placeholders(content)
@@ -100,12 +89,17 @@ module Ai
       name
     end
 
+    # The class that sends the prompt, see KINDS.
+    def kind
+      KINDS.fetch(name)
+    end
+
     def label
-      KINDS.fetch(name).fetch(:label)
+      kind::LABEL
     end
 
     def test_case_class
-      self.class.test_case_class(name)
+      kind.test_case_class
     end
 
     def testable?
@@ -113,11 +107,12 @@ module Ai
     end
 
     def checks_editor?
-      KINDS.fetch(name).fetch(:checks_editor, false)
+      kind.checks_editor?
     end
 
-    def test_cases
-      testable? ? test_case_class.order(:created_at) : Ai::PromptTestCase.none
+    # A test case of the prompt's test case class.
+    def build_test_case(attributes = {})
+      test_cases.build(attributes.merge(type: test_case_class.sti_name))
     end
 
     def content
@@ -167,7 +162,7 @@ module Ai
         if latest&.content == draft_content && !latest.published?
           latest.tap { _1.update!(note: title) }
         else
-          PromptSnapshot.create!(prompt_name: name, content: draft_content, reason: "manual", note: title, author: by)
+          snapshots.create!(content: draft_content, reason: "manual", note: title, author: by)
         end
       end
     end
@@ -187,16 +182,17 @@ module Ai
     def publish!(content, by:, based_on:, note: nil)
       transaction do
         lock!
-        raise StaleVersion, name if live_snapshot_id != based_on
+        raise StaleVersion, name if live_snapshot.id != based_on
 
         latest = snapshots.first
         snapshot = if latest&.content == content
           latest.tap { _1.update!(note: note.presence || _1.note) }
         else
-          PromptSnapshot.create!(prompt_name: name, content:, reason: "published", note: note.presence, author: by)
+          snapshots.create!(content:, reason: "published", note: note.presence, author: by)
         end
         snapshot.update!(published_at: Time.current, published_by: by)
-        update!(live_snapshot: snapshot, draft_editor_ids: (draft_content == content ? [] : draft_editor_ids))
+        update!(draft_editor_ids: []) if draft_content == content
+        reset_live_snapshot
         snapshot
       end
     end
@@ -210,7 +206,7 @@ module Ai
 
     # The live version is in the history already.
     def record_draft!(reason, by:)
-      PromptSnapshot.take(prompt_name: name, content: draft_content, reason:, author: by) if draft_changed?
+      PromptSnapshot.take(prompt: self, content: draft_content, reason:, author: by) if draft_changed?
     end
 
     def write_draft!(content, by:)

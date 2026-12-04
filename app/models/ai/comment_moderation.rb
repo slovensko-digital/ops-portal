@@ -3,6 +3,7 @@
 module Ai
   class CommentModeration
     PROMPT_NAME = "moderatecomments"
+    LABEL = "Moderovanie komentárov"
 
     # scored 0.0-1.0, a criterion counts as flagged above FLAGGED_SCORE
     CRITERIA = {
@@ -27,6 +28,9 @@ module Ai
       },
       required: %w[irrelevant vulgar insulting sarcastic political overall_score reason]
     }.freeze
+
+    def self.test_case_class = Ai::PromptTestCases::CommentModeration
+    def self.checks_editor? = false
 
     def self.generate(...)
       request(...).result

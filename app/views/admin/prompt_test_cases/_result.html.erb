@@ -13,7 +13,7 @@
   <% if result.error %>
     <p><%= result.error %></p>
   <% else %>
-    <%= render "admin/prompt_test_cases/#{test_case.prompt_name}/output", test_case:, output: result.output %>
+    <%= render "admin/prompt_test_cases/#{test_case.prompt.name}/output", test_case:, output: result.output %>
 
     <details>
       <summary>Odpoveď modelu</summary>

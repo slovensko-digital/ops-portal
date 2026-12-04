@@ -3,6 +3,11 @@
 module Ai
   class DraftSuggestions
     PROMPT_NAME = "generatesuggestions"
+    LABEL = "Návrhy podnetu z fotiek"
+
+    # no test cases: how to judge its suggestions is not settled yet
+    def self.test_case_class = nil
+    def self.checks_editor? = false
 
     def self.generate(...)
       request(...).result

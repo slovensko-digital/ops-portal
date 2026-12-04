@@ -15,7 +15,8 @@ class Ai::PromptTestCaseTest < ActiveSupport::TestCase
   test "is the test case class of its prompt" do
     assert_instance_of Ai::PromptTestCases::IssueChecks, ai_prompt_test_cases(:parking)
     assert_instance_of Ai::PromptTestCases::CommentModeration, ai_prompt_test_cases(:insult)
-    assert_equal "moderatecomments", Ai::PromptTestCases::CommentModeration.new.prompt_name
+    assert_instance_of Ai::PromptTestCases::CommentModeration, ai_prompts(:moderatecomments).build_test_case
+    assert_equal ai_prompts(:moderatecomments), ai_prompts(:moderatecomments).build_test_case(comment_text: "x").prompt
   end
 
   test "a prompt without a test case class has no test cases" do
@@ -23,7 +24,6 @@ class Ai::PromptTestCaseTest < ActiveSupport::TestCase
 
     assert_not prompt.testable?
     assert_empty prompt.test_cases
-    assert_raises(ActiveRecord::SubclassNotFound) { Ai::PromptTestCase.new(prompt_name: "generatesuggestions") }
   end
 
   test "splits expected values given one per line and drops blanks and duplicates" do
@@ -33,19 +33,21 @@ class Ai::PromptTestCaseTest < ActiveSupport::TestCase
   end
 
   test "renames an expected check in the cases of its prompt that expect it, without a duplicate" do
-    both = Ai::PromptTestCases::IssueChecks.create!(name: "Vrak na parkovisku", title: "x", description: "x", expected: %w[Vrak Parkovanie])
+    test_cases = ai_prompts(:generatechecks).test_cases
+    both = test_cases.create!(type: Ai::PromptTestCases::IssueChecks.sti_name, name: "Vrak na parkovisku", title: "x", description: "x",
+                              expected: %w[Vrak Parkovanie])
 
-    renamed = Ai::PromptTestCases::IssueChecks.rename_expected!("Parkovanie", "Nesprávne parkovanie")
+    renamed = test_cases.rename_expected!("Parkovanie", "Nesprávne parkovanie")
 
     assert_equal [ ai_prompt_test_cases(:parking), both ], renamed
     assert_equal [ "Nesprávne parkovanie" ], ai_prompt_test_cases(:parking).reload.expected
     assert_equal [ "Vrak", "Nesprávne parkovanie" ], both.reload.expected
     assert_empty ai_prompt_test_cases(:pothole).reload.expected
 
-    Ai::PromptTestCases::IssueChecks.rename_expected!("Vrak", "Nesprávne parkovanie")
+    test_cases.rename_expected!("Vrak", "Nesprávne parkovanie")
     assert_equal [ "Nesprávne parkovanie" ], both.reload.expected
 
-    assert_empty Ai::PromptTestCases::IssueChecks.rename_expected!("insulting", "rude")
+    assert_empty test_cases.rename_expected!("insulting", "rude")
     assert_equal [ "insulting" ], ai_prompt_test_cases(:insult).reload.expected
   end
 

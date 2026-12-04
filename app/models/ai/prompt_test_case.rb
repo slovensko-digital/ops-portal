@@ -1,23 +1,23 @@
 # An input for a prompt and what the prompt is expected to return for it. Admins keep these in
 # the prompt playground to see how a prompt or model change affects them. Each prompt has its own
-# subclass in Ai::PromptTestCases, picked by prompt_name, which sends the request and judges the output.
-# A prompt without a subclass (Ai::Prompt::KINDS) has no test cases.
+# subclass in Ai::PromptTestCases (Ai::Prompt#test_case_class), which sends the request and judges the output.
+# A prompt without a subclass has no test cases.
 # == Schema Information
 #
 # Table name: ai_prompt_test_cases
 #
-#  id          :bigint           not null, primary key
-#  prompt_name :string           not null
-#  expected    :string           default([]), not null, is an Array
-#  input       :jsonb            not null
-#  name        :string           not null
-#  created_at  :datetime         not null
-#  updated_at  :datetime         not null
+#  id         :bigint           not null, primary key
+#  type       :string           not null
+#  prompt_id  :bigint           not null
+#  expected   :string           default([]), not null, is an Array
+#  input      :jsonb            not null
+#  name       :string           not null
+#  created_at :datetime         not null
+#  updated_at :datetime         not null
 #
 module Ai
   class PromptTestCase < ApplicationRecord
     self.table_name = "ai_prompt_test_cases"
-    self.inheritance_column = "prompt_name"
 
     RUN_TIMEOUT = 120
 
@@ -32,17 +32,9 @@ module Ai
       end
     end
 
+    belongs_to :prompt, class_name: "Ai::Prompt", inverse_of: :test_cases
+
     validates :name, presence: true
-
-    def self.sti_class_for(prompt_name)
-      Ai::Prompt::KINDS.key?(prompt_name) or raise ActiveRecord::SubclassNotFound, "Unknown prompt #{prompt_name.inspect}"
-
-      Ai::Prompt.test_case_class(prompt_name) or raise ActiveRecord::SubclassNotFound, "Prompt #{prompt_name.inspect} has no test cases"
-    end
-
-    def self.sti_name
-      Ai::Prompt::KINDS.find { |_name, kind| kind[:test_case_class] == name }&.first || super
-    end
 
     # the form param the subclass expects; the base class keeps it for all
     def self.model_name
@@ -50,7 +42,7 @@ module Ai
     end
 
     # Renames an expected value in the cases that expect it, a check renamed in the playground's checks view.
-    # Returns the cases it changed.
+    # Called on the test cases of a prompt. Returns the cases it changed.
     def self.rename_expected!(from, to)
       transaction do
         where("? = ANY(expected)", from).order(:created_at).to_a.each do |test_case|
