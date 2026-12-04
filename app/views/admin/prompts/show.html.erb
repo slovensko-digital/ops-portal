@@ -32,6 +32,8 @@
   <%= tag.section class: "panel prompt-panel", data: ({
         controller: "prompt-checks",
         prompt_checks_storage_key_value: "admin:prompt-playground:#{@prompt.name}:view",
+        prompt_checks_rename_expected_url_value: rename_expected_admin_prompt_test_cases_path(@prompt),
+        prompt_checks_expected_checks_outlet: "[data-controller~='expected-checks']",
         action: "prompt-playground:replaced->prompt-checks#render"
       } if @prompt.checks_editor?) do %>
     <div class="prompt-label">
@@ -120,6 +122,7 @@
       <p class="callout" data-prompt-playground-target="publishEditors" hidden></p>
       <% if @prompt.checks_editor? %>
         <ul class="flash flash-alert problems" data-prompt-checks-target="publishProblems" hidden></ul>
+        <div class="callout" data-prompt-checks-target="publishWarning" hidden></div>
       <% end %>
       <p class="hint">Rozdiel oproti publikovanej verzii: <span class="diff-del">− publikovaná verzia</span> <span class="diff-add">+ koncept</span></p>
       <pre class="diff" data-prompt-playground-target="publishDiff"></pre>

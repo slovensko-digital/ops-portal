@@ -289,8 +289,9 @@ class Admin::PromptPlaygroundTest < ApplicationSystemTestCase
       fill_in "Názov podnetu", with: "Opustené auto"
       fill_in "Popis podnetu", with: "Pri garážach stojí vrak bez ŠPZ."
       fill_in "Adresa", with: "Trenčín, Hviezdoslavova 5"
-      check "Vrak"
-      fill_in "Ďalšie očakávané kontroly", with: "Nová kontrola"
+      assert_text "Žiadna: podnet prejde bez kontroly."
+      pick_expected_check "Vrak", search: "vr"
+      pick_expected_check "Parkovanie", search: "park"
       click_on "Uložiť"
     end
 
@@ -299,27 +300,38 @@ class Admin::PromptPlaygroundTest < ApplicationSystemTestCase
     assert_selector ".test-cases-title .count", text: "3"
     test_case = Ai::PromptTestCase.find_by!(name: "Vrak pri garážach")
     assert_equal({ "title" => "Opustené auto", "description" => "Pri garážach stojí vrak bez ŠPZ.", "address" => "Trenčín, Hviezdoslavova 5" }, test_case.input)
-    assert_equal [ "Vrak", "Nová kontrola" ], test_case.expected
+    assert_equal [ "Vrak", "Parkovanie" ], test_case.expected
+    within(test_case(test_case)) { assert_equal [ "Vrak", "Parkovanie" ], all(".expected-check").map(&:text) }
 
     within(test_case(:parking)) { click_on "Upraviť" }
     within("dialog[open]") do
       assert_selector "h2", text: "Upraviť: #{ai_prompt_test_cases(:parking).name}"
-      assert_checked_field "Parkovanie"
+      assert_expected_pills "Parkovanie"
       click_on "Zrušiť"
     end
 
     within(test_case(test_case)) { click_on "Upraviť" }
     within("dialog[open]") do
       assert_selector "h2", text: "Upraviť: Vrak pri garážach"
-      assert_no_checked_field "Parkovanie"
-      assert_checked_field "Nová kontrola"
-      uncheck "Vrak"
+      assert_expected_pills "Vrak", "Parkovanie"
+      find(".check-pill", text: "Vrak").click
+      assert_expected_pills "Parkovanie"
       click_on "Uložiť"
     end
 
     assert_no_selector "dialog[open]"
-    within(test_case(test_case)) { assert_selector "dd", exact_text: "Nová kontrola" }
-    assert_equal [ "Nová kontrola" ], test_case.reload.expected
+    within(test_case(test_case)) { assert_selector ".expected-check", exact_text: "Parkovanie" }
+    assert_equal [ "Parkovanie" ], test_case.reload.expected
+
+    within(test_case(test_case)) { click_on "Upraviť" }
+    within("dialog[open]") do
+      find(".check-pill", text: "Parkovanie").click
+      assert_text "Žiadna: podnet prejde bez kontroly."
+      click_on "Uložiť"
+    end
+    assert_no_selector "dialog[open]"
+    within(test_case(test_case)) { assert_selector "dd", exact_text: "žiadna, podnet prejde" }
+    assert_empty test_case.reload.expected
 
     within(test_case(test_case)) { click_on "Zmazať" }
     within("dialog[open]") do
@@ -465,6 +477,104 @@ class Admin::PromptPlaygroundTest < ApplicationSystemTestCase
     assert_field "Prompt", with: "checks prompt\n\n---\n## Checks dictionary\n\n#{vrak}"
   end
 
+  test "admin picks the expected checks of a test case from the draft, a check just added included" do
+    login_as(@admin)
+    visit_playground
+
+    click_on "Pridať kontrolu"
+    within("dialog[open]") do
+      fill_in "Názov kontroly", with: "Čistenie potoka"
+      click_on "Uložiť"
+    end
+    assert_check "Čistenie potoka", "confirm"
+
+    click_on "Pridať testovací prípad"
+    within("dialog[open]") do
+      fill_in "Názov testovacieho prípadu", with: "Potok plný odpadkov"
+      fill_in "Názov podnetu", with: "Znečistený potok"
+      fill_in "Popis podnetu", with: "V potoku sú pneumatiky a vrecia s odpadom."
+
+      fill_in "Očakávané kontroly", with: "xyz"
+      assert_text "„xyz“ v koncepte nie je. Pridajte ju vľavo."
+
+      # without the diacritics, picked with the keyboard
+      fill_in "Očakávané kontroly", with: "cist"
+      assert_selector "#expected_options [role=option]", count: 1
+      find_field("Očakávané kontroly").send_keys(:down, :enter)
+      assert_expected_pills "Čistenie potoka"
+
+      # Escape closes the list, not the modal; Backspace in the empty search removes the last check
+      find_field("Očakávané kontroly").send_keys(:escape)
+      assert_no_selector "#expected_options:popover-open"
+      find_field("Očakávané kontroly").send_keys(:backspace)
+      assert_expected_pills
+
+      pick_expected_check "Čistenie potoka", search: "potok"
+      click_on "Uložiť"
+    end
+
+    assert_no_selector "dialog[open]"
+    assert_equal [ "Čistenie potoka" ], Ai::PromptTestCase.find_by!(name: "Potok plný odpadkov").expected
+  end
+
+  test "admin sees the checks the test cases expect that are not in the draft and renames a check in the test cases too" do
+    login_as(@admin)
+    visit_playground
+
+    within(check_row("Parkovanie")) { assert_selector ".usage-pill", text: "1 testovací prípad" }
+    within(check_row("Vrak")) { assert_no_selector ".usage-pill" }
+
+    edit_check("Parkovanie") do
+      fill_in "Názov kontroly", with: "Zlé parkovanie"
+      uncheck "Premenovať aj v 1 testovacom prípade"
+    end
+
+    within(test_case(:parking)) do
+      assert_selector ".expected-check.missing", text: "Parkovanie"
+      assert_text "„Parkovanie“ v koncepte nie je, test neprejde."
+    end
+    within(check_row("Zlé parkovanie")) { assert_no_selector ".usage-pill" }
+
+    click_on "Publikovať…"
+    within("dialog[open]") do
+      assert_text "Testovacie prípady očakávajú kontroly, ktoré v koncepte nie sú. Publikovať sa dá, ale tieto testy neprejdú:"
+      assert_text "„Parkovanie“: Zle zaparkované auto"
+      click_on "Zrušiť"
+    end
+
+    within(test_case(:parking)) { click_on "Upraviť" }
+    within("dialog[open]") do
+      assert_selector ".check-pill.missing", text: "Parkovanie"
+      assert_text "„Parkovanie“ v koncepte nie je."
+      click_on "Zrušiť"
+    end
+
+    # back to the title the case expects, nothing to rename in it
+    edit_check("Zlé parkovanie") do
+      fill_in "Názov kontroly", with: "Parkovanie"
+      assert_no_text "Premenovať aj"
+    end
+    within(test_case(:parking)) { assert_no_selector ".expected-check.missing" }
+
+    edit_check("Parkovanie") do
+      fill_in "Názov kontroly", with: "Nesprávne parkovanie"
+      assert_checked_field "Premenovať aj v 1 testovacom prípade"
+    end
+
+    within(test_case(:parking)) { assert_selector ".expected-check", exact_text: "Nesprávne parkovanie" }
+    within(test_case(:parking)) { assert_no_selector ".expected-check.missing" }
+    within(check_row("Nesprávne parkovanie")) { assert_selector ".usage-pill", text: "1 testovací prípad" }
+    assert_equal [ "Nesprávne parkovanie" ], ai_prompt_test_cases(:parking).reload.expected
+
+    within(check_row("Nesprávne parkovanie")) { click_on "Odstrániť" }
+    within("dialog[open]") do
+      assert_text "Naozaj odstrániť kontrolu Nesprávne parkovanie? Očakáva ju 1 testovací prípad, ostane v ňom červená."
+      click_on "Zmazať"
+    end
+    within(test_case(:parking)) { assert_selector ".expected-check.missing", text: "Nesprávne parkovanie" }
+    assert_draft_saved
+  end
+
   test "admin goes back to the checks of a version in the history" do
     login_as(@admin)
     visit_playground
@@ -540,6 +650,8 @@ class Admin::PromptPlaygroundTest < ApplicationSystemTestCase
     visit_playground
 
     assert_text "Prompt nemá nadpis „## Checks dictionary“, pod ktorým sú kontroly. Obnovte inú verziu z histórie alebo zahoďte zmeny."
+    # without the checks of the draft, no expected check is marked missing
+    within(test_case(:parking)) { assert_no_selector ".expected-check.missing" }
   end
 
   test "only the checks prompt has the checks view" do
@@ -723,6 +835,18 @@ class Admin::PromptPlaygroundTest < ApplicationSystemTestCase
       click_on "Uložiť"
     end
     assert_no_selector "dialog[open]"
+  end
+
+  # Picks the check in the expected checks of the open test case form.
+  def pick_expected_check(title, search:)
+    fill_in "Očakávané kontroly", with: search
+    find("#expected_options [role=option]", text: title).click
+    assert_selector ".check-pill", text: title
+  end
+
+  def assert_expected_pills(*titles)
+    assert_selector ".check-pill", count: titles.size
+    assert_equal titles, all(".check-pill [data-pill-title]").map(&:text)
   end
 
   def history_dialog

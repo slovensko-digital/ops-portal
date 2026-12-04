@@ -1,0 +1,84 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>Expected checks of generatechecks test cases</title>
+  <link rel="stylesheet" href="assets/admin.css">
+  <link rel="stylesheet" href="assets/proto.css">
+</head>
+<body>
+<nav class="proto-bar"><a href="/explorations">Explorations</a><a href="index.html" aria-current="page"><strong>Prototyp · Očakávané kontroly</strong></a><a href="0-current.html">0 · Dnes</a><a href="a-rename-in-dialog.html">A · Premenovať v dialógu</a><a href="b-rename-after-save.html">B · Ponuka po uložení</a><a href="c-fix-from-tests.html">C · Oprava v testoch</a><a href="a2-dialog-and-fix.html">A2 · A + oprava v testoch</a><a href="a3-compact.html">A3 · A stručnejšie</a></nav>
+<div class="proto-doc">
+  <h1>Expected checks of generatechecks test cases</h1>
+  <p class="proto-meta">
+    Started 2026-12-04 19:57 UTC · Page: prompt playground, <code>/admin/prompt_playground/generatechecks</code>
+    (<code>app/views/admin/prompt_test_cases/generatechecks/_fields.html.erb</code>, <code>_input.html.erb</code>,
+    <code>prompt_checks_controller.js</code>) · Status: <strong>chosen</strong> — A3
+  </p>
+
+  <h2>Prompt</h2>
+  <pre class="proto-prompt">we would like to solve http://localhost:3000/admin/prompt_playground/generatechecks
+
+the Test cases are kind of "baken", but the checks name are dynamic and defined in the left panel. let's discusss what should happen.
+
+I don't think we should list all the checkboxes, but rather search inputs filter similar to what we have in favourite municipalities in the profile. If the check was removed or renamed from the left panel, we should mark it as red in the right panel.
+
+tell me upfront if there are some other edge cases.</pre>
+  <p class="proto-hint">After the discussion of edge cases: “yes, let's explore. 1. No, yes the check has to be added in the left. 2. offer a rename. the text is autosaved so it should work. 3. yes.”</p>
+
+  <h2>Problems</h2>
+  <ul>
+    <li>A test case stores the titles of the checks it expects as plain text. The checks are defined in the prompt and are edited in the checks view on the left, so a title can change or disappear while test cases still expect it.</li>
+    <li>When a check is renamed or removed, nothing on the page says so. The test case shows the old title as text and only fails when run, which costs a Gemini call and leaves the admin to work out why.</li>
+    <li>The test case form ticks titles of the <em>published</em> version, but tests run against the draft. A check that is only in the draft has to be typed into “Ďalšie očakávané kontroly”, and a typo there fails silently.</li>
+    <li>The checkbox list shows all ~14 checks at once, and it will grow.</li>
+  </ul>
+
+  <h2>Ideas</h2>
+  <ul>
+    <li><strong>User:</strong> pick expected checks with a search and pills, like “Preferované mestá alebo obce” in the profile, instead of a checkbox list. → all options A–C</li>
+    <li><strong>User:</strong> mark expected checks that are not in the draft red on the test cases. → all options A–C</li>
+    <li><strong>User</strong> (decisions on the edge cases): a check can only be picked from the draft (add it on the left first); offer to rename the check in the test cases when it is renamed; warn in the publish dialog. → where the rename is offered: A, B, C</li>
+    <li><strong>Suggested:</strong> a list above the test cases of the titles the draft lacks, with “Nahradiť za” and “Odobrať z prípadov”. It handles what a rename offer cannot see: another admin's change, a removed check, “Zahodiť zmeny” or a restored version. → C, A2</li>
+    <li><strong>Suggested:</strong> show next to each check on the left how many test cases expect it (“2 testovacie prípady”), so the admin knows before renaming or removing it. → A–C</li>
+  </ul>
+
+  <h2>Options</h2>
+  <ol class="proto-options">
+    <li><a class="proto-card" href="0-current.html"><strong>0 · Dnes</strong><span>Checkboxes of the published version plus a free-text field, expected checks as text on the card, no warning anywhere.</span></a></li>
+    <li><a class="proto-card" href="a-rename-in-dialog.html"><strong>A · Premenovať v dialógu · Refined in A3</strong><span>Picker, red chips and the publish warning. Renaming a check shows a ticked “Premenovať aj v N testovacích prípadoch” under its title in the check dialog.</span></a></li>
+    <li><a class="proto-card" href="b-rename-after-save.html"><strong>B · Ponuka po uložení · Not chosen</strong><span>The same, but the check dialog stays as today. After saving a rename, an offer above the checks asks whether to rename it in the test cases.</span></a></li>
+    <li><a class="proto-card" href="c-fix-from-tests.html"><strong>C · Oprava v testoch · Not chosen</strong><span>No offer at rename time. Above the test cases, a list of missing titles, each with “Nahradiť za” (preselected after your own rename) and “Odobrať z prípadov”.</span></a></li>
+    <li><a class="proto-card" href="a2-dialog-and-fix.html"><strong>A2 · A + oprava v testoch · Not chosen</strong><span>The dialog offer of A for the common case, and C's list for everything else.</span></a></li>
+    <li><a class="proto-card proto-chosen" href="a3-compact.html"><strong>A3 · A stručnejšie · Chosen</strong><span>A after round 1: shorter texts in both modals, the case count next to a check as a pill, the list of checks as a popover anchored to the field, above the modal, so the modal keeps its height.</span></a></li>
+  </ol>
+
+  <h2>Shared by A–C</h2>
+  <ul>
+    <li>The picker offers the check titles of the <strong>draft</strong>, matched without diacritics (“cist” finds “Čistenie potoka”). It never accepts free text: “Kontrola „xyz“ v koncepte nie je. Pridajte ju najprv v ľavom paneli.”</li>
+    <li>No pill means the issue goes through without a check, and the hint under the picker says so in bold.</li>
+    <li>An expected title the draft lacks stays a removable red pill in the form and a red chip with a wavy underline on the card, plus the line “„X“ v koncepte nie je, test neprejde.” The marking does not rely on colour alone.</li>
+    <li>When the draft cannot be parsed (no “## Checks dictionary”), no titles are known, so nothing turns red and the picker says why.</li>
+    <li>The publish dialog lists the test cases that expect missing checks. It does not block publishing.</li>
+    <li>Renaming in the test cases saves them right away. They have no versions, unlike the draft, so “Zahodiť zmeny” after a rename turns them red. Try it in A2.</li>
+  </ul>
+
+  <h2>Decision</h2>
+  <p><strong>A3.</strong> The rename is offered where it happens, in the check dialog, with one short line. The picker accepts
+  only checks of the draft, a check missing from the draft is red on the case and in its form, and publishing warns about such
+  cases without stopping. The list of checks is a popover anchored to the field, so the test case modal keeps its height.</p>
+  <p>Trade-offs: the offer covers only the admin's own rename in the check dialog. A rename or removal by another admin, a discard
+  or a restore leaves the cases red, and they are fixed one by one in their form (C's list was not chosen). The cases have no
+  versions, so a rename in them is not undone by discarding the draft.</p>
+  <p>Implemented on branch <code>feat/prompt-playground</code> (no PR yet).</p>
+
+  <h2>Rounds</h2>
+  <ol class="proto-rounds">
+    <li><time>2026-12-04 21:10</time>Round 3: “great. let's use this.” A3 chosen and built into the app: <code>expected-checks-picker</code> in the test case form, <code>expected-checks</code> on the cases, the checks view (<code>prompt-checks</code>) marks, counts, offers the rename and warns before publishing, <code>POST …/test_cases/rename_expected</code>. The published-version checkboxes and “Ďalšie očakávané kontroly” are gone.</li>
+    <li><time>2026-12-04 20:40</time>Round 2: “A looks great”, with three changes → A3. The modal texts are shorter: the rename offer is one line (case names on hover), the picker hint reads “Žiadna: podnet prejde bez kontroly.” / “Len kontroly z konceptu.”, and the remove confirm is one sentence. “1 testovací prípad” next to a check is a pill (#424a53 on #eaeef2, 7.6:1). The list of checks is a <code>popover</code> in the top layer, placed with CSS anchor positioning (<code>position-try-fallbacks: flip-block</code> opens it above the field when it doesn't fit), with a JS fallback for browsers without anchor positioning. The modal no longer changes height. Also fixed in all pages: the search clears after a pick.</li>
+    <li><time>2026-12-04 19:57</time>Round 1: 0 (today), A, B, C and A2, built on the seed prompt and its 24 seed test cases. Scenario buttons simulate another admin renaming or removing a check, and a draft that can't be parsed. Red chip #cf222e on #ffebe9 has a 6.7:1 contrast ratio (WCAG AA).</li>
+  </ol>
+</div>
+</body>
+</html>

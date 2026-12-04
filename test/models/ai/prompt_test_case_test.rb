@@ -25,11 +25,21 @@ class Ai::PromptTestCaseTest < ActiveSupport::TestCase
     assert_equal %w[Parkovanie Vrak], test_case.expected
   end
 
-  test "adds the extra expected checks typed in next to the ticked ones" do
-    test_case = Ai::PromptTestCases::IssueChecks.new(name: "x", title: "x", description: "x", expected: [ "Vrak" ], extra_expected: "Nová kontrola\n")
+  test "renames an expected check in the cases of its prompt that expect it, without a duplicate" do
+    both = Ai::PromptTestCases::IssueChecks.create!(name: "Vrak na parkovisku", title: "x", description: "x", expected: %w[Vrak Parkovanie])
 
-    assert test_case.valid?
-    assert_equal [ "Vrak", "Nová kontrola" ], test_case.expected
+    renamed = Ai::PromptTestCases::IssueChecks.rename_expected!("Parkovanie", "Nesprávne parkovanie")
+
+    assert_equal [ ai_prompt_test_cases(:parking), both ], renamed
+    assert_equal [ "Nesprávne parkovanie" ], ai_prompt_test_cases(:parking).reload.expected
+    assert_equal [ "Vrak", "Nesprávne parkovanie" ], both.reload.expected
+    assert_empty ai_prompt_test_cases(:pothole).reload.expected
+
+    Ai::PromptTestCases::IssueChecks.rename_expected!("Vrak", "Nesprávne parkovanie")
+    assert_equal [ "Nesprávne parkovanie" ], both.reload.expected
+
+    assert_empty Ai::PromptTestCases::IssueChecks.rename_expected!("insulting", "rude")
+    assert_equal [ "insulting" ], ai_prompt_test_cases(:insult).reload.expected
   end
 
   test "runs the checks case with the given prompt and model and passes when the returned checks match" do
@@ -161,7 +171,7 @@ class Ai::PromptTestCaseTest < ActiveSupport::TestCase
   end
 
   test "the seeded test cases expect only checks from the generatechecks prompt" do
-    titles = Ai::IssueChecks.titles_in(Rails.root.join("db/seeds/fixtures/ai_prompt_generatechecks.md").read)
+    titles = Rails.root.join("db/seeds/fixtures/ai_prompt_generatechecks.md").read.scan(/^Title:[ \t]*(.+?)[ \t]*$/).flatten
 
     assert_difference -> { Ai::PromptTestCases::IssueChecks.count }, 24 do
       load Rails.root.join("db/seeds/ai_prompt_test_cases.rb")

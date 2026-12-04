@@ -1,0 +1,113 @@
+/* Prototype-only: the exploration shell, in the admin's own look (admin.css values), and the few
+   pieces the options add that the app does not have yet. */
+
+/* ---------- shell ---------- */
+.proto-bar { position: sticky; top: 0; z-index: 10; display: flex; flex-wrap: wrap; align-items: center; gap: 4px 16px; padding: 0 16px; background: #24292f; font-size: 14px; }
+.proto-bar a { display: block; padding: 10px 8px; border-bottom: 2px solid transparent; color: #d0d7de; text-decoration: none; }
+.proto-bar a:hover { color: #fff; }
+.proto-bar a[aria-current=page] { border-bottom-color: #fff; color: #fff; font-weight: 600; }
+.proto-bar strong { color: #fff; }
+.proto-note { margin: 16px 16px 0; padding: 10px 14px; border: 1px solid #e6d58a; border-radius: 6px; background: #fff8dc; line-height: 1.5; }
+.proto-note ul { margin: 4px 0 0; padding-left: 20px; }
+.proto-note .proto-scenarios { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-top: 8px; }
+.proto-note .proto-scenarios button[aria-pressed=true] { border-color: #0b5cad; background: #0b5cad; color: #fff; }
+.proto-flash[hidden] { display: none; }
+.proto-bar, .proto-note, .proto-flash { flex: none; }
+.proto-stub { color: #666; }
+
+/* ---------- exploration index ---------- */
+.proto-doc { max-width: 820px; margin: 0 auto; padding: 24px 16px 80px; line-height: 1.55; }
+.proto-doc h1 { margin-bottom: 6px; font-size: 22px; }
+.proto-doc h2 { margin: 28px 0 8px; font-size: 18px; }
+.proto-meta, .proto-hint { color: #555; }
+.proto-prompt { padding: 12px 14px; border: 1px solid #ddd; border-radius: 6px; background: #fff; font: 13px/1.5 ui-monospace, monospace; white-space: pre-wrap; }
+.proto-doc ol.proto-options { display: flex; flex-direction: column; gap: 10px; padding: 0; list-style: none; }
+.proto-card { display: block; padding: 12px 14px; border: 1px solid #ddd; border-radius: 6px; background: #fff; color: #222; text-decoration: none; }
+.proto-card:hover { border-color: #0b5cad; }
+.proto-card strong { display: block; margin-bottom: 2px; color: #0b5cad; }
+.proto-card span { color: #555; }
+.proto-card.proto-chosen { border: 2px solid #1a7f37; }
+.proto-doc ol.proto-rounds { padding: 0; list-style: none; }
+.proto-rounds li { padding: 0 0 10px 14px; border-left: 2px solid #ddd; }
+.proto-rounds time { display: block; color: #666; font-size: 13px; }
+
+.proto-stub-button { opacity: .5; }
+.proto-intro[readonly] { background: #f6f8fa; }
+/* long descriptions of the seed cases: 3 lines in the prototype, the app shows them whole */
+.proto-clamp { display: -webkit-box; overflow: hidden; -webkit-box-orient: vertical; -webkit-line-clamp: 3; }
+.icon { display: inline-flex; }
+
+/* ---------- new in the options ---------- */
+/* expected checks on a test case card: neutral chips, red when the draft has no such check
+   (#cf222e on #ffebe9: 6.7:1, WCAG AA) */
+.expected-checks { display: flex; flex-wrap: wrap; gap: 4px; }
+.expected-check { padding: 1px 8px; border: 1px solid #d0d7de; border-radius: 10px; background: #f6f8fa; color: #24292f; font-size: 12px; white-space: nowrap; }
+.expected-check.missing { border-color: #f5c2c0; background: #ffebe9; color: #cf222e; text-decoration: underline wavy #cf222e 1px; text-underline-offset: 3px; }
+.missing-note, .missing-text { color: #cf222e; }
+.missing-note { margin: 0 0 4px; font-size: 12px; }
+
+.check-usage { margin: 0; white-space: nowrap; }
+
+/* the picker of expected checks, built like the profile's preferred places: pills, then the search */
+.check-picker { position: relative; }
+.check-picker-field { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; padding: 3px 4px; border: 1px solid #bbb; border-radius: 4px; background: #fff; cursor: text; }
+.check-picker-field:focus-within { border-color: #0b5cad; box-shadow: 0 0 0 1px #0b5cad; }
+.check-picker-pills { display: contents; }
+.check-picker-field input[type=text] { flex: 1; min-width: 160px; width: auto; padding: 2px 4px; border: 0; outline: 0; }
+button.check-pill { gap: 4px; padding: 1px 4px 1px 8px; border-color: #0b5cad; border-radius: 10px; background: #eef5fc; color: #0b5cad; font-size: 12px; }
+button.check-pill:hover { background: #dbeafb; }
+button.check-pill .icon svg { width: 12px; height: 12px; }
+button.check-pill.missing { border-color: #cf222e; background: #ffebe9; color: #cf222e; }
+.check-pill-note { font-weight: 600; }
+.check-pill-note::before { content: "· "; }
+/* in the flow, not over the hint: the modal body scrolls and would clip an absolute list */
+.check-picker-list { max-height: 240px; overflow-y: auto; margin: 2px 0 0; padding: 4px 0; list-style: none; border: 1px solid #ddd; border-radius: 4px; background: #fff; }
+.check-picker-list[hidden] { display: none; }
+.check-picker-option { display: flex; align-items: center; gap: 8px; padding: 4px 10px; cursor: pointer; }
+.check-picker-option:hover, .check-picker-option.active { background: #eef5fc; }
+.check-picker-option .check-box { display: inline-flex; flex: none; align-items: center; justify-content: center; width: 14px; height: 14px; border: 1px solid #888; border-radius: 3px; color: #fff; font-size: 11px; line-height: 1; }
+.check-picker-option[aria-selected=true] .check-box { border-color: #0b5cad; background: #0b5cad; }
+.check-picker-title { flex: 1; }
+.check-picker-empty { padding: 6px 10px; color: #666; }
+
+/* A: the rename offer under the title in the check dialog */
+.rename-tests { margin-top: 8px; padding: 6px 10px; border: 1px solid #e6d58a; border-radius: 4px; background: #fff8dc; }
+.rename-tests[hidden] { display: none; }
+.rename-tests label.inline { margin: 0; font-weight: 600; }
+.rename-tests .hint { margin-left: 22px; }
+
+/* B: the rename offer above the checks, after saving */
+.rename-offer { margin-top: 8px; }
+.rename-offer-row + .rename-offer-row { margin-top: 8px; padding-top: 8px; border-top: 1px solid #e6d58a; }
+.rename-offer p { margin: 0 0 6px; line-height: 1.45; }
+
+/* C: checks the cases expect but the draft lacks, above the test cases */
+.flash.missing-checks { margin: 0 0 8px; }
+.flash.missing-checks[hidden] { display: none; }
+.missing-checks > p { margin: 0 0 6px; }
+.missing-list { margin: 0; padding: 0; list-style: none; }
+.missing-list li { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 6px 12px; padding: 6px 0; border-top: 1px solid #f5c2c0; }
+.missing-cases { display: block; }
+.missing-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.missing-actions select { max-width: 220px; }
+.callout > :first-child { margin-top: 0; }
+.callout > :last-child { margin-bottom: 0; }
+.callout ul { margin: 4px 0; padding-left: 20px; }
+
+/* ---------- A3 ---------- */
+.rename-tests .hint:empty { display: none; }
+/* the number of cases expecting a check, left of its actions (#424a53 on #eaeef2: 7.6:1) */
+.usage-pill { padding: 1px 8px; border-radius: 10px; background: #eaeef2; color: #424a53; font-size: 12px; white-space: nowrap; }
+/* the list of checks as a popover: in the top layer above the modal, so the modal keeps its height.
+   Anchored under the field; above it when it does not fit (position-try-fallbacks). Browsers without
+   anchor positioning get top/left/width from JS (playground #placeOptions). */
+.check-picker-field { anchor-name: --expected-checks; }
+.check-picker-list[popover] { position: fixed; inset: auto; margin: 0; box-shadow: 0 4px 12px rgba(0, 0, 0, .15); }
+@supports (anchor-name: --a) {
+  .check-picker-list[popover] {
+    position-anchor: --expected-checks;
+    top: anchor(bottom); left: anchor(left); width: anchor-size(width);
+    margin-top: 2px;
+    position-try-fallbacks: flip-block;
+  }
+}

@@ -149,6 +149,21 @@ Each prompt has its own kind of test case (`ai_prompt_test_cases`, one
 | `generatesuggestions` | photos | every expected category or "category / subcategory" is among the suggestions; nothing expected means no suggestion |
 | `moderatecomments` | issue title and description, comment | not ok: every expected criterion scores above 0.5, others may too. Ok: no criterion above 0.5 and the comment is not hidden |
 
+A `generatechecks` case expects checks by their title, and the titles live in the
+draft, so they can change under the cases. The case form picks them with a
+search over the checks of the **draft** (as the checks view reads its text, a
+check just added included), never as free text: a check is added in the checks
+view first. Nothing picked means the issue goes through without a check. The
+checks view compares the draft with the cases as it changes: an expected title
+the draft has no check for (renamed or removed, by this admin or another, or
+gone after a discard or a restore) is red on the case and in its form, the
+publish modal lists those cases without stopping the publish, and each check
+shows how many cases expect it. When an admin renames a check the cases expect,
+the check modal offers to rename it in them too (ticked by default,
+`Admin::PromptTestCasesController#rename_expected`). The cases are saved right
+away and have no versions, so discarding the draft afterwards turns them red.
+A draft the checks view cannot read marks nothing.
+
 **Spustiť** on a case runs it in the request; a page runs at most 3 at a
 time, the others wait, so the playground leaves the web server's threads to
 the portal. **Spustiť všetky testy** runs every case in the background: it

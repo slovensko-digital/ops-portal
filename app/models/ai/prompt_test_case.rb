@@ -48,6 +48,16 @@ module Ai
       ActiveModel::Name.new(self, nil, "Ai::PromptTestCase")
     end
 
+    # Renames an expected value in the cases that expect it, a check renamed in the playground's checks view.
+    # Returns the cases it changed.
+    def self.rename_expected!(from, to)
+      transaction do
+        where("? = ANY(expected)", from).order(:created_at).to_a.each do |test_case|
+          test_case.update!(expected: test_case.expected.map { it == from ? to : it })
+        end
+      end
+    end
+
     # Given one per line or as a list, blanks and duplicates dropped.
     def expected=(values)
       super(Array(values).flat_map { _1.to_s.split(/\r?\n/) }.map(&:strip).compact_blank.uniq)

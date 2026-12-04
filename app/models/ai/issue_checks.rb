@@ -38,11 +38,6 @@ module Ai
       response.with(result: sanitize_more_info_urls(response.result))
     end
 
-    # Check titles listed in the prompt's checks dictionary ("Title: Parkovanie").
-    def self.titles_in(prompt)
-      prompt.to_s.scan(/^Title:[ \t]*(.+?)[ \t]*$/).flatten.uniq
-    end
-
     def self.sanitize_more_info_urls(checks)
       return checks unless checks.is_a?(Array)
 

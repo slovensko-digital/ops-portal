@@ -29,8 +29,15 @@
 <%= render layout: "admin/modal", locals: { id: "check_dialog", title:, wide: true, footer:, data: { prompt_checks_target: "dialog" } } do %>
   <%= form_with url: "#", id: "check_fields", data: { prompt_checks_target: "form", action: "submit->prompt-checks#save" } do |f| %>
     <%= f.label :title, "Názov kontroly", for: "check_title" %>
-    <%= f.text_field :title, id: "check_title", required: true %>
+    <%= f.text_field :title, id: "check_title", required: true, data: { action: "prompt-checks#titleChanged" } %>
     <p class="hint">Zobrazí sa občanovi a používajú ho testovacie prípady.</p>
+    <%# a check the test cases expect is renamed: renamed in them too, unless unticked %>
+    <div class="callout rename-expected" data-prompt-checks-target="renameExpected" hidden>
+      <label class="inline">
+        <input type="checkbox" checked data-prompt-checks-target="renameExpectedBox">
+        <span data-prompt-checks-target="renameExpectedLabel"></span>
+      </label>
+    </div>
 
     <%= f.label :action, "Akcia", for: "check_action" %>
     <%= f.select :action, [ [ "back: občan musí podnet upraviť", "back" ], [ "confirm: občan potvrdí a pokračuje", "confirm" ] ], {}, id: "check_action" %>

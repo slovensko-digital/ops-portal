@@ -191,6 +191,7 @@ Rails.application.routes.draw do
         resources :test_runs, controller: "prompt_test_runs", only: [ :create, :show ]
         resources :test_cases, controller: "prompt_test_cases", except: [ :index, :show ] do
           post :run, on: :member
+          post :rename_expected, on: :collection
         end
       end
     end

@@ -1,4 +1,5 @@
 import { Controller } from "@hotwired/stimulus"
+import { Turbo } from "@hotwired/turbo-rails"
 
 const FIELDS = ["title", "info", "more_info", "action", "rules"]
 const ACTIONS = ["back", "confirm"]
@@ -10,6 +11,11 @@ const SEPARATOR = /^---[ \t]*$/
 // "## Checks dictionary") and the checks of the dictionary under it, and writes every edit
 // back into the text, as if typed. The text box is read-only for this prompt, the text is
 // edited here.
+//
+// The test cases expect checks by their title (expected-checks on each case, the outlets): the view marks
+// those the draft has no check for, shows next to each check how many cases expect it, offers to rename it
+// in them when its title changes, and warns about them before publishing. The test case form picks checks
+// from this view (expected-checks-picker, checks).
 //
 // Writing the text, a check keeps the lines it has in it unless it was edited, so the diff
 // shows just what changed, and the checks are separated by a --- line, added where missing.
@@ -27,9 +33,10 @@ const SEPARATOR = /^---[ \t]*$/
 export default class extends Controller {
   static targets = [
     "text", "textButton", "checksButton", "view", "editor", "intro", "list", "template", "count", "error", "problems",
-    "publishProblems", "dialog", "dialogTitle", "form"
+    "publishProblems", "publishWarning", "dialog", "dialogTitle", "form", "renameExpected", "renameExpectedBox", "renameExpectedLabel"
   ]
-  static values = { storageKey: String }
+  static values = { storageKey: String, renameExpectedUrl: String }
+  static outlets = ["expected-checks"]
 
   connect() {
     this.#showView(localStorage.getItem(this.storageKeyValue) ?? "checks")
@@ -63,6 +70,30 @@ export default class extends Controller {
     this.#renderChecks(parsed)
   }
 
+  // The checks of the draft, null when the view cannot read the text.
+  get checks() {
+    const parsed = this.#parse()
+    return parsed.error ? null : parsed.checks.map(({ title, action }) => ({ title, action }))
+  }
+
+  expectedChecksOutletConnected() {
+    this.#renderExpected()
+  }
+
+  expectedChecksOutletDisconnected() {
+    this.#renderExpected()
+  }
+
+  // The check dialog offers to rename the check in the test cases that expect it.
+  titleChanged() {
+    const title = this.formTarget.elements.title.value.trim()
+    const expecting = this.editedTitle ? this.#casesExpecting(this.editedTitle) : []
+
+    this.renameExpectedTarget.hidden = expecting.length === 0 || title === "" || title === this.editedTitle
+    this.renameExpectedLabelTarget.textContent = `Premenovať aj ${inTestCases(expecting.length)}`
+    this.renameExpectedLabelTarget.title = expecting.map(testCase => testCase.nameValue).join(" · ")
+  }
+
   updateIntro() {
     const intro = this.introTarget.value === "" ? [] : this.introTarget.value.split("\n")
     this.#write({ ...this.#parse(), intro })
@@ -84,19 +115,26 @@ export default class extends Controller {
     const check = Object.fromEntries(FIELDS.map(field => [field, this.formTarget.elements[field].value]))
     const parsed = this.#parse()
     const edited = parsed.checks[this.editedIndex]
+    const renameExpected = !this.renameExpectedTarget.hidden && this.renameExpectedBoxTarget.checked
     this.dialogTarget.close()
 
     if (edited == null) {
       this.#write({ ...parsed, checks: [...parsed.checks, check] })
     } else if (FIELDS.some(field => this.#normalized(edited)[field] !== this.#normalized(check)[field])) {
       this.#write({ ...parsed, checks: parsed.checks.with(this.editedIndex, check) })
+      if (renameExpected) this.#renameExpected(edited.title, check.title.trim())
     }
   }
 
   // Asks in the playground's confirm modal first.
   remove(event) {
     const index = this.#index(event)
-    const message = `Naozaj odstrániť kontrolu ${this.#parse().checks[index].title || "bez názvu"}?`
+    const title = this.#parse().checks[index].title
+    const expecting = this.#casesExpecting(title).length
+    const message = [
+      `Naozaj odstrániť kontrolu ${title || "bez názvu"}?`,
+      expecting > 0 && `${capitalize(expectedBy(expecting))}, ostane v ${expecting === 1 ? "ňom" : "nich"} červená.`
+    ].filter(Boolean).join(" ")
     this.dispatch("confirm", { detail: { message, onConfirm: () => this.#remove(index) } })
   }
 
@@ -139,6 +177,54 @@ export default class extends Controller {
       target.replaceChildren(...problems.map(problem => Object.assign(document.createElement("li"), { textContent: problem })))
       target.hidden = problems.length === 0
     }
+    this.#renderExpected(parsed)
+  }
+
+  // The checks the test cases expect against the draft: marked on the cases, counted next to the checks and
+  // listed in the publish modal when the draft has no such check. A text the view cannot read marks nothing.
+  #renderExpected(parsed = this.#parse()) {
+    const titles = parsed.error ? null : parsed.checks.map(check => check.title)
+    for (const testCase of this.expectedChecksOutlets) testCase.mark(titles)
+
+    for (const item of this.listTarget.children) {
+      const usage = item.querySelector("[data-check-usage]")
+      const expecting = this.#casesExpecting(parsed.checks[item.dataset.index]?.title).length
+      usage.hidden = expecting === 0
+      usage.textContent = testCases(expecting)
+    }
+
+    const missing = Map.groupBy(
+      this.expectedChecksOutlets.flatMap(testCase =>
+        titles ? testCase.titlesValue.filter(title => !titles.includes(title)).map(title => ({ title, testCase })) : []),
+      ({ title }) => title
+    )
+    const list = document.createElement("ul")
+    list.append(...[...missing].map(([title, entries]) =>
+      Object.assign(document.createElement("li"), { textContent: `„${title}“: ${entries.map(({ testCase }) => testCase.nameValue).join(", ")}` })))
+    this.publishWarningTarget.hidden = missing.size === 0
+    this.publishWarningTarget.replaceChildren(
+      Object.assign(document.createElement("p"), { textContent: "Testovacie prípady očakávajú kontroly, ktoré v koncepte nie sú. Publikovať sa dá, ale tieto testy neprejdú:" }),
+      list
+    )
+  }
+
+  #casesExpecting(title) {
+    return title ? this.expectedChecksOutlets.filter(testCase => testCase.titlesValue.includes(title)) : []
+  }
+
+  // Saved right away: the test cases have no draft. The renamed cases come back as turbo streams.
+  async #renameExpected(from, to) {
+    const response = await fetch(this.renameExpectedUrlValue, {
+      method: "POST",
+      headers: {
+        "Accept": "text/vnd.turbo-stream.html",
+        "Content-Type": "application/json",
+        "X-CSRF-Token": document.querySelector("meta[name=csrf-token]")?.content ?? ""
+      },
+      body: JSON.stringify({ from, to })
+    })
+    // when it fails, the cases still expect the old title and show it as missing
+    if (response.ok) Turbo.renderStreamMessage(await response.text())
   }
 
   #item(check, index) {
@@ -166,6 +252,9 @@ export default class extends Controller {
 
   #openDialog(title, check) {
     for (const field of FIELDS) this.formTarget.elements[field].value = check[field] ?? ""
+    this.editedTitle = check.title ?? null
+    this.renameExpectedTarget.hidden = true
+    this.renameExpectedBoxTarget.checked = true
     this.dialogTitleTarget.textContent = title
     this.dialogTarget.showModal()
     this.formTarget.elements.title.focus()
@@ -244,4 +333,24 @@ export default class extends Controller {
     for (const check of checks) check.source = lines.slice(check.start, check.end)
     return result(null)
   }
+}
+
+// 1 testovací prípad, 2–4 testovacie prípady, 5 and more testovacích prípadov
+function testCases(count) {
+  if (count === 1) return "1 testovací prípad"
+  if (count >= 2 && count <= 4) return `${count} testovacie prípady`
+  return `${count} testovacích prípadov`
+}
+
+function inTestCases(count) {
+  return count === 1 ? "v 1 testovacom prípade" : `v ${count} testovacích prípadoch`
+}
+
+// "očakáva ju 1 testovací prípad", "očakávajú ju 2 testovacie prípady", "očakáva ju 5 testovacích prípadov"
+function expectedBy(count) {
+  return `${count >= 2 && count <= 4 ? "očakávajú" : "očakáva"} ju ${testCases(count)}`
+}
+
+function capitalize(text) {
+  return text.charAt(0).toUpperCase() + text.slice(1)
 }

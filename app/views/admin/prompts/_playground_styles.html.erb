@@ -127,4 +127,44 @@
   .category-tree label.category { margin-top: 6px; font-weight: 600; }
   .category-tree label.subcategory { padding-left: 22px; }
   .suggestions { margin: 4px 0; padding-left: 20px; }
+  /* the checks a generatechecks case expects, red when the draft has no such check (#cf222e on #ffebe9: 6.7:1) */
+  .test-case dd.expected { white-space: normal; }
+  .expected-checks { display: flex; flex-wrap: wrap; gap: 4px; }
+  .expected-check { padding: 1px 8px; border: 1px solid #d0d7de; border-radius: 10px; background: #f6f8fa; color: #24292f; font-size: 12px; white-space: nowrap; }
+  .expected-check.missing { border-color: #f5c2c0; background: #ffebe9; color: #cf222e; text-decoration: underline wavy #cf222e 1px; text-underline-offset: 3px; }
+  .missing-note, .missing-text { color: #cf222e; }
+  .missing-note { margin: 4px 0 0; font-size: 12px; }
+  .missing-note[hidden] { display: none; }
+  /* how many cases expect a check (#424a53 on #eaeef2: 7.6:1) */
+  .usage-pill { padding: 1px 8px; border-radius: 10px; background: #eaeef2; color: #424a53; font-size: 12px; white-space: nowrap; }
+  .usage-pill[hidden] { display: none; }
+  .callout.rename-expected { margin-top: 8px; padding: 6px 10px; }
+  .callout.rename-expected label.inline { margin: 0; }
+  .callout > :first-child { margin-top: 0; }
+  .callout > :last-child { margin-bottom: 0; }
+  .callout ul { margin: 4px 0; padding-left: 20px; }
+  /* the checks picker of a generatechecks case: the picked checks as pills, then the search */
+  .check-picker-field { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; padding: 3px 4px; border: 1px solid #bbb; border-radius: 4px; background: #fff; cursor: text; anchor-name: --expected-checks; }
+  .check-picker-field:focus-within { border-color: #0b5cad; box-shadow: 0 0 0 1px #0b5cad; }
+  .check-picker-pills { display: contents; }
+  .check-picker-field input[type=text] { flex: 1; min-width: 160px; width: auto; padding: 2px 4px; border: 0; outline: 0; }
+  button.check-pill { gap: 4px; padding: 1px 4px 1px 8px; border-color: #0b5cad; border-radius: 10px; background: #eef5fc; color: #0b5cad; font-size: 12px; }
+  button.check-pill:hover { background: #dbeafb; }
+  button.check-pill.missing { border-color: #cf222e; background: #ffebe9; color: #cf222e; }
+  .check-pill-note { font-weight: 600; }
+  .check-pill-note::before { content: "· "; }
+  .check-pill-note[hidden] { display: none; }
+  /* a popover in the top layer above the modal, so the modal keeps its height, anchored under the field and
+     above it when it does not fit; without anchor positioning expected-checks-picker #place puts it there */
+  .check-picker-list { position: fixed; inset: auto; max-height: 240px; overflow-y: auto; margin: 0; padding: 4px 0; list-style: none; border: 1px solid #ddd; border-radius: 4px; background: #fff; box-shadow: 0 4px 12px rgba(0, 0, 0, .15); }
+  @supports (anchor-name: --a) {
+    .check-picker-list { position-anchor: --expected-checks; top: anchor(bottom); left: anchor(left); width: anchor-size(width); margin-top: 2px; position-try-fallbacks: flip-block; }
+  }
+  .check-picker-option { display: flex; align-items: center; gap: 8px; padding: 4px 10px; cursor: pointer; }
+  .check-picker-option:hover, .check-picker-option.active { background: #eef5fc; }
+  .check-picker-option .check-box { display: inline-flex; flex: none; align-items: center; justify-content: center; width: 14px; height: 14px; border: 1px solid #888; border-radius: 3px; color: #fff; font-size: 11px; line-height: 1; }
+  .check-picker-option[aria-selected=true] .check-box { border-color: #0b5cad; background: #0b5cad; }
+  .check-picker-title { flex: 1; }
+  .check-picker-option .badge[hidden] { display: none; }
+  .check-picker-empty { padding: 6px 10px; color: #666; }
 </style>

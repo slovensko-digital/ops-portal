@@ -45,6 +45,14 @@ class Admin::PromptTestCasesController < ApplicationController
     )
   end
 
+  # A check renamed in the checks view of the prompt, renamed in the cases that expect it too.
+  def rename_expected
+    from, to = params.require([ :from, :to ])
+    test_cases = @prompt.test_case_class.rename_expected!(from, to)
+
+    render turbo_stream: test_cases.map { turbo_stream.replace(it, partial: "test_case", locals: { test_case: it }) }
+  end
+
   private
 
   def set_prompt

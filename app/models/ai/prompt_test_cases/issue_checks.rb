@@ -17,14 +17,9 @@ module Ai
     class IssueChecks < Ai::PromptTestCase
       store_accessor :input, :title, :description, :address
 
-      # checks that are only in the edited prompt, typed in next to the ones ticked
-      attr_accessor :extra_expected
-
-      before_validation { self.expected = expected + [ extra_expected ] if extra_expected.present? }
-
       validates :title, :description, presence: true
 
-      def self.form_attributes = [ :title, :description, :address, :extra_expected, expected: [] ]
+      def self.form_attributes = [ :title, :description, :address, expected: [] ]
 
       def returned_titles(output)
         Array(output).filter_map { _1["title"].to_s.strip.presence if _1.is_a?(Hash) }
