@@ -170,7 +170,11 @@ Their 700 triggers and tickets go to other volunteers with the Triage rake tasks
 A user is created either in the portal (citizen registration) or in Triage
 (an agent adds them, e.g. when onboarding an RS). The portal sends a user to
 Triage on their first activity, and Triage sends changes back through the
-`user.updated` webhook → `Triage::UpdatePortalUserFromTriageJob`. There are no
+`user.updated` webhook → `Triage::UpdatePortalUserFromTriageJob`. Triage sends
+it when a user is created with an organization and on every save of a user,
+in the admin UI's user form or through the API. A user added to an
+organization through the organization's members, or by email domain, is not
+sent: they reach the portal only when they are saved again. There are no
 agreed rules for the resulting state of a user in both systems, so the table
 below describes what the code does today, gaps included. Deciding those rules
 is the epic [ops#1350](https://github.com/slovensko-digital/ops/issues/1350).
