@@ -47,7 +47,7 @@ Pitie alkoholu na verejnosti sa deje v konkrétnom čase. Aby ho obec mala šanc
 Čo môže urobiť občan?
 Občan môže pitie alkoholu na verejnosti nahlásiť priamo obecnej alebo štátnej polícii. Preposielanie podnetu cez Odkaz pre starostu by mohlo trvať pridlho.
 ```
-More Info: /podnet-tykajuci-sa-pitia-alkoholu
+More Info: /podnet-tykajuci-sa-pitia-alkoholu-na-verejnosti
 Action: back
 Rules:
 - Podnet sa týka pitia alkoholu na verejnosti.
@@ -73,7 +73,7 @@ Nedodržiavanie dopravných predpisov sa deje v konkrétnom čase. Aby ho obec m
 Čo môže urobiť občan?
 Občan môže nedodržiavanie dopravných predpisov nahlásiť priamo obci alebo obecnej polícii. Preposielanie podnetu cez Odkaz pre starostu by mohlo trvať pridlho.
 ```
-More Info: /podnet-tykajuci-sa-dopravnych-predpisov
+More Info: /podnet-tykajuci-sa-nedodrziavania-dopravnych-predpisov
 Action: back
 Rules:
 - Podnet sa týka nedodržiavania dopravných predpisov.
@@ -89,7 +89,7 @@ Obec môže lekárov a lekárky prilákať na rôzne výhody – napríklad posk
 Čo môže urobiť občan?
 Kontaktovať svoju zdravotnú poisťovňu aj volených zástupcov vo VÚC.
 ```
-More Info: /podnet-tykajuci-sa-vseobecneho-lekara
+More Info: /podnet-tykajuci-sa-cinnosti-vseobecneho-lekara
 Action: back
 Rules:
 - Podnet sa týka činnosti všeobecného lekára.
@@ -121,7 +121,7 @@ Ak ide o súkromný majetok, môže upozorniť majiteľa či zvýšiť daň z ne
 Čo môže urobiť občan?
 Občan si môže vyhľadať majiteľa v katastri nehnuteľností. Ak ide o pamiatkovo chránenú budovu, môže kontaktovať Pamiatkový úrad.
 ```
-More Info: /podnet-tykajuci-sa-schratranej-budovy
+More Info: /podnet-tykajuci-sa-schatranej-budovy-a-grafitov-na-nej
 Action: confirm
 Rules:
 - Podnet sa týka schátralej budovy alebo grafitov na budove.
@@ -153,7 +153,7 @@ Obec je povinná neodkladne odstrániť zrazené zviera na jej území. Môže t
 Čo môže urobiť občan?
 Zrazené zviera je potrebné okamžite nahlásiť obci alebo správcovi ciest. V prípade zrážky s vlastnou zverou treba kontaktovať políciu.
 ```
-More Info: /podnet-tykajuci-sa-zrazeneho-zvierata
+More Info: /podnet-tykajuci-sa-zrazeneho-diveho-zvierata
 Action: confirm
 Rules:
 - Podnet sa týka zrazeného divého zvieraťa.
@@ -169,7 +169,7 @@ V závislosti od správcu danej komunikácie môže samospráva daný úsek opra
 Čo môže urobiť občan?
 Občan môže nahlásiť stav cesty jej správcovi. Typ a teda aj správcu cesty zistí na Mape cestnej siete.
 ```
-More Info: /podnet-tykajuci-sa-opravy-cesty
+More Info: /podnet-tykajuci-sa-opravy-cesty-v-obci
 Action: confirm
 Rules:
 - Podnet sa týka opravy cesty v obci.
@@ -185,7 +185,7 @@ Ak obec zistí, že dopravná značka je poškodená, má povinnosť to riešiť
 Čo môže urobiť občan?
 Občan môže nahlásiť poškodenú dopravnú značku správcovi cesty. Typ a teda aj správcu cesty zistí na Mape cestnej siete.
 ```
-More Info: /podnet-tykajuci-sa-dopravneho-znacenia
+More Info: /podnet-tykajuci-sa-zmeny-znacenia-dopravy
 Action: confirm
 Rules:
 - Podnet sa týka zmeny alebo opravy dopravného značenia.

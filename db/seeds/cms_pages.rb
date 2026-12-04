@@ -33,20 +33,87 @@ end
   "Partneri"
 ].each { |title| generate_cms_page(category_id: cms_root.id, title: title, slug: title.parameterize) }
 
-# Pages about a kind of issue, at their production paths. Čo (ne)môžem nahlásiť lists them.
+# Pages about a kind of issue the portal does not take or a municipality cannot solve alone, at their production
+# paths and with the structure of their production text. Čo (ne)môžem nahlásiť lists them.
+not_only_municipality = "Prečo to nie je iba na rozhodnutí obce?"
+municipality = "Čo môže robiť obec?"
+citizen = "Čo môže urobiť občan?"
+more = "Kde sa môžem dozvedieť viac?"
 issue_pages = [
-  { slug: "podnet-tykajuci-sa-nespravneho-parkovania", title: "Podnet týkajúci sa nesprávneho parkovania",
-    text: "<p><strong>Prečo to nie je iba na rozhodnutí obce?</strong></p>" \
-          "<p>Obec môže postihovať iba tie priestupky v doprave, ktoré jej umožňuje riešiť zákon. Nesprávne parkovanie sa deje v konkrétnom čase, " \
-          "preto ho nahláste priamo obecnej alebo mestskej polícii.</p>" },
-  { slug: "podnet-tykajuci-sa-rusenia-nocneho-pokoja", title: "Podnet týkajúci sa rušenia nočného pokoja",
-    text: "<p><strong>Komu to nahlásiť?</strong></p>" \
-          "<p>Rušenie nočného pokoja treba riešiť hneď, keď sa deje. Zavolajte obecnú alebo mestskú políciu, prípadne Policajný zbor na čísle 158.</p>" },
-  { slug: "podnet-tykajuci-sa-pitia-alkoholu-na-verejnosti", title: "Podnet týkajúci sa pitia alkoholu na verejnosti",
-    text: "<p><strong>Kde platí zákaz?</strong></p>" \
-          "<p>Či je pitie alkoholu na verejnosti zakázané, určuje všeobecne záväzné nariadenie obce. Porušovanie zákazu nahláste obecnej polícii.</p>" }
+  { slug: "podnet-tykajuci-sa-rusenia-nocneho-pokoja", title: "Podnet týkajúci sa rušenia nočného pokoja", sections: {
+    "Prečo neprijímame podnety k rušeniu nočného pokoja?" => "Rušenie nočného pokoja sa deje teraz a polícia sa o ňom musí dozvedieť hneď.",
+    municipality => "Rušenie nočného pokoja je priestupok, ktorý rieši obecná alebo mestská polícia.",
+    citizen => "Zavolajte obecnú alebo štátnu políciu.",
+    more => "V zákone o priestupkoch." } },
+  { slug: "podnet-tykajuci-sa-rusenia-nocneho-pokoja-z-prevadzky", title: "Podnet týkajúci sa rušenia nočného pokoja z prevádzky", sections: {
+    not_only_municipality => "Obec nemôže meniť pravidlá iba pre jednu prevádzku a hluk často musí zmerať úrad verejného zdravotníctva.",
+    municipality => "Obec môže nariadením upraviť otváracie hodiny prevádzok a kontrolovať, či sa dodržiavajú.",
+    citizen => "Obráťte sa na obecnú políciu, poslanca alebo starostu.",
+    more => "V nariadení vašej obce o prevádzkovom čase." } },
+  { slug: "podnet-tykajuci-sa-pitia-alkoholu-na-verejnosti", title: "Podnet týkajúci sa pitia alkoholu na verejnosti", sections: {
+    "Prečo neprijímame podnety k pitiu alkoholu na verejnosti?" => "Pitie alkoholu sa deje teraz a polícia sa o ňom musí dozvedieť hneď.",
+    municipality => "Obec nariadením určuje, kde a kedy sa na verejnosti piť nesmie.",
+    citizen => "Zavolajte obecnú alebo štátnu políciu.",
+    more => "V nariadeniach vašej obce." } },
+  { slug: "podnet-tykajuci-sa-nespravneho-parkovania", title: "Podnet týkajúci sa nesprávneho parkovania", sections: {
+    not_only_municipality => "Obec môže postihovať iba tie priestupky, ktoré jej dovoľuje riešiť zákon.",
+    municipality => "Obec určuje parkovanie na miestnych cestách a môže odstrániť dlhodobo odstavené vraky.",
+    citizen => "Nesprávne zaparkované auto nahláste obecnej polícii.",
+    more => "V zákone o cestnej premávke." } },
+  { slug: "podnet-tykajuci-sa-zmeny-znacenia-dopravy", title: "Podnet týkajúci sa zmeny značenia dopravy", sections: {
+    not_only_municipality => "Obec rozhoduje o značkách iba na miestnych cestách a potrebuje súhlas dopravného inšpektorátu.",
+    municipality => "Obec musí chýbajúcu alebo poškodenú značku na svojej ceste bez odkladu riešiť.",
+    citizen => "Nahláste značku správcovi cesty: obci, kraju alebo Slovenskej správe ciest.",
+    more => "Typ cesty nájdete na mape cestnej siete." } },
+  { slug: "podnet-tykajuci-sa-nedodrziavania-dopravnych-predpisov", title: "Podnet týkajúci sa nedodržiavania dopravných predpisov", sections: {
+    "Prečo neprijímame podnety k nedodržiavaniu dopravných predpisov?" => "Priestupok sa deje teraz a polícia sa o ňom musí dozvedieť hneď.",
+    municipality => "Obec môže riešiť niektoré priestupky, napríklad zákaz zastavenia, a dopravné riešenia.",
+    citizen => "Zavolajte obecnú alebo štátnu políciu.",
+    more => "V zákone o cestnej premávke." } },
+  { slug: "podnet-tykajuci-sa-opravy-cesty-v-obci", title: "Podnet týkajúci sa opravy cesty v obci", sections: {
+    not_only_municipality => "Nie každá cesta v obci patrí obci, mnohé spravuje kraj alebo Slovenská správa ciest.",
+    municipality => "Obec opravuje miestne cesty a o ostatných dáva vedieť ich správcovi.",
+    citizen => "Nahláste výtlk správcovi cesty.",
+    more => "Správcu cesty nájdete na mape cestnej siete." } },
+  { slug: "podnet-tykajuci-sa-zrazeneho-diveho-zvierata", title: "Podnet týkajúci sa zrazeného divého zvieraťa", sections: {
+    not_only_municipality => "Obec odstraňuje zviera iba v obci, mimo nej je to úloha správcu cesty.",
+    municipality => "Obec zviera v obci odstráni a o zvierati mimo obce dá vedieť správcovi cesty.",
+    citizen => "Ak ste zviera zrazili vy, volajte políciu na čísle 158.",
+    more => "V zozname správcov ciest." } },
+  { slug: "podnet-tykajuci-sa-nelegalnej-skladky", title: "Podnet týkajúci sa nelegálnej skládky", sections: {
+    not_only_municipality => "Skládku rieši okresný úrad, ktorý hľadá, kto ju vytvoril.",
+    municipality => "Obec skládku oznámi okresnému úradu a môže zorganizovať upratovanie.",
+    citizen => "Nahláste skládku obci alebo okresnému úradu.",
+    more => "V zákone o odpadoch." } },
+  { slug: "podnet-tykajuci-sa-cistenia-potoka", title: "Podnet týkajúci sa čistenia potoka", sections: {
+    not_only_municipality => "Potok väčšinou nespravuje obec, ale Slovenský vodohospodársky podnik.",
+    municipality => "Obec môže vyzvať správcu toku a pri povodni vyhlásiť povodňový stupeň.",
+    citizen => "Upchaté koryto nahláste obci, ak hrozí povodeň, telefonicky.",
+    more => "Na povodňových mapách." } },
+  { slug: "podnet-tykajuci-sa-vyrubu-stromu", title: "Podnet týkajúci sa výrubu stromu", sections: {
+    not_only_municipality => "O strom na súkromnom pozemku sa stará jeho vlastník a mimo obce o výrube rozhoduje okresný úrad.",
+    municipality => "Obec sa stará o zeleň na svojich pozemkoch a povoľuje výrub v obci.",
+    citizen => "O výrub požiadajte obecný úrad so súhlasom vlastníka pozemku.",
+    more => "V zákone o ochrane prírody a krajiny." } },
+  { slug: "podnet-tykajuci-sa-schatranej-budovy-a-grafitov-na-nej", title: "Podnet týkajúci sa schátranej budovy a grafitov na nej", sections: {
+    not_only_municipality => "Obec nesmie investovať do cudzieho majetku.",
+    municipality => "Obec môže upozorniť majiteľa, zvýšiť mu daň alebo nariadiť opravu budovy.",
+    citizen => "Majiteľa budovy nájdete v katastri nehnuteľností.",
+    more => "V zákone o miestnych daniach." } },
+  { slug: "podnet-tykajuci-sa-cinnosti-vseobecneho-lekara", title: "Podnet týkajúci sa činnosti všeobecného lekára", sections: {
+    not_only_municipality => "Lekárovi povoľuje činnosť samosprávny kraj a platia ho zdravotné poisťovne.",
+    municipality => "Obec môže lekárovi ponúknuť priestory a pomôcť mu otvoriť ambulanciu.",
+    citizen => "Obráťte sa na svoju zdravotnú poisťovňu alebo na samosprávny kraj.",
+    more => "Na webe novaambulancia.sk." } },
+  { slug: "podnet-tykajuci-sa-verejneho-osvetlenia-v-bratislave", title: "Podnet týkajúci sa verejného osvetlenia v Bratislave", sections: {
+    "Prečo neprijímame podnety k verejnému osvetleniu v Bratislave?" =>
+      "Verejné osvetlenie v Bratislave spravujú Technické siete Bratislava vo vlastnom systéme.",
+    citizen => "Nahláste podnet priamo na portáli Technických sietí Bratislava." } }
 ]
-issue_pages.each { |params| generate_cms_page(category_id: cms_root.id, **params) }
+issue_pages.each do |page|
+  text = page[:sections].map { |heading, paragraph| "<p><strong>#{heading}</strong></p><p>#{paragraph}</p>" }.join
+  generate_cms_page(category_id: cms_root.id, slug: page[:slug], title: page[:title], text: text)
+end
 
 # The rules, linking what can be reported, which lists the pages about a kind of issue, as on production
 generate_cms_page(
@@ -55,6 +122,7 @@ generate_cms_page(
         "alebo odstrániť. Podnet potrebuje konkrétne miesto a fotografiu.</p>" \
         "<p>Nenahlasujte cez neho veci, ktoré ohrozujú bezpečnosť a treba ich riešiť hneď, ani to, čo patrí polícii alebo iným úradom, " \
         "napríklad rýchlu jazdu, rušenie nočného pokoja alebo nesprávne parkovanie.</p>" \
+        "<p>Nenahlasujte ani veci, ktoré obec rieši len čiastočne, patria inej organizácii alebo ich obec podľa zákona riešiť nemôže.</p>" \
         "<p><strong>Príklady s bližšími informáciami</strong></p>" \
         "<ul>#{issue_pages.map { |page| %(<li><a href="/#{page[:slug]}">#{page[:title]}</a></li>) }.join}</ul>"
 )
