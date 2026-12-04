@@ -199,8 +199,9 @@ module.exports = async ({ github, context, core }) => {
   const existing = comments.find((comment) => comment.body?.startsWith(MARKER))
   if (existing) {
     await github.rest.issues.updateComment({ ...context.repo, comment_id: existing.id, body })
-  } else if (status !== 'removed') {
-    // a removed environment of a PR that never had one needs no comment
+  } else if (status !== 'removed' && status !== 'building') {
+    // GitHub emails a new comment, not an edit: the first one comes when the first run ends, with the links. A removed
+    // environment of a PR that never had one needs no comment
     await github.rest.issues.createComment({ ...context.repo, issue_number: pr, body })
   }
 }
