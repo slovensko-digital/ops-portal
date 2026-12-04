@@ -80,6 +80,11 @@ jobs:
     timeout-minutes: 45
 
     steps:
+      # the comment says how long the run took
+      - name: The start
+        id: start
+        run: echo "time=$(date +%s)" >> "$GITHUB_OUTPUT"
+
       - name: Check the inputs
         id: inputs
         env:
@@ -269,6 +274,7 @@ jobs:
           PR: ${{ inputs.pr }}
           APPS: ${{ toJSON(inputs) }}
           COMMITS: ${{ toJSON(steps.commits.outputs) }}
+          STARTED: ${{ steps.start.outputs.time }}
         with:
           script: |
             const fs = require('fs')
