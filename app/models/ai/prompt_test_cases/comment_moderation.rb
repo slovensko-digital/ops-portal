@@ -1,6 +1,18 @@
 # A comment on an issue and how the moderatecomments prompt should judge it. Either the comment
 # is ok: no criterion flagged and it is not hidden. Or it is not: the expected criteria are flagged,
 # other criteria may be flagged too.
+# == Schema Information
+#
+# Table name: ai_prompt_test_cases
+#
+#  id          :bigint           not null, primary key
+#  prompt_name :string           not null
+#  expected    :string           default([]), not null, is an Array
+#  input       :jsonb            not null
+#  name        :string           not null
+#  created_at  :datetime         not null
+#  updated_at  :datetime         not null
+#
 module Ai
   module PromptTestCases
     class CommentModeration < Ai::PromptTestCase

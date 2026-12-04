@@ -1,5 +1,17 @@
 # A reported problem and the checks the generatechecks prompt should return for it, exactly.
 # No expected check means the problem goes through without a check.
+# == Schema Information
+#
+# Table name: ai_prompt_test_cases
+#
+#  id          :bigint           not null, primary key
+#  prompt_name :string           not null
+#  expected    :string           default([]), not null, is an Array
+#  input       :jsonb            not null
+#  name        :string           not null
+#  created_at  :datetime         not null
+#  updated_at  :datetime         not null
+#
 module Ai
   module PromptTestCases
     class IssueChecks < Ai::PromptTestCase

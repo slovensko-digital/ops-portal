@@ -1,6 +1,18 @@
 # Photos of a problem and the categories the generatesuggestions prompt should suggest for them.
 # Each expected entry, a category or "category / subcategory", must be among the suggestions.
 # No expected entry means the photos show no problem and nothing should be suggested.
+# == Schema Information
+#
+# Table name: ai_prompt_test_cases
+#
+#  id          :bigint           not null, primary key
+#  prompt_name :string           not null
+#  expected    :string           default([]), not null, is an Array
+#  input       :jsonb            not null
+#  name        :string           not null
+#  created_at  :datetime         not null
+#  updated_at  :datetime         not null
+#
 module Ai
   module PromptTestCases
     class DraftSuggestions < Ai::PromptTestCase

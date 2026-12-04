@@ -18,7 +18,7 @@
 #  resolves_issue      :boolean          default(FALSE), not null
 #  text                :string
 #  uuid                :uuid
-#  verification_status :integer          default(0), not null
+#  verification_status :integer          default("pending"), not null
 #  imported_at         :datetime
 #  last_edited_at      :datetime
 #  created_at          :datetime         not null
