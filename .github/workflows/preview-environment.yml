@@ -7,30 +7,31 @@ name: Preview environment
 
 on:
   workflow_dispatch:
+    # short, the form shows them as labels: the rules are in "By hand" of preview/README.md and in "Check the inputs"
     inputs:
       name:
-        description: Name, the URLs are https://<name>.ops.dev.slovensko.digital, <name>-triage, <name>-malacky, <name>-trnava, <name>-mail. Lowercase letters, digits and -, p<number> is a PR's
+        description: Name, e.g. ai-demo for https://ai-demo.ops.dev.slovensko.digital
         required: true
         type: string
       action:
-        description: up starts or updates it and keeps its data, reset wipes the data first, down removes it
+        description: Action, reset wipes the data
         type: choice
         options: [up, reset, down]
         default: up
       portal:
-        description: ops-portal, a branch, tag or full commit SHA
+        description: ops-portal ref
         default: main
         type: string
       triage:
-        description: ops-triage-zammad, a branch, tag or full commit SHA
+        description: ops-triage-zammad ref
         default: main
         type: string
       backoffice_malacky:
-        description: Backoffice Malacky (ops-backoffice-saas), a branch, tag or full commit SHA. Empty, no Backoffice of Malacky
+        description: Backoffice Malacky ref, empty for none
         default: ""
         type: string
       backoffice_trnava:
-        description: Backoffice Trnava (ops-backoffice-saas), a branch, tag or full commit SHA. Empty, no Backoffice of Trnava
+        description: Backoffice Trnava ref, empty for none
         default: ""
         type: string
   workflow_call:
@@ -79,6 +80,11 @@ jobs:
     timeout-minutes: 45
 
     steps:
+      # the comment says how long the run took
+      - name: The start
+        id: start
+        run: echo "time=$(date +%s)" >> "$GITHUB_OUTPUT"
+
       - name: Check the inputs
         id: inputs
         env:
@@ -213,6 +219,28 @@ jobs:
             [ -n "${!name}" ] && printf "%s='%s'\n" "$name" "${!name}"
           done | ssh "$SERVER" "umask 077; cat > previews/$ID/ci.env"
 
+      # for bin/preview list and show, the format is at source_value in bin/preview
+      - name: Record the refs and the commits on the server
+        if: inputs.action != 'down'
+        env:
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+          PORTAL_REF: ${{ inputs.portal }}
+          PORTAL_SHA: ${{ steps.commits.outputs['ops-portal'] }}
+          TRIAGE_REF: ${{ inputs.triage }}
+          TRIAGE_SHA: ${{ steps.commits.outputs['ops-triage-zammad'] }}
+          MALACKY_REF: ${{ inputs.backoffice_malacky }}
+          MALACKY_SHA: ${{ steps.commits.outputs['ops-backoffice-saas-malacky'] }}
+          TRNAVA_REF: ${{ inputs.backoffice_trnava }}
+          TRNAVA_SHA: ${{ steps.commits.outputs['ops-backoffice-saas-trnava'] }}
+        run: |
+          {
+            echo "run $RUN_URL"
+            for app in portal triage malacky trnava; do
+              ref=${app^^}_REF sha=${app^^}_SHA
+              if [ -n "${!sha}" ]; then echo "$app ${!ref} ${!sha}"; fi
+            done
+          } | ssh "$SERVER" "cat > previews/$ID/source"
+
       # where kamal-proxy reads the custom certificates of Kamal apps, see "Wildcard certificate" in preview/README.md
       - name: Copy the wildcard certificate to the server
         if: inputs.action != 'down'
@@ -246,6 +274,7 @@ jobs:
           PR: ${{ inputs.pr }}
           APPS: ${{ toJSON(inputs) }}
           COMMITS: ${{ toJSON(steps.commits.outputs) }}
+          STARTED: ${{ steps.start.outputs.time }}
         with:
           script: |
             const fs = require('fs')

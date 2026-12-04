@@ -1,10 +1,10 @@
 #!/usr/bin/env bash
 # Preview environments, see preview/README.md. From your ops-portal checkout:
 #
-#   bin/preview list         # the environments, at most PREVIEW_MAX_ENVS (5)
-#   bin/preview show <id>    # its apps with their links, memory, whether they run
-#   bin/preview logs <id> [portal|triage|malacky|trnava] [-f, --since 10m, --tail 1000, ...]
-#   bin/preview console <id> [portal|triage|malacky|trnava]   # a Rails console
+#   bin/preview list         # the environments with their PR or workflow run, how many of the limit are taken
+#   bin/preview show <id>    # its PR or run, its apps with their links, memory, refs, whether they run
+#   bin/preview logs <id> <portal|triage|malacky|trnava> [-f, --since 10m, --tail 1000, ...]
+#   bin/preview console <id> <portal|triage|malacky|trnava>   # a Rails console
 #   bin/preview up <id>      # start or update the environment, e.g. p123, keeps its data
 #   bin/preview reset <id>   # wipe its data (databases, files), then start it like a new one
 #   bin/preview down <id>    # remove it with its data
@@ -18,7 +18,8 @@
 # The checkouts are in ~/previews/<id>/ on the server: ops-portal, ops-triage-zammad and ops-backoffice-saas-<instance>
 # for each Backoffice (ops-backoffice-saas when there is none, e.g. on your computer). ci.env next to them has the
 # secrets of the GitHub environment "preview". secrets.env, written on the first up, has the generated ones (database
-# password, tokens and secrets between the apps), they stay until down.
+# password, tokens and secrets between the apps), they stay until down. source has the workflow run and the ref and the
+# commit of each app, for list and show.
 #
 # Settings by ENV: PREVIEW_BACKOFFICES (the Backoffices to start, e.g. "malacky trnava", none by default),
 # PREVIEW_DOMAIN (ops.dev.slovensko.digital), PREVIEW_MAX_ENVS (5), PREVIEW_PROXY (kamal-proxy, "none" to run an
@@ -42,7 +43,32 @@ TLS_PROXY_DIR=/home/kamal-proxy/.apps-config/ops-previews/tls
 TIMEOUT=$((25 * 60))
 
 log() { echo "== $*"; }
-die() { echo "!! $*" >&2; exit 1; }
+die() {
+  # out of the collapsed group, the error stays visible in the run's log
+  if [ -n "${PHASE:-}" ] && [ -n "${GITHUB_ACTIONS:-}" ]; then echo "::endgroup::" >&2; fi
+  echo "!! $*" >&2
+  exit 1
+}
+
+# The phases of up: a collapsible group each in the GitHub Actions log, how long each one took at the end
+PHASE="" PHASE_START=0 PHASES=()
+phase() {
+  end_phase
+  PHASE=$1 PHASE_START=$SECONDS
+  if [ -n "${GITHUB_ACTIONS:-}" ]; then echo "::group::$1"; else log "$1"; fi
+}
+end_phase() {
+  [ -n "$PHASE" ] || return 0
+  if [ -n "${GITHUB_ACTIONS:-}" ]; then echo "::endgroup::"; fi
+  PHASES+=("$(duration $((SECONDS - PHASE_START)))|$PHASE")
+  PHASE=""
+}
+duration() { if [ "$1" -ge 60 ]; then printf '%dm %02ds' $(($1 / 60)) $(($1 % 60)); else printf '%ds' "$1"; fi; }
+timings() {
+  end_phase
+  local line
+  for line in "${PHASES[@]}"; do printf '== %8s  %s\n' "${line%%|*}" "${line#*|}"; done
+}
 
 # The Backoffices a preview can have, as in config/local_backoffices.yml: instance, name, responsible subject id. Their
 # tenant ids follow this order (the activation creates Malacky's first), so with Trnava only, Trnava gets tenant 1.
@@ -53,8 +79,8 @@ usage() {
   cat >&2 <<'USAGE'
 bin/preview list
 bin/preview show <id>
-bin/preview logs <id> [portal|triage|malacky|trnava] [-f, --since 10m, --tail 1000, ...]
-bin/preview console <id> [portal|triage|malacky|trnava]
+bin/preview logs <id> <portal|triage|malacky|trnava> [-f, --since 10m, --tail 1000, ...]
+bin/preview console <id> <portal|triage|malacky|trnava>
 bin/preview up|reset|down|check <id>
 bin/preview reconnect
 See preview/README.md
@@ -69,14 +95,16 @@ here() {
 
 # Runs this script on the server with the same arguments and settings. The script goes as base64, safe in any shell
 # there. A terminal gets ssh -t (console, logs -f), a pipe doesn't (logs | grep). LogLevel=ERROR: no "Connection to … closed."
+# In GitHub Actions stderr joins stdout on the server: ssh carries them apart, the groups of the phases would mix.
 on_server() {
-  local tty="" vars="" name script
+  local tty="" vars="" name script redirect=""
   if [ -t 0 ] && [ -t 1 ]; then tty=-t; fi
-  for name in PREVIEW_BACKOFFICES PREVIEW_DOMAIN PREVIEW_MAX_ENVS; do
+  for name in PREVIEW_BACKOFFICES PREVIEW_DOMAIN PREVIEW_MAX_ENVS GITHUB_ACTIONS; do
     if [ -n "${!name:-}" ]; then vars="$vars $name=$(printf %q "${!name}")"; fi
   done
+  if [ -n "${GITHUB_ACTIONS:-}" ]; then redirect="2>&1"; fi
   script=$(base64 < "$0" | tr -d '\n')
-  exec ssh $tty -o LogLevel=ERROR "$SERVER" "$vars bash -c \"\$(echo $script | base64 -d)\" bin/preview $(printf '%q ' "$@")"
+  exec ssh $tty -o LogLevel=ERROR "$SERVER" "$vars bash -c \"\$(echo $script | base64 -d)\" bin/preview $(printf '%q ' "$@") $redirect"
 }
 
 # The server has neither the docker compose nor the buildx plugin, they go to ~/.docker/cli-plugins, only for the
@@ -227,9 +255,10 @@ mask() {
 
 # The environments: the network preview-<id> each one has (docker network create in up). The compose projects of
 # Triage and the Backoffices have their own networks too (preview-<id>-triage_default), with the compose label.
+# sort -V puts p70 before p301.
 environments() {
   docker network ls --format '{{.Name}} {{.Label "com.docker.compose.project"}}' \
-    | awk '$1 ~ /^preview-/ && $2 == "" { print substr($1, 9) }' | sort
+    | awk '$1 ~ /^preview-/ && $2 == "" { print substr($1, 9) }' | sort -V
 }
 
 # Counts the environments, not their containers. PREVIEW_LIMIT_REACHED and the environments go to the PR comment.
@@ -298,14 +327,14 @@ failed_container() {
 }
 
 wait_until_ready() {
-  log "Waiting for the portal, Triage and the Backoffices (the first start takes several minutes)"
+  phase "Waiting for the portal, Triage and the Backoffices (the first start takes several minutes)"
   local deadline=$((SECONDS + TIMEOUT))
   until answers http://localhost:3000/up && answers http://triage:3000/api/v1/signshow && setup_done "$PROJECT-triage" \
     && backoffices_ready; do
     local failed
     failed=$(failed_container | grep -v 'zammad-init' || true)
     [ -z "$failed" ] || die "A container failed: $failed (docker logs <name>)"
-    [ $SECONDS -lt $deadline ] || die "Not ready in $((TIMEOUT / 60)) minutes, see bin/preview logs $ID"
+    [ $SECONDS -lt $deadline ] || die "Not ready in $((TIMEOUT / 60)) minutes, see bin/preview show $ID and bin/preview logs $ID <app>"
     sleep 10
   done
   log "Ready"
@@ -471,6 +500,7 @@ up() {
     echo "PREVIEW_RESET_NEEDED"
     die "$ID was activated with the Backoffices '$activated_with', now '$BACKOFFICES'. Reset it to change them"
   fi
+  phase "Preparing $ID"
   ensure_compose
   check_name
   check_limit
@@ -480,17 +510,18 @@ up() {
   write_compose_env
   docker network inspect "$NETWORK" >/dev/null 2>&1 || docker network create "$NETWORK" >/dev/null
 
-  log "Building the images"
+  phase "Building the images"
   portal_compose build
   triage_compose build
   for instance in $BACKOFFICES; do backoffice_compose "$instance" build; done
 
   # Postgres first, Triage and the Backoffice keep their databases there. Then the portal: Zammad sets its webhooks
-  # to http://portal:3000 on its first start, and accepts the URL only when the name resolves.
-  log "Starting $ID"
+  # to http://portal:3000 on its first start, and accepts the URL only when the name resolves. It resolves once
+  # portal-web runs, Triage and the Backoffices don't wait until it is healthy.
+  phase "Starting $ID"
   portal_compose up -d --remove-orphans --no-deps postgres mailpit
   portal_compose up -d --wait --wait-timeout 600 postgres
-  portal_compose up -d --no-deps portal-web portal-worker
+  portal_compose up -d --no-deps portal-web
   # up waits for zammad-init, Triage and the Backoffices at once
   local triage pids=()
   triage_compose up -d --remove-orphans & triage=$!
@@ -504,19 +535,20 @@ up() {
   wait_until_ready
 
   if [ ! -f "$STATE_DIR/activated" ]; then
-    log "Activating the seeded municipalities"
+    phase "Activating the seeded municipalities"
     portal_compose run --rm portal-setup 2>&1 | mask
     echo "$BACKOFFICES" > "$STATE_DIR/backoffices"
     touch "$STATE_DIR/activated"
   fi
 
+  phase "Routes in kamal-proxy, removing the images of the commits before"
   routes
-  # the images of the commits before
   local project
   for project in $(projects); do
     docker image prune -f --filter "label=com.docker.compose.project=$project" >/dev/null || true
   done
-  log "Up: https://$ID.$DOMAIN"
+  timings
+  log "Up in $(duration $SECONDS): https://$ID.$DOMAIN"
 }
 
 # the containers, volumes (the data) and networks of the projects, by their compose labels, also of a Backoffice
@@ -533,7 +565,7 @@ wipe() {
 }
 
 reset() {
-  log "Wiping the data of $ID"
+  phase "Wiping the data of $ID"
   wipe
   # new database, new secrets
   rm -f "$STATE_DIR/secrets.env"
@@ -562,17 +594,45 @@ down() {
   log "Removed"
 }
 
+# The source file, written by .github/workflows/preview-environment.yml: "run <URL of the workflow run>", then
+# "<app> <ref> <commit>" for each app (portal, triage, malacky, trnava). Missing when bin/preview up ran without the
+# workflow, or an older workflow started the environment.
+source_value() { awk -v key="$1" -v field="$2" '$1 == key { print $field }' "$ROOT/source" 2>/dev/null || true; }
+
+# e.g. "feat/ai @ 3181179", only the commit for a commit SHA
+app_source() {
+  local ref sha
+  ref=$(source_value "$1" 2)
+  sha=$(source_value "$1" 3)
+  if [ -z "$sha" ]; then return; fi
+  if [ "$ref" = "$sha" ]; then echo "${sha:0:7}"; else echo "$ref @ ${sha:0:7}"; fi
+}
+
+# the PR of p<number>, or the last workflow run of an environment started by hand
+env_link() {
+  if [[ $ID =~ ^p([0-9]+)$ ]]; then echo "https://github.com/slovensko-digital/ops-portal/pull/${BASH_REMATCH[1]}"
+  else source_value run 2; fi
+}
+
 list() {
-  local id
+  local id link count=0
   for id in $(environments); do
+    count=$((count + 1))
     set_env "$id"
     local running
     running=$(docker ps --filter "label=com.docker.compose.project=$PROJECT" --format '{{.Names}}' | wc -l | tr -d ' ')
     local state=stopped
     [ "$running" -gt 0 ] && state=running
     if [ "$PROXY" != none ] && ! proxy_connected "$id"; then state="$state, kamal-proxy not connected (bin/preview reconnect)"; fi
-    echo "$id https://$id.$DOMAIN $state"
+    link=$(env_link)
+    # the link column fits a workflow run's URL (72 characters)
+    printf '%-22s %-50s %-74s %s\n' "$id" "https://$id.$DOMAIN" "${link:--}" "$state"
   done
+  if [ "$count" -ge "$MAX_ENVS" ]; then
+    echo "!! $count of $MAX_ENVS environments taken, a new one won't start until one is removed (bin/preview down <id>)"
+  else
+    echo "$count of $MAX_ENVS environments taken"
+  fi
 }
 
 # "running" when all the given containers run, otherwise the state of each, e.g. "portal-worker-1 exited"
@@ -604,29 +664,39 @@ read_memory() {
 # the MiB of the containers whose names start with the prefix
 memory_of() { echo "$MEMORY" | awk -v p="$1" 'index($1, p) == 1 { s += $2 } END { printf "%d", s }'; }
 
-# label, host name (empty: none), the prefix of the app's containers (its memory), its long-running containers
+# label, the app in the source file (- for none), host name (empty: none), the prefix of the app's containers (its
+# memory), its long-running containers. No ref column without a source file (SOURCE_WIDTH 0).
 TOTAL_MIB=0
+SOURCE_WIDTH=0
 show_row() {
-  local label=$1 host=$2 prefix=$3 link mib
-  shift 3
+  local label=$1 app=$2 host=$3 prefix=$4 link mib source=""
+  shift 4
   mib=$(memory_of "$prefix")
   TOTAL_MIB=$((TOTAL_MIB + mib))
   if [ -z "$host" ]; then link="(only inside the environment)"
   elif [ "$PROXY" = none ]; then link="(no public URL, PREVIEW_PROXY=none)"
   else link="https://$host"; fi
-  printf '  %-20s %-50s %9s  %s\n' "$label" "$link" "$(human_mib "$mib")" "$(containers_state "$@")"
+  if [ "$SOURCE_WIDTH" -gt 0 ]; then source=$(printf '%-*s  ' "$SOURCE_WIDTH" "$(app_source "$app")"); fi
+  printf '  %-20s %-50s %9s  %s%s\n' "$label" "$link" "$(human_mib "$mib")" "$source" "$(containers_state "$@")"
 }
 
-# the apps of the environment with their links, their memory (all their containers, also Redis and memcached of
-# Zammad) and whether their long-running containers run
+# the environment with its link (env_link), its apps with their links, their memory (all their containers, also Redis
+# and memcached of Zammad), their refs and commits, and whether their long-running containers run
 show() {
   docker network inspect "$NETWORK" >/dev/null 2>&1 || die "No environment $ID, see bin/preview list"
   local note=""
   if [ "$PROXY" != none ] && ! proxy_connected "$ID"; then note=" (kamal-proxy not connected, bin/preview reconnect)"; fi
-  echo "$ID$note"
+  local link app source
+  link=$(env_link)
+  # the link in the column of the apps' links
+  if [ -n "$link" ]; then printf '%-22s %s%s\n' "$ID" "$link" "$note"; else echo "$ID$note"; fi
+  for app in portal triage malacky trnava; do
+    source=$(app_source "$app")
+    if [ "${#source}" -gt "$SOURCE_WIDTH" ]; then SOURCE_WIDTH=${#source}; fi
+  done
   read_memory
-  show_row Portal "$ID.$DOMAIN" "$PROJECT-portal-" "$PROJECT-portal-web-1" "$PROJECT-portal-worker-1"
-  show_row Triage "$ID-triage.$DOMAIN" "$PROJECT-triage-" "$PROJECT-triage-zammad-railsserver-1" \
+  show_row Portal portal "$ID.$DOMAIN" "$PROJECT-portal-" "$PROJECT-portal-web-1" "$PROJECT-portal-worker-1"
+  show_row Triage triage "$ID-triage.$DOMAIN" "$PROJECT-triage-" "$PROJECT-triage-zammad-railsserver-1" \
     "$PROJECT-triage-zammad-websocket-1" "$PROJECT-triage-zammad-scheduler-1"
   local line instance name prefix
   for line in "${KNOWN_BACKOFFICES[@]}"; do
@@ -634,11 +704,11 @@ show() {
     prefix=$PROJECT-backoffice-$instance-zammad
     # only the Backoffices the environment has
     docker inspect "$prefix-railsserver-1" >/dev/null 2>&1 || continue
-    show_row "Backoffice $name" "$ID-$instance.$DOMAIN" "$PROJECT-backoffice-$instance-" "$prefix-railsserver-1" \
+    show_row "Backoffice $name" "$instance" "$ID-$instance.$DOMAIN" "$PROJECT-backoffice-$instance-" "$prefix-railsserver-1" \
       "$prefix-websocket-1" "$prefix-scheduler-1"
   done
-  show_row Mailpit "$ID-mail.$DOMAIN" "$PROJECT-mailpit-" "$PROJECT-mailpit-1"
-  show_row Postgres "" "$PROJECT-postgres-" "$PROJECT-postgres-1"
+  show_row Mailpit - "$ID-mail.$DOMAIN" "$PROJECT-mailpit-" "$PROJECT-mailpit-1"
+  show_row Postgres - "" "$PROJECT-postgres-" "$PROJECT-postgres-1"
   # the sum of the rows: the prefix $PROJECT- would match another environment too (ai-demo for ai)
   printf '  %-71s %9s\n' "Memory of $ID" "$(human_mib "$TOTAL_MIB")"
   # the server's, all the environments and staging share it
@@ -650,24 +720,24 @@ show() {
 
 # the options after the app go to docker compose logs: -f, --since 10m, --tail 1000 (200 by default)
 logs() {
-  local app=${1:-portal}
-  shift || true
+  local app=$1
+  shift
   case "$app" in
     portal) portal_compose logs --tail 200 "$@" ;;
     triage) triage_compose logs --tail 200 "$@" ;;
     malacky | trnava) BACKOFFICES=$app && backoffice_compose "$app" logs --tail 200 "$@" ;;
-    *) die "logs <id> [portal|triage|malacky|trnava]" ;;
+    *) die "logs <id> <portal|triage|malacky|trnava>" ;;
   esac
 }
 
 # a Rails console in the app's running container
 console() {
-  local app=${1:-portal} container rails=(bundle exec rails console)
+  local app=$1 container rails=(bundle exec rails console)
   case "$app" in
     portal) container=$PROJECT-portal-web-1 rails=(bin/rails console) ;;
     triage) container=$PROJECT-triage-zammad-railsserver-1 ;;
     malacky | trnava) container=$PROJECT-backoffice-$app-zammad-railsserver-1 ;;
-    *) die "console <id> [portal|triage|malacky|trnava]" ;;
+    *) die "console <id> <portal|triage|malacky|trnava>" ;;
   esac
   docker ps -q --filter "name=^$container\$" | grep -q . || die "$container is not running, see bin/preview list"
   exec docker exec -it "$container" "${rails[@]}"
@@ -680,8 +750,8 @@ case "$command" in
   up | reset | down) [ $# -eq 2 ] || usage; set_env "$2"; "$command" ;;
   check) [ $# -eq 2 ] || usage; set_env "$2"; check_name; check_limit ;;
   reconnect) connect_proxy; log "kamal-proxy is on the networks of: $(environments | xargs)" ;;
-  logs) [ $# -ge 2 ] || usage; set_env "$2"; ensure_compose; logs "${@:3}" ;;
-  console) [ $# -ge 2 ] || usage; set_env "$2"; console "${3:-}" ;;
+  logs) [ $# -ge 3 ] || usage; set_env "$2"; ensure_compose; logs "${@:3}" ;;
+  console) [ $# -eq 3 ] || usage; set_env "$2"; console "$3" ;;
   list) list ;;
   show) [ $# -eq 2 ] || usage; set_env "$2"; show ;;
   *) usage ;;

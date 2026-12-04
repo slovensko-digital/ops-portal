@@ -5,7 +5,7 @@ A preview environment runs on the dev server (`dev.slovensko.digital`, the stagi
 `bin/activate-seeded-municipalities`. A Backoffice's municipality becomes PRO, the others stay BASIC.
 
 Every PR in ops-portal gets one, `p<PR>`, and anybody with write access can start one by hand (see "By hand"). The PR's
-comment, or the summary of the run, has the links, the branches and the commits.
+comment, or the summary of the run, has the links, the branches and the commits, and how long the run took.
 
 | | URL |
 |---|---|
@@ -115,7 +115,8 @@ Two consequences:
 
 `.github/workflows/preview-environment.yml` checks out the repos, copies them to `~/previews/<name>/` on the server
 (user `kamal`, key `DEV_DEPLOY_KEY`, an organization secret) with `ci.env`, the secrets of the GitHub environment
-`preview`, then runs `PREVIEW_BACKOFFICES="malacky trnava" bin/preview up <name>`, which runs itself on the server.
+`preview`, and `source`, the run and the ref and commit of each app (`bin/preview list` and `show` print them), then
+runs `PREVIEW_BACKOFFICES="malacky trnava" bin/preview up <name>`, which runs itself on the server.
 `.github/workflows/preview.yml` runs it for the PRs, with their branches.
 
 - docker compose projects on one Docker network `preview-<name>`:
@@ -137,6 +138,9 @@ Two consequences:
   a Let's Encrypt certificate per host name. The wildcard DNS record `*.ops.dev.slovensko.digital` points to the
   server already.
 
+The run's log has a collapsible group for each phase of `bin/preview up` (building, starting, waiting, the activation,
+the routes), and how long each one took at the end.
+
 The images are built on the server and stay there, nothing is pushed to the registry. Docker's layer cache on the
 server makes a commit that changes no gems quick.
 
@@ -147,17 +151,17 @@ over ssh (`kamal@dev.slovensko.digital`, fixed in the script): you need ssh acce
 computer. The comment of each environment (or the summary of its run) has its commands.
 
 ```bash
-bin/preview list                           # the environments, at most 5
-bin/preview show p123                      # its apps with their links, memory, whether they run
+bin/preview list                           # the environments with their PR or workflow run, how many of 5 are taken
+bin/preview show p123                      # its PR or run, its apps with their links, memory, refs, whether they run
 bin/preview logs p123 triage               # portal, triage, malacky or trnava, the last 200 lines
 bin/preview logs p123 triage -f --since 10m   # follow them, the options of docker compose logs
 bin/preview logs p123 portal --tail all | grep Error
-bin/preview console p123 triage            # a Rails console, portal by default
+bin/preview console p123 triage            # a Rails console, portal, triage, malacky or trnava
 bin/preview down p123                      # e.g. an environment of a PR closed while CI was down
 bin/preview reconnect                      # the environments answer 502 after kamal-proxy was booted again
 ```
 
-It runs the script of your checkout on the server, the environment keeps running what its workflow copied there.
+`logs` and `console` need the app. It runs the script of your checkout on the server, the environment keeps running what its workflow copied there.
 
 ## On your computer
 
