@@ -27,6 +27,12 @@ seed_user(email: "novy@example.com", firstname: "Nový", lastname: "Používate�
 if ENV["DEFAULT_USER_EMAIL"].present?
   seed_user(email: ENV["DEFAULT_USER_EMAIL"], firstname: "Vývojár", lastname: "Portálu", municipality_name: "Bratislava")
 end
+# the admins (GoodJob, municipality boundaries), e.g. in the PR preview environments (preview/README.md): verified,
+# with the seeded password, their name from the email (jan.novak@ -> Jan Novak)
+ENV["ADMIN_EMAILS"].to_s.split(",").map(&:strip).select { _1.include?("@") }.each do |email|
+  firstname, lastname = email.split("@").first.split(/[._-]/, 2).map { _1.tr("._-", " ").split.map(&:capitalize).join(" ") }
+  seed_user(email: email, firstname: firstname, lastname: lastname.presence || "Admin", municipality_name: "Bratislava")
+end
 
 seed_user(
   email: "stare-mesto@example.com",

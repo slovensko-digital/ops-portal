@@ -41,6 +41,45 @@ module IssuesHelper
     [ issue.address_street.presence, issue.municipality_district&.name, issue.municipality&.name ].compact.join(", ")
   end
 
+  # Index only the whole list and single-locality lists; nobody searches for other combinations.
+  def issues_list_indexable?(selection)
+    selection.values.none? || selection.single_locality.present?
+  end
+
+  # Other filters, sort and tabs collapse into the list; only localities and page stay.
+  def issues_canonical_url(selection, page:)
+    issues_url(lokalita: selection.values.presence, page: (page if page.to_i > 1))
+  end
+
+  # "Bratislava" or "Petržalka – Bratislava".
+  def locality_name(locality)
+    case locality
+    when MunicipalityDistrict then "#{locality.name} – #{locality.municipality.name}"
+    else locality.name
+    end
+  end
+
+  def issues_list_title(locality)
+    locality ? "Podnety v lokalite #{locality_name(locality)}" : "Nahlásené dopyty"
+  end
+
+  def issues_list_description(locality, total:, resolved:)
+    where = "V lokalite #{locality_name(locality)}"
+
+    if total.zero?
+      t("issues/list.description.none", where:)
+    elsif resolved.zero?
+      t("issues/list.description.reported", where:, count: total, number: number_with_delimiter(total))
+    else
+      t("issues/list.description.resolved", where:, count: total, number: number_with_delimiter(total), resolved: number_with_delimiter(resolved))
+    end
+  end
+
+  # strip_tags returns escaped text; unescape it so it isn't escaped twice.
+  def issue_meta_description(issue)
+    truncate(CGI.unescapeHTML(strip_tags(issue.description)).squish, length: 155)
+  end
+
   # /dopyty with the current filters and params on top. :lokalita takes
   # municipalities and districts (one or a list) as well as values.
   def search_issues_path(params = {})

@@ -1,0 +1,83 @@
+name: Preview
+
+# PR preview environments, see preview/README.md. Every PR of an internal developer (or with the label "preview")
+# gets the environment p<PR> from .github/workflows/preview-environment.yml: the portal of the PR, Triage and the
+# Backoffice Malacky from the branch of the same name in their repos (main when there is none). A new commit updates it
+# and keeps its data, the label "preview-reset" wipes the data, closing the PR removes it. Links and status are in a
+# comment of the PR.
+
+on:
+  pull_request:
+    types: [opened, reopened, synchronize, labeled, closed]
+
+permissions:
+  contents: read
+  pull-requests: write
+
+jobs:
+  branches:
+    name: Pick the branches
+    # Not for PRs from forks: they get no secrets, and their code would run on the dev server. Not for other labels.
+    if: >-
+      github.event.pull_request.head.repo.full_name == github.repository
+      && (github.event.action == 'closed'
+          || ((contains(fromJSON('["OWNER","MEMBER","COLLABORATOR"]'), github.event.pull_request.author_association)
+               || contains(github.event.pull_request.labels.*.name, 'preview'))
+              && (github.event.action != 'labeled' || contains(fromJSON('["preview","preview-reset"]'), github.event.label.name))))
+    runs-on: ubuntu-latest
+    outputs:
+      triage: ${{ steps.branches.outputs.ops-triage-zammad }}
+      backoffice: ${{ steps.branches.outputs.ops-backoffice-saas }}
+      action: ${{ steps.action.outputs.action }}
+
+    steps:
+      - name: Pick the action
+        id: action
+        env:
+          EVENT: ${{ github.event.action }}
+          LABEL: ${{ github.event.label.name }}
+          GH_TOKEN: ${{ github.token }}
+          PR: ${{ github.event.pull_request.number }}
+        # A reset only while the PR still has the label: the reset removes it, a re-run of that run ("update it with new
+        # commits of Triage or the Backoffice" in the comment) only updates.
+        run: |
+          if [ "$EVENT" = closed ]; then echo action=down
+          elif [ "$EVENT" = labeled ] && [ "$LABEL" = preview-reset ] \
+            && gh pr view "$PR" -R "$GITHUB_REPOSITORY" --json labels -q '.labels[].name' | grep -qx preview-reset; then
+            echo action=reset
+          else echo action=up; fi >> "$GITHUB_OUTPUT"
+
+      - name: Pick the branches of Triage and the Backoffice
+        id: branches
+        if: github.event.action != 'closed'
+        env:
+          BRANCH: ${{ github.head_ref }}
+        run: |
+          for repo in ops-triage-zammad ops-backoffice-saas; do
+            if git ls-remote --exit-code --heads "https://github.com/slovensko-digital/$repo" "refs/heads/$BRANCH" >/dev/null; then
+              echo "$repo=$BRANCH" >> "$GITHUB_OUTPUT"
+            else
+              echo "$repo=main" >> "$GITHUB_OUTPUT"
+            fi
+          done
+
+      - name: Remove the label preview-reset
+        if: github.event.action == 'labeled' && github.event.label.name == 'preview-reset'
+        uses: actions/github-script@v8
+        with:
+          script: |
+            await github.rest.issues.removeLabel({ ...context.repo, issue_number: context.issue.number, name: 'preview-reset' })
+              .catch(() => {})
+
+  preview:
+    needs: branches
+    uses: ./.github/workflows/preview-environment.yml
+    secrets: inherit
+    with:
+      name: p${{ github.event.pull_request.number }}
+      action: ${{ needs.branches.outputs.action }}
+      portal: ${{ github.head_ref }}
+      triage: ${{ needs.branches.outputs.triage || 'main' }}
+      # one Backoffice by default
+      backoffice_malacky: ${{ needs.branches.outputs.backoffice || 'main' }}
+      pr: ${{ github.event.pull_request.number }}
