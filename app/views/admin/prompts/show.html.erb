@@ -33,7 +33,6 @@
       } if @prompt.checks_editor?) do %>
     <div class="prompt-label">
       <%= label_tag :prompt, "Prompt" %>
-      <span class="badge" data-prompt-playground-target="changed" hidden>Líši sa od publikovanej verzie</span>
       <% if @prompt.checks_editor? %>
         <div class="view-switch" role="group" aria-label="Zobrazenie promptu">
           <button type="button" aria-pressed="true" data-prompt-checks-target="checksButton" data-action="prompt-checks#showChecks"><%= lucide_icon("list-checks") %> Kontroly</button>
@@ -51,6 +50,7 @@
     <% end %>
 
     <div class="prompt-actions">
+      <div class="changed" data-prompt-playground-target="changed" hidden><span class="badge">Líši sa od publikovanej verzie</span></div>
       <button type="button" title="Načítať publikovanú verziu do poľa" data-action="prompt-playground#reset"><%= lucide_icon("rotate-ccw") %> Načítať publikovanú</button>
       <button type="button" title="Rozdiel oproti publikovanej verzii" data-action="prompt-playground#openDiff"><%= lucide_icon("file-diff") %> Rozdiel</button>
       <button type="button" data-action="prompt-playground#openSnapshots"><%= lucide_icon("history") %> Snapshoty</button>
