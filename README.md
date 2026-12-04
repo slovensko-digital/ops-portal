@@ -238,7 +238,8 @@ Docker memory: 3.6 GB used of 8.2 GB (about 1.5 GB per Zammad)
 ### reset
 
 Wipes Triage and every Backoffice with their volumes and databases, the portal's uploaded files (`storage/`), logs, `tmp/` and the
-portal database (`db:reset`), then gets everything ready like a first `up`. It asks first, `--yes` doesn't. Stop
+portal database (`db:reset`), then gets everything ready like a first `up`, with Triage and the Backoffices rebuilt
+from their checked out branches (`--build`). It asks first, `--yes` doesn't. Stop
 `bin/dev` first, `bin/ops` refuses while port 3000 is in use. Then run `bin/activate-seeded-municipalities` and
 `bin/dev`.
 

@@ -336,7 +336,8 @@ def reset(options)
   # db:seed:replant: replant truncates PostGIS's spatial_ref_sys, the boundary import then fails
   steps = {
     "portal" => [ [ [ "bin/rails", "log:clear", "tmp:clear" ], APP_ROOT ], [ [ "bin/rails", "db:reset" ], APP_ROOT ] ],
-    "triage" => [ triage_compose("down", "-v"), drop_database(TRIAGE_DATABASE), triage_compose("up", "-d") ]
+    # --build as for the Backoffices: the Zammad code is copied into the image, a reset must not keep an old one
+    "triage" => [ triage_compose("down", "-v"), drop_database(TRIAGE_DATABASE), triage_compose("up", "-d", "--build") ]
   }
   known_backoffices.each { steps[_1.instance] = [ backoffice_compose(_1, "down", "-v") ] }
   # also a new Backoffice's, a database may stay from before
