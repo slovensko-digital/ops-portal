@@ -34,8 +34,9 @@ module Ai
     validates :name, presence: true
 
     def self.sti_class_for(prompt_name)
-      Ai::Prompt::KINDS.fetch(prompt_name) { raise ActiveRecord::SubclassNotFound, "Unknown prompt #{prompt_name.inspect}" }
-        .fetch(:test_case_class).constantize
+      Ai::Prompt::KINDS.key?(prompt_name) or raise ActiveRecord::SubclassNotFound, "Unknown prompt #{prompt_name.inspect}"
+
+      Ai::Prompt.test_case_class(prompt_name)
     end
 
     def self.sti_name

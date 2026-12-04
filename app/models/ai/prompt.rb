@@ -41,6 +41,11 @@ module Ai
       end
     end
 
+    # The class name comes from KINDS, never from input; KeyError for a name not in it.
+    def self.test_case_class(name)
+      KINDS.fetch(name).fetch(:test_case_class).constantize
+    end
+
     def self.replace_placeholders(content)
       content.gsub("{{ CATEGORIES_TABLE }}") { generate_categories_table }
     end
@@ -72,7 +77,7 @@ module Ai
     end
 
     def test_case_class
-      KINDS.fetch(name).fetch(:test_case_class).constantize
+      self.class.test_case_class(name)
     end
 
     def test_cases
