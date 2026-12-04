@@ -7,6 +7,14 @@ module IssuesHelper
     !issue_preview?
   end
 
+  def can_vote_on_activity?(activity)
+    issue_actions_allowed? && !activity.authored_by?(current_user)
+  end
+
+  def activity_vote_disabled_reason(activity)
+    "Vlastný príspevok nemôžete hodnotiť." if activity.authored_by?(current_user)
+  end
+
   def can_edit_issue?(issue)
     issue_actions_allowed? && current_user.can_edit?(issue)
   end
@@ -33,12 +41,73 @@ module IssuesHelper
     [ issue.address_street.presence, issue.municipality_district&.name, issue.municipality&.name ].compact.join(", ")
   end
 
+  # Index only the whole list and single-locality lists; nobody searches for other combinations.
+  def issues_list_indexable?(selection)
+    selection.values.none? || selection.single_locality.present?
+  end
+
+  # Other filters, sort and tabs collapse into the list; only localities and page stay.
+  def issues_canonical_url(selection, page:)
+    issues_url(lokalita: selection.values.presence, page: (page if page.to_i > 1))
+  end
+
+  # "Bratislava" or "Petržalka – Bratislava".
+  def locality_name(locality)
+    case locality
+    when MunicipalityDistrict then "#{locality.name} – #{locality.municipality.name}"
+    else locality.name
+    end
+  end
+
+  def issues_list_title(locality)
+    locality ? "Podnety v lokalite #{locality_name(locality)}" : "Nahlásené dopyty"
+  end
+
+  def issues_list_description(locality, total:, resolved:)
+    where = "V lokalite #{locality_name(locality)}"
+
+    if total.zero?
+      t("issues/list.description.none", where:)
+    elsif resolved.zero?
+      t("issues/list.description.reported", where:, count: total, number: number_with_delimiter(total))
+    else
+      t("issues/list.description.resolved", where:, count: total, number: number_with_delimiter(total), resolved: number_with_delimiter(resolved))
+    end
+  end
+
+  # strip_tags returns escaped text; unescape it so it isn't escaped twice.
+  def issue_meta_description(issue)
+    truncate(CGI.unescapeHTML(strip_tags(issue.description)).squish, length: 155)
+  end
+
+  # /dopyty with the current filters and params on top. :lokalita takes
+  # municipalities and districts (one or a list) as well as values.
   def search_issues_path(params = {})
+    if params.key?(:lokalita)
+      params = params.merge(lokalita: Array(params[:lokalita]).map { SearchEngine::LocalitySelection.param(it) })
+    end
+
     if @search_results
       issues_path(@search_results.search_params.merge(params))
     else
       issues_path(params)
     end
+  end
+
+  # Keeps the current filters when a text search is submitted. A list param needs one
+  # name[] field per value: a single field would join the values with spaces.
+  def hidden_search_param_fields(except:)
+    return unless @search_results
+
+    fields = @search_results.search_params.except(except).compact.flat_map do |name, value|
+      if value.is_a?(Array)
+        value.map { |item| hidden_field_tag("#{name}[]", item, id: nil) }
+      else
+        hidden_field_tag(name, value, id: nil)
+      end
+    end
+
+    safe_join(fields)
   end
 
   def praise_image_tag(issue)

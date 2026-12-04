@@ -138,6 +138,7 @@ Rails.application.routes.draw do
   get "r/login", to:  redirect("/login")
   get "r/vsetky-podnety", to: redirect("/dopyty")
   get "r/ludia/:legacy_id" => "legacy/redirects#show_user", constraints: { legacy_id: /\d+/ }
+  get "r/podnety/:legacy_id(/*rest)" => "legacy/redirects#show_issue", constraints: { legacy_id: /\d+/ }
   get "r/:municipality_slug" => "legacy/redirects#index"
   get "r/:municipality_slug/vsetky-podnety" => "legacy/redirects#search_list"
   get "r/:municipality_slug/podnety/ulica/:legacy_id/*" => "legacy/redirects#search_street", constraints: { legacy_id: /\d+/ }
@@ -159,6 +160,11 @@ Rails.application.routes.draw do
   root "homepage#show"
 
   mount LetterOpenerWeb::Engine, at: "/letter_opener" if Rails.env.development?
+
+  if Rails.env.development?
+    get "explorations", to: redirect("/explorations/index.html")
+    mount Rack::Files.new(Rails.root.join("explorations"), "cache-control" => "no-store"), at: "/explorations"
+  end
 
   class GoodJobAdmin
     def self.matches?(request)

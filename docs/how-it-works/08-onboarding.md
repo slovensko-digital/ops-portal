@@ -52,8 +52,8 @@ What it doesn't handle:
 ### Locally: `EXISTING_MUNICIPALITY=1`
 
 The dev seeds create Banská Bystrica, Trnava, Nitra, Malacky and Pezinok and
-their RS inactive. `EXISTING_MUNICIPALITY=1` (development only, the task
-aborts elsewhere) activates such a municipality instead of refusing it:
+their RS inactive. `EXISTING_MUNICIPALITY=1` (development, or `SEED_SAMPLE_DATA=1`
+as in the PR preview environments, the task aborts elsewhere) activates such a municipality instead of refusing it:
 step A reuses the municipality and the RS named NAME, links the boundary to
 it, and sets the RS email to the first of USERS and `pro` false. The rest is
 the same. `BOUNDARY_ID` and `DISTRICT` default to the municipality's own. It
@@ -61,7 +61,7 @@ refuses an active or archived municipality, a missing or active RS, and an
 RS that already has a Triage user. The municipality's seeded issues are not
 sent to Triage.
 `bin/activate-seeded-municipalities` runs it for every seeded inactive
-municipality, see "Local Triage" in the README.
+municipality, see "Seeded data" in the README.
 
 ## PRO municipality: `responsible_subjects:activate_pro`
 
@@ -155,16 +155,26 @@ Stop the Backoffice after the downgrade.
 ### Locally
 
 `bin/activate-seeded-municipalities` activates Malacky with `activate_pro
-EXISTING_MUNICIPALITY=1` and, if asked, Trnava with `activate_basic` and then
-`upgrade_to_pro`, each with a Backoffice of `ops-backoffice-saas` `dev/up`, see
-"Local Backoffice" in the README.
+EXISTING_MUNICIPALITY=1` and Trnava with `activate_basic` and then
+`upgrade_to_pro`, each when its local Backoffice (`bin/ops`) answers, see
+"Seeded data" in the README. The seeds make every responsible subject BASIC,
+only these tasks make one PRO.
+
+## A volunteer leaves
+
+Their 700 triggers and tickets go to other volunteers with the Triage rake tasks
+[`ops:owner_handover`](https://github.com/slovensko-digital/ops-triage-zammad/blob/main/zammad/lib/tasks/ops/owner_handover.rake).
 
 ## Users across systems
 
 A user is created either in the portal (citizen registration) or in Triage
 (an agent adds them, e.g. when onboarding an RS). The portal sends a user to
 Triage on their first activity, and Triage sends changes back through the
-`user.updated` webhook → `Triage::UpdatePortalUserFromTriageJob`. There are no
+`user.updated` webhook → `Triage::UpdatePortalUserFromTriageJob`. Triage sends
+it when a user is created with an organization and on every save of a user,
+in the admin UI's user form or through the API. A user added to an
+organization through the organization's members, or by email domain, is not
+sent: they reach the portal only when they are saved again. There are no
 agreed rules for the resulting state of a user in both systems, so the table
 below describes what the code does today, gaps included. Deciding those rules
 is the epic [ops#1350](https://github.com/slovensko-digital/ops/issues/1350).

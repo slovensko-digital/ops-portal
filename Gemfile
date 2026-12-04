@@ -42,7 +42,8 @@ gem "bootsnap", require: false
 gem "thruster", require: false
 
 # Use Active Storage variants [https://guides.rubyonrails.org/active_storage_overview.html#transforming-images]
-gem "image_processing", "~> 1.2"
+gem "image_processing", "~> 2.2"
+gem "ruby-vips"
 
 gem "exif"
 
@@ -51,6 +52,9 @@ gem "zammad_api"
 gem "faraday-patron"
 gem "open-uri"
 gem "jwt"
+
+gem "sqlite3"
+gem "rubyzip", require: "zip"
 
 
 group :development, :test do
@@ -93,7 +97,7 @@ gem "rack-cors"
 gem "rodauth-rails", "~> 2.1"
 gem "rodauth-i18n"
 gem "rodauth-omniauth", "~> 0.6"
-gem "omniauth-facebook", "~> 10.0"
+gem "omniauth-facebook", "~> 11.0"
 gem "omniauth-google-oauth2", "~> 1.2"
 
 # Used by Rodauth. Enables Sequel to use Active Record's database connection
