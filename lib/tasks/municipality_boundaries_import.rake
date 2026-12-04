@@ -13,15 +13,22 @@ namespace :municipality_boundaries do
 
     imported = 0
     city_parts = Hash.new { |hash, key| hash[key] = [] }
+    batch = []
+    batch_size = 500
 
     ZbgisAdminBoundaries.each_municipality do |row|
       if (city = ZbgisAdminBoundaries.part_city(row.name, district_cities))
         city_parts[city] << row.wkb_hex
       else
-        import_boundary_wkb(nil, nil, row.wkb_hex, boundary_kind: "municipality")
+        batch << row.wkb_hex
         imported += 1
+        if batch.size == batch_size
+          import_boundaries_wkb(batch, boundary_kind: "municipality")
+          batch.clear
+        end
       end
     end
+    import_boundaries_wkb(batch, boundary_kind: "municipality")
 
     # Whole-city municipalities are split into city parts in ZBGIS,
     # the whole-city boundary is their union.
@@ -322,6 +329,25 @@ namespace :municipality_boundaries do
         wkb_hex
       ])
     )
+  end
+
+  # import_boundary_wkb without a municipality or district, for many boundaries in one INSERT: a statement per
+  # boundary made the import of all municipalities twice as slow
+  def import_boundaries_wkb(wkb_hexes, boundary_kind:)
+    return if wkb_hexes.empty?
+
+    # the hex strings go into the SQL as they are, validated
+    wkb_hexes.each { |hex| validate_wkb_hex!(hex) }
+    values = wkb_hexes.map { |hex| "('#{hex}')" }.join(", ")
+
+    sql = <<~SQL
+      INSERT INTO municipality_boundaries (municipality_id, municipality_district_id, boundary_kind, boundary, created_at, updated_at)
+      SELECT NULL, NULL, ?, ST_Force2D(ST_Transform(ST_SetSRID(ST_GeomFromWKB(decode(hex, 'hex')), #{ZbgisAdminBoundaries::SRID}), 4326)), NOW(), NOW()
+      FROM (VALUES #{values}) AS rows(hex)
+      ON CONFLICT DO NOTHING
+    SQL
+
+    ActiveRecord::Base.connection.execute(ActiveRecord::Base.sanitize_sql([ sql, boundary_kind ]))
   end
 
   def import_union_wkb(municipality_id, district_id, wkb_hexes, boundary_kind:)
