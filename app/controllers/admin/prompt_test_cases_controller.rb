@@ -57,6 +57,7 @@ class Admin::PromptTestCasesController < ApplicationController
 
   def set_prompt
     @prompt = Ai::Prompt.includes(:live_snapshot).find_by!(name: params[:prompt_name])
+    raise ActiveRecord::RecordNotFound unless @prompt.testable?
   end
 
   def set_test_case
@@ -64,9 +65,6 @@ class Admin::PromptTestCasesController < ApplicationController
   end
 
   def test_case_params
-    params.require(:ai_prompt_test_case).permit(:name, *@prompt.test_case_class.form_attributes).tap do |permitted|
-      # an empty file field keeps the photos the case has
-      permitted.delete(:photos) if permitted[:photos].blank?
-    end
+    params.require(:ai_prompt_test_case).permit(:name, *@prompt.test_case_class.form_attributes)
   end
 end

@@ -1,8 +1,0 @@
-<dt>Fotky</dt>
-<dd class="photos">
-  <% test_case.photos.each do |photo| %>
-    <%= image_tag photo.variant(:thumb), alt: "" %>
-  <% end %>
-</dd>
-<dt>Očakávané</dt>
-<dd><%= test_case.expected.any? ? test_case.expected.join(", ") : "žiadny návrh, fotky neukazujú problém" %></dd>

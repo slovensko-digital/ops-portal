@@ -33,11 +33,12 @@ module Ai
     end
 
     # The prompts the portal sends, in the order the playground lists them, with the class of their
-    # test cases. checks_editor: the playground can show the checks dictionary of the text as a list of
-    # checks and edit them one by one, it writes them back into the text.
+    # test cases; a prompt without one has no test cases (generatesuggestions: how to judge its suggestions
+    # is not settled yet). checks_editor: the playground can show the checks dictionary of the text as a list
+    # of checks and edit them one by one, it writes them back into the text.
     KINDS = {
       "generatechecks" => { label: "Kontroly podnetu", test_case_class: "Ai::PromptTestCases::IssueChecks", checks_editor: true },
-      "generatesuggestions" => { label: "Návrhy podnetu z fotiek", test_case_class: "Ai::PromptTestCases::DraftSuggestions" },
+      "generatesuggestions" => { label: "Návrhy podnetu z fotiek" },
       "moderatecomments" => { label: "Moderovanie komentárov", test_case_class: "Ai::PromptTestCases::CommentModeration" }
     }.freeze
 
@@ -67,9 +68,10 @@ module Ai
       end
     end
 
-    # The class name comes from KINDS, never from input; KeyError for a name not in it.
+    # The class name comes from KINDS, never from input; KeyError for a name not in it, nil for a prompt
+    # without test cases.
     def self.test_case_class(name)
-      KINDS.fetch(name).fetch(:test_case_class).constantize
+      KINDS.fetch(name)[:test_case_class]&.constantize
     end
 
     def self.replace_placeholders(content)
@@ -106,12 +108,16 @@ module Ai
       self.class.test_case_class(name)
     end
 
+    def testable?
+      test_case_class.present?
+    end
+
     def checks_editor?
       KINDS.fetch(name).fetch(:checks_editor, false)
     end
 
     def test_cases
-      test_case_class.order(:created_at)
+      testable? ? test_case_class.order(:created_at) : Ai::PromptTestCase.none
     end
 
     def content

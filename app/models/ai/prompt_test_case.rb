@@ -1,6 +1,7 @@
 # An input for a prompt and what the prompt is expected to return for it. Admins keep these in
 # the prompt playground to see how a prompt or model change affects them. Each prompt has its own
 # subclass in Ai::PromptTestCases, picked by prompt_name, which sends the request and judges the output.
+# A prompt without a subclass (Ai::Prompt::KINDS) has no test cases.
 # == Schema Information
 #
 # Table name: ai_prompt_test_cases
@@ -36,11 +37,11 @@ module Ai
     def self.sti_class_for(prompt_name)
       Ai::Prompt::KINDS.key?(prompt_name) or raise ActiveRecord::SubclassNotFound, "Unknown prompt #{prompt_name.inspect}"
 
-      Ai::Prompt.test_case_class(prompt_name)
+      Ai::Prompt.test_case_class(prompt_name) or raise ActiveRecord::SubclassNotFound, "Prompt #{prompt_name.inspect} has no test cases"
     end
 
     def self.sti_name
-      Ai::Prompt::KINDS.find { |_name, kind| kind.fetch(:test_case_class) == name }&.first || super
+      Ai::Prompt::KINDS.find { |_name, kind| kind[:test_case_class] == name }&.first || super
     end
 
     # the form param the subclass expects; the base class keeps it for all

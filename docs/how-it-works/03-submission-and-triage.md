@@ -149,14 +149,17 @@ changed it since the last publish (`draft_editor_ids`). The draft becomes a
 new version unless the newest version holds it. The draft stays, and nobody
 has changed it since that publish.
 
-Each prompt has its own kind of test case (`ai_prompt_test_cases`, one
+A prompt with test cases has its own kind of them (`ai_prompt_test_cases`, one
 `Ai::PromptTestCases` class per prompt), sent the way production sends it:
 
 | Prompt | Input | Passes when |
 |---|---|---|
 | `generatechecks` | title, description, address | the returned check titles are exactly the expected ones |
-| `generatesuggestions` | photos | every expected category or "category / subcategory" is among the suggestions; nothing expected means no suggestion |
 | `moderatecomments` | issue title and description, comment | not ok: every expected criterion scores above 0.5, others may too. Ok: no criterion above 0.5 and the comment is not hidden |
+
+`generatesuggestions` has no test cases (no class in `Ai::Prompt::KINDS`), as
+it is not settled how to judge its suggestions. Its page says so in place of
+the test cases; the draft, history and publishing work as for the others.
 
 A `generatechecks` case expects checks by their title, and the titles live in the
 draft, so they can change under the cases. The case form picks them with a

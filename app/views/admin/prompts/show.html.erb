@@ -30,7 +30,7 @@
      data-prompt-playground-user-id-value="<%= current_user.id if current_user.is_a?(User) %>"
      data-prompt-playground-draft-url-value="<%= admin_prompt_draft_path(@prompt) %>"
      data-prompt-playground-set-aside-url-value="<%= set_aside_admin_prompt_draft_path(@prompt) %>"
-     data-prompt-playground-test-runs-url-value="<%= admin_prompt_test_runs_path(@prompt) %>"
+     data-prompt-playground-test-runs-url-value="<%= admin_prompt_test_runs_path(@prompt) if @prompt.testable? %>"
      data-prompt-playground-storage-key-value="admin:prompt-playground:<%= @prompt.name %>"
      data-action="prompt-checks:confirm->prompt-playground#confirmRequested">
   <%= tag.section class: "panel prompt-panel", data: {
@@ -184,43 +184,54 @@
     <% end %>
   <% end %>
 
-  <section class="test-cases-column">
-    <div class="test-cases-header">
-      <div class="test-cases-title">
-        <h2>Testovacie prípady <span class="count" data-prompt-playground-target="count"><%= @test_cases.size %></span></h2>
-        <%= link_to new_admin_prompt_test_case_path(@prompt), class: "button push-right", data: { turbo_frame: "test_case_form" } do %>
-          <%= lucide_icon("plus") %> Pridať testovací prípad
-        <% end %>
-        <button type="button" class="primary" data-prompt-playground-target="runAll" data-action="prompt-playground#runAll"><%= lucide_icon("list-checks") %> Spustiť všetky testy</button>
+  <% if @prompt.testable? %>
+    <section class="test-cases-column">
+      <div class="test-cases-header">
+        <div class="test-cases-title">
+          <h2>Testovacie prípady <span class="count" data-prompt-playground-target="count"><%= @test_cases.size %></span></h2>
+          <%= link_to new_admin_prompt_test_case_path(@prompt), class: "button push-right", data: { turbo_frame: "test_case_form" } do %>
+            <%= lucide_icon("plus") %> Pridať testovací prípad
+          <% end %>
+          <button type="button" class="primary" data-prompt-playground-target="runAll" data-action="prompt-playground#runAll"><%= lucide_icon("list-checks") %> Spustiť všetky testy</button>
+        </div>
+        <div class="toolbar">
+          <label>
+            Model
+            <%= select_tag :model, gemini_model_options(@models),
+                           data: { prompt_playground_target: "model", action: "prompt-playground#saveModel" } %>
+          </label>
+          <details class="info-note">
+            <summary title="O cenách" aria-label="O cenách"><%= lucide_icon("info") %></summary>
+            <p class="hint">Ceny sú za 1M tokenov vstupu / výstupu (výstup vrátane premýšľania) podľa <%= link_to "cenníka Gemini API", "https://ai.google.dev/gemini-api/docs/pricing", target: "_blank", rel: "noopener" %>, uložené v config/gemini_prices.yml.</p>
+          </details>
+        </div>
+        <p class="summary" data-prompt-playground-target="summary"></p>
+        <p class="hint"><%= prompt_test_case_rule(@prompt) %></p>
       </div>
-      <div class="toolbar">
-        <label>
-          Model
-          <%= select_tag :model, gemini_model_options(@models),
-                         data: { prompt_playground_target: "model", action: "prompt-playground#saveModel" } %>
-        </label>
-        <details class="info-note">
-          <summary title="O cenách" aria-label="O cenách"><%= lucide_icon("info") %></summary>
-          <p class="hint">Ceny sú za 1M tokenov vstupu / výstupu (výstup vrátane premýšľania) podľa <%= link_to "cenníka Gemini API", "https://ai.google.dev/gemini-api/docs/pricing", target: "_blank", rel: "noopener" %>, uložené v config/gemini_prices.yml.</p>
-        </details>
+
+      <div id="test_cases" class="test-cases">
+        <%= render partial: "admin/prompt_test_cases/test_case", collection: @test_cases %>
       </div>
-      <p class="summary" data-prompt-playground-target="summary"></p>
-      <p class="hint"><%= prompt_test_case_rule(@prompt) %></p>
-    </div>
 
-    <div id="test_cases" class="test-cases">
-      <%= render partial: "admin/prompt_test_cases/test_case", collection: @test_cases %>
-    </div>
-
-    <% title = capture do %><span data-prompt-playground-target="testCaseTitle">Testovací prípad</span><% end %>
-    <% footer = capture do %>
-      <form method="dialog"><button>Zrušiť</button></form>
-      <button type="submit" form="test_case_fields" class="primary"><%= lucide_icon("save") %> Uložiť</button>
-    <% end %>
-    <%= render layout: "admin/modal", locals: { id: "test_case_dialog", title:, wide: true, footer:,
-                                                data: { prompt_playground_target: "testCaseDialog", action: "close->prompt-playground#clearTestCaseForm" } } do %>
-      <%= turbo_frame_tag "test_case_form", data: { prompt_playground_target: "testCaseFrame",
-                                                    action: "turbo:frame-load->prompt-playground#openTestCaseForm turbo:submit-end->prompt-playground#testCaseSaved" } %>
-    <% end %>
-  </section>
+      <% title = capture do %><span data-prompt-playground-target="testCaseTitle">Testovací prípad</span><% end %>
+      <% footer = capture do %>
+        <form method="dialog"><button>Zrušiť</button></form>
+        <button type="submit" form="test_case_fields" class="primary"><%= lucide_icon("save") %> Uložiť</button>
+      <% end %>
+      <%= render layout: "admin/modal", locals: { id: "test_case_dialog", title:, wide: true, footer:,
+                                                  data: { prompt_playground_target: "testCaseDialog", action: "close->prompt-playground#clearTestCaseForm" } } do %>
+        <%= turbo_frame_tag "test_case_form", data: { prompt_playground_target: "testCaseFrame",
+                                                      action: "turbo:frame-load->prompt-playground#openTestCaseForm turbo:submit-end->prompt-playground#testCaseSaved" } %>
+      <% end %>
+    </section>
+  <% else %>
+    <section class="test-cases-column">
+      <div class="test-cases-header">
+        <div class="test-cases-title">
+          <h2>Testovacie prípady</h2>
+        </div>
+        <p class="hint">Testovacie prípady pre tento prompt zatiaľ nie sú podporované.</p>
+      </div>
+    </section>
+  <% end %>
 </div>

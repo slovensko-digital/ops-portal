@@ -790,7 +790,7 @@ class Admin::PromptPlaygroundTest < ApplicationSystemTestCase
     assert_equal "other admin's prompt", Ai::Prompt.raw("generatechecks")
   end
 
-  test "admin switches between the prompts, each with its own test cases" do
+  test "admin switches between the prompts, each with its own test cases, the suggestions prompt has none" do
     login_as(@admin)
     visit_playground
 
@@ -803,6 +803,16 @@ class Admin::PromptPlaygroundTest < ApplicationSystemTestCase
     assert_field "Prompt", with: ai_prompt_snapshots(:moderatecomments_live).content
     assert_selector "article h3", text: ai_prompt_test_cases(:insult).name
     assert_no_selector "article h3", text: ai_prompt_test_cases(:parking).name
+
+    within(".prompt-tabs") { click_on "Návrhy podnetu z fotiek" }
+
+    assert_selector "h1", text: "Testovanie promptu: Návrhy podnetu z fotiek (generatesuggestions)"
+    assert_text "Testovacie prípady pre tento prompt zatiaľ nie sú podporované."
+    assert_no_link "Pridať testovací prípad"
+    assert_no_button "Spustiť všetky testy"
+    fill_in "Prompt", with: "Navrhni kategórie."
+    assert_draft_saved
+    assert_equal "Navrhni kategórie.", ai_prompts(:generatesuggestions).reload.draft_content
   end
 
   test "admin adds a moderation test case for a comment that is ok and runs the moderation cases" do
@@ -840,39 +850,6 @@ class Admin::PromptPlaygroundTest < ApplicationSystemTestCase
       end
       within(test_case(test_case)) { assert_text "✘ Neprešiel" }
       assert_text "Prešlo 1 z 3"
-    end
-  end
-
-  test "admin adds a suggestions test case with photos and the categories it expects" do
-    stub_request(:post, %r{/models/gemini-2\.5-flash:generateContent})
-      .to_return(body: file_fixture("webmock/gemini/suggestions-graffiti.json").read, headers: { "Content-Type" => "application/json" })
-    login_as(@admin)
-    visit_playground("generatesuggestions")
-
-    click_on "Pridať testovací prípad"
-    within("dialog[open]") do
-      fill_in "Názov testovacieho prípadu", with: "Strom"
-      click_on "Uložiť"
-
-      assert_text "Fotky sú povinné. Nahrajte aspoň jednu."
-
-      attach_file "Fotky", file_fixture("graffiti-with-geo.jpg")
-      check "Strom"
-      click_on "Uložiť"
-    end
-
-    assert_selector "article h3", text: "Strom"
-    test_case = Ai::PromptTestCase.find_by!(name: "Strom")
-    assert_equal [ "Zeleň a životné prostredie / Strom" ], test_case.expected
-    assert test_case.photos.attached?
-
-    within(test_case(test_case)) do
-      assert_selector "dd.photos img"
-      click_on "Spustiť"
-
-      assert_text "✘ Neprešiel"
-      assert_text "Poškodená rozvodná skriňa · Mobiliár / rozvodná skriňa / poškodená rozvodná skriňa"
-      assert_text "Chýbajú: Zeleň a životné prostredie / Strom"
     end
   end
 

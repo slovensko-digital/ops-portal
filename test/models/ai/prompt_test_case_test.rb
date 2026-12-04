@@ -15,8 +15,15 @@ class Ai::PromptTestCaseTest < ActiveSupport::TestCase
   test "is the test case class of its prompt" do
     assert_instance_of Ai::PromptTestCases::IssueChecks, ai_prompt_test_cases(:parking)
     assert_instance_of Ai::PromptTestCases::CommentModeration, ai_prompt_test_cases(:insult)
-    assert_instance_of Ai::PromptTestCases::DraftSuggestions, ai_prompts(:generatesuggestions).test_case_class.new
-    assert_equal "generatesuggestions", Ai::PromptTestCases::DraftSuggestions.new.prompt_name
+    assert_equal "moderatecomments", Ai::PromptTestCases::CommentModeration.new.prompt_name
+  end
+
+  test "a prompt without a test case class has no test cases" do
+    prompt = ai_prompts(:generatesuggestions)
+
+    assert_not prompt.testable?
+    assert_empty prompt.test_cases
+    assert_raises(ActiveRecord::SubclassNotFound) { Ai::PromptTestCase.new(prompt_name: "generatesuggestions") }
   end
 
   test "splits expected values given one per line and drops blanks and duplicates" do
@@ -140,34 +147,6 @@ class Ai::PromptTestCaseTest < ActiveSupport::TestCase
     test_case.expected = %w[rude]
     assert_not test_case.valid?
     assert_includes test_case.errors[:expected].join, "rude"
-  end
-
-  test "a suggestions case sends its photos and passes when the expected categories are among the suggestions" do
-    request_body = nil
-    stub_request(:post, @gemini_url)
-      .with { request_body = JSON.parse(it.body) }
-      .to_return(body: file_fixture("webmock/gemini/suggestions-graffiti.json").read, headers: { "Content-Type" => "application/json" })
-    test_case = Ai::PromptTestCases::DraftSuggestions.create!(
-      name: "Grafity",
-      photos: [ { io: file_fixture("graffiti-with-geo.jpg").open, filename: "graffiti.jpg", content_type: "image/jpeg" } ]
-    )
-
-    result = test_case.run(prompt: "prompt", model: "gemini-2.5-pro")
-
-    assert_equal "image/jpeg", request_body.dig("contents", 0, "parts", 1, "inline_data", "mime_type")
-    suggested = test_case.suggested(result.output)
-    assert suggested.any?
-    category = suggested.first.split(" / ").first
-
-    test_case.expected = [ suggested.first, category ]
-    assert_equal "pass", test_case.status(result)
-
-    test_case.expected = [ category, "Iná kategória / Iná podkategória" ]
-    assert_equal "fail", test_case.status(result)
-    assert_equal [ "Iná kategória / Iná podkategória" ], test_case.missing(result.output)
-
-    test_case.expected = []
-    assert_equal "fail", test_case.status(result), "expects no suggestion"
   end
 
   test "the seeded test cases expect only checks from the generatechecks prompt" do

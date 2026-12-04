@@ -29,6 +29,7 @@ class Admin::PromptTestRunsController < ApplicationController
 
   def set_prompt
     @prompt = Ai::Prompt.find_by!(name: params[:prompt_name])
+    raise ActiveRecord::RecordNotFound unless @prompt.testable?
   end
 
   def result_stream(result)

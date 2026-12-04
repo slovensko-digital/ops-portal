@@ -44,8 +44,9 @@ export default class extends Controller {
   connect() {
     this.draft = this.draftValue
     if (this.draft.content !== this.promptTarget.value) this.#show(this.draft.content)
+    // a prompt without test cases has no model to pick
     const { model } = this.#stored()
-    if (model && [...this.modelTarget.options].some(option => option.value === model)) this.modelTarget.value = model
+    if (this.hasModelTarget && model && [...this.modelTarget.options].some(option => option.value === model)) this.modelTarget.value = model
 
     this.conflict = null // the draft another admin saved, when this admin's save was refused
     this.saveFailed = false

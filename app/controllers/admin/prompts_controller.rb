@@ -1,6 +1,7 @@
-# The prompt playground: edits the shared draft of a prompt, runs its test cases against the draft and a
-# chosen Gemini model, keeps the history of the draft and publishes the draft as the live version production
-# sends. The draft is saved and polled by Admin::PromptDraftsController.
+# The prompt playground: edits the shared draft of a prompt, runs its test cases (a prompt that has them,
+# Ai::Prompt#testable?) against the draft and a chosen Gemini model, keeps the history of the draft and
+# publishes the draft as the live version production sends. The draft is saved and polled by
+# Admin::PromptDraftsController.
 class Admin::PromptsController < ApplicationController
   layout "admin"
 
@@ -14,7 +15,8 @@ class Admin::PromptsController < ApplicationController
 
   def show
     @prompts = Ai::Prompt.in_playground_order
-    @models = available_models
+    # the models a test runs on, only a prompt with test cases asks Gemini for them
+    @models = available_models if @prompt.testable?
     @test_cases = @prompt.test_cases
     @snapshots = @prompt.snapshots.includes(:author, :published_by).limit(SNAPSHOTS_SHOWN)
     # the pages a check of generatechecks may link to as More Info, the picker offers those about a kind of issue
