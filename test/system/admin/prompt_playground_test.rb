@@ -369,8 +369,6 @@ class Admin::PromptPlaygroundTest < ApplicationSystemTestCase
       assert_selector ".diff-add", text: "+ edited checks prompt"
       assert_selector ".diff-del", text: "- Title: Parkovanie"
       assert_selector ".diff-add", text: "+ Title: Zlé parkovanie"
-      # the checks are separated by ---, the one the text did not have is added
-      assert_selector ".diff-add", exact_text: "+ ---"
       fill_in "Čo sa zmenilo (nepovinné)", with: "premenované parkovanie"
       click_on "Publikovať"
     end
@@ -440,10 +438,10 @@ class Admin::PromptPlaygroundTest < ApplicationSystemTestCase
     assert_selector ".checks-header .count", text: "3"
     assert_check "Rozkopávka", "confirm"
 
-    vrak = "Title: Vrak\nInfo:\n```\nOdstránenie vraku môže trvať dlhšie.\n```\nAction: back\nRules:\n" \
+    vrak = "Title: Vrak\n\nInfo:\n```\nOdstránenie vraku môže trvať dlhšie.\n```\n\nAction: back\n\nRules:\n" \
            "- Podnet nahlasuje vrak vozidla.\n- Aj bez evidenčného čísla.\n"
     edited = written.sub(/Title: Vrak.*\z/m, "#{vrak}\n---\n\n" \
-                         "Title: Rozkopávka\nInfo:\n```\nRozkopávky povoľuje obec.\n```\nAction: confirm\nRules:\n- Podnet sa týka rozkopanej cesty.\n")
+                         "Title: Rozkopávka\n\nInfo:\n```\nRozkopávky povoľuje obec.\n```\n\nAction: confirm\n\nRules:\n- Podnet sa týka rozkopanej cesty.\n")
     within(test_case(:parking)) do
       click_on "Spustiť"
       assert_text "✔ Prešiel"
@@ -598,8 +596,9 @@ class Admin::PromptPlaygroundTest < ApplicationSystemTestCase
     assert_check "Autovrak", "confirm"
   end
 
-  test "a version the admin restores gets the --- lines between its checks, the published version is left as it is" do
-    Ai::PromptSnapshot.take(prompt_name: "generatechecks", content: @live.sub("checks prompt", "older prompt"), reason: "manual", note: "bez oddeľovačov")
+  test "a version the admin restores gets the --- lines between its checks and the blank lines between their fields" do
+    Ai::PromptSnapshot.take(prompt_name: "generatechecks", content: unwritten(@live.sub("checks prompt", "older prompt")), reason: "manual",
+                            note: "bez oddeľovačov")
     login_as(@admin)
     visit_playground
 
@@ -612,8 +611,9 @@ class Admin::PromptPlaygroundTest < ApplicationSystemTestCase
     assert_field "Úvod", with: "older prompt\n\n---"
     click_on "Nepublikované zmeny"
     within("dialog[open]") do
+      # written as the published version is, so only the intro differs from it
+      assert_selector ".diff .diff-add", count: 1
       assert_selector ".diff-add", text: "+ older prompt"
-      assert_selector ".diff-add", exact_text: "+ ---"
       click_on "Zavrieť"
     end
     click_on "Text"
@@ -624,6 +624,18 @@ class Admin::PromptPlaygroundTest < ApplicationSystemTestCase
 
     assert_field "Prompt", with: @live
     assert_no_text "Nepublikované zmeny"
+  end
+
+  test "the checks view writes a published version written otherwise apart, as a change of the draft" do
+    login_as(@admin)
+    publish_checks_prompt(unwritten(@live))
+    visit_playground
+
+    assert_text "Nepublikované zmeny"
+    assert_draft_saved
+    assert_equal @live, ai_prompts(:generatechecks).reload.draft_content
+    click_on "Markdown"
+    within(".markdown-view") { assert_selector "p", exact_text: "Action: confirm" }
   end
 
   test "admin sees what the wizard would not handle and that a text the checks view does not understand cannot be edited" do
@@ -642,7 +654,7 @@ class Admin::PromptPlaygroundTest < ApplicationSystemTestCase
     publish_checks_prompt(@live.sub("Rules:\n- Podnet nahlasuje vrak", "Severity: high\nRules:\n- Podnet nahlasuje vrak"))
     visit_playground
 
-    assert_text "Editor kontrol nerozumie riadku 19 v texte: „Severity: high“. Obnovte inú verziu z histórie alebo zahoďte zmeny."
+    assert_text "Editor kontrol nerozumie riadku 28 v texte: „Severity: high“. Obnovte inú verziu z histórie alebo zahoďte zmeny."
     assert_no_field "Úvod"
     assert_no_button "Pridať kontrolu"
 
@@ -668,6 +680,9 @@ class Admin::PromptPlaygroundTest < ApplicationSystemTestCase
       assert_selector "hr", count: 2
       assert_selector "h2", text: "Checks dictionary"
       assert_selector "pre code", text: "Nesprávne parkovanie nahláste priamo obecnej polícii."
+      # the view wrote the fields of the checks apart, so markdown does not join them into one paragraph
+      assert_selector "p", exact_text: "More Info: /podnet-tykajuci-sa-nespravneho-parkovania"
+      assert_selector "p", exact_text: "Action: back"
       assert_selector "li", text: "Podnet nahlasuje vrak vozidla."
     end
     assert_no_field "Prompt"
@@ -848,9 +863,15 @@ class Admin::PromptPlaygroundTest < ApplicationSystemTestCase
     refresh
   end
 
-  # The published checks prompt with the intro, as the checks view writes it: its checks separated by ---.
+  # The published checks prompt with the intro. It is written as the checks view writes it: its checks
+  # separated by ---, the fields of each by a blank line.
   def written(intro = "checks prompt\n\n---")
-    @live.sub("checks prompt\n\n---", intro).sub("\n\nTitle: Vrak", "\n\n---\n\nTitle: Vrak")
+    @live.sub("checks prompt\n\n---", intro)
+  end
+
+  # The checks prompt written as before the checks view: no --- between the checks, no blank lines between their fields.
+  def unwritten(content)
+    content.gsub(/\n\n(?=(?:Info|More Info|Action|Rules):)/, "\n").sub("\n---\n\nTitle: Vrak", "\nTitle: Vrak")
   end
 
   def publish_checks_prompt(content)

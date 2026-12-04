@@ -78,6 +78,10 @@ class Ai::PromptTest < ActiveSupport::TestCase
       assert_raises(Ai::Prompt::DraftConflict) { prompt.save_draft!("my draft", by: users(:one), version: 0) }
     end
     assert_equal "their draft", prompt.reload.draft_content
+    # the same text as the other admin saved is no conflict
+    assert_no_difference -> { prompt.reload.draft_version } do
+      prompt.save_draft!("their draft", by: users(:one), version: 0)
+    end
 
     prompt.save_draft!("my draft", by: users(:one), version: 1, keep_overwritten: true)
 

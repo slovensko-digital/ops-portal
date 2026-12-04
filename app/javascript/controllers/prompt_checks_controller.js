@@ -19,6 +19,8 @@ const SEPARATOR = /^---[ \t]*$/
 //
 // Writing the text, a check keeps the lines it has in it unless it was edited, so the diff
 // shows just what changed, and the checks are separated by a --- line, added where missing.
+// Its fields are separated by a blank line, added where missing too: markdown would join the
+// lines of the fields into one paragraph (the markdown view, prompt-views).
 //
 // A check in the dictionary, as the model reads it:
 //   Title: Vrak
@@ -43,12 +45,12 @@ export default class extends Controller {
   }
 
   // After every change of the text: an edit in this view, the draft put in the box (on load, after a restore,
-  // another admin's change). Any of them but the published version is written the way this view writes it,
-  // so the --- lines between the checks are there before the draft is saved. The published version is the
-  // text box's default value, as the page rendered it.
+  // another admin's change). Any of them, the published version too, is written the way this view writes it,
+  // so the --- lines between the checks and the blank lines between their fields are there before the draft
+  // is saved. A published version written otherwise becomes a change of the draft as the page loads.
   render() {
     const parsed = this.#parse()
-    if (!parsed.error && this.textTarget.value !== this.textTarget.defaultValue && this.#compose(parsed) !== this.textTarget.value) {
+    if (!parsed.error && this.#compose(parsed) !== this.textTarget.value) {
       this.#write(parsed) // renders again
       return
     }
@@ -143,7 +145,8 @@ export default class extends Controller {
   }
 
   #compose({ intro, headingLine, checks }) {
-    const dictionary = checks.map(check => (check.source ?? this.#lines(check)).join("\n")).join("\n\n---\n\n")
+    const dictionary = checks.map(check => (check.source ?? this.#fields(check)).map(lines => lines.join("\n")).join("\n\n"))
+      .join("\n\n---\n\n")
     return [...intro, headingLine, "", ...(checks.length > 0 ? [dictionary] : [])].join("\n") + "\n"
   }
 
@@ -247,15 +250,14 @@ export default class extends Controller {
     return Number(event.currentTarget.closest("[data-index]").dataset.index)
   }
 
-  // The lines of the check in the dictionary.
-  #lines(check) {
+  // The lines of each field of the check in the dictionary.
+  #fields(check) {
     return [
-      `Title: ${check.title}`,
-      "Info:", "```", ...check.info.split("\n"), "```",
-      ...(check.more_info.trim() ? [`More Info: ${check.more_info.trim()}`] : []),
-      `Action: ${check.action}`,
-      "Rules:",
-      ...this.#rules(check.rules).map(rule => `- ${rule}`)
+      [`Title: ${check.title}`],
+      ["Info:", "```", ...check.info.split("\n"), "```"],
+      ...(check.more_info.trim() ? [[`More Info: ${check.more_info.trim()}`]] : []),
+      [`Action: ${check.action}`],
+      ["Rules:", ...this.#rules(check.rules).map(rule => `- ${rule}`)]
     ]
   }
 
@@ -268,8 +270,8 @@ export default class extends Controller {
     return rules.split("\n").map(rule => rule.trim()).filter(Boolean)
   }
 
-  // The intro (its lines), the heading line and the checks, each with the lines it has in the text
-  // (source). error: why the view cannot show the checks. The text box is read-only, such a text
+  // The intro (its lines), the heading line and the checks, each with the lines of its fields it has in
+  // the text (source). error: why the view cannot show the checks. The text box is read-only, such a text
   // comes from a version in the history or a published version saved before.
   #parse() {
     const lines = this.textTarget.value.split("\n")
@@ -284,13 +286,14 @@ export default class extends Controller {
     while (i < lines.length) {
       const line = lines[i]
       const check = checks.at(-1)
+      const start = i
       let match
 
       if (line.trim() === "" || SEPARATOR.test(line)) {
         i++
         continue
       } else if ((match = line.match(/^Title:[ \t]*(.*?)[ \t]*$/))) {
-        checks.push({ title: match[1], info: "", more_info: "", action: "", rules: "", start: i })
+        checks.push({ title: match[1], info: "", more_info: "", action: "", rules: "", source: [] })
         i++
       } else if (!check) {
         return unknown(i)
@@ -310,10 +313,9 @@ export default class extends Controller {
       } else {
         return unknown(i)
       }
-      checks.at(-1).end = i
+      checks.at(-1).source.push(lines.slice(start, i))
     }
 
-    for (const check of checks) check.source = lines.slice(check.start, check.end)
     return result(null)
   }
 }

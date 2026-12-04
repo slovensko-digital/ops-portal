@@ -128,10 +128,14 @@ module Ai
     end
 
     # Saves the draft as the admin typed it. version: the draft_version the admin's change is based on.
-    # Raises DraftConflict when another admin saved the draft since, so it is not overwritten unseen.
+    # Raises DraftConflict when another admin saved the draft since, so it is not overwritten unseen, unless
+    # they saved the same text: the checks view writes a draft written otherwise the same way on every page.
     # keep_overwritten: the admin chose their change over the other admin's, that one goes to the history.
     def save_draft!(content, by:, version:, keep_overwritten: false)
       transaction do
+        lock!
+        return self if content == draft_content
+
         lock_draft!(version)
         record_draft!("conflict", by: draft_updated_by) if keep_overwritten
         write_draft!(content, by:)

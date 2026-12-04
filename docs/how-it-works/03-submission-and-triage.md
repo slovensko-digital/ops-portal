@@ -90,8 +90,11 @@ separated by `---` lines. The playground edits that prompt only in its
 edited in a modal. Its **Text** view is read-only. The view writes every edit
 into the text, so a check change is saved in the draft, tested, diffed and
 published like any other edit of the text. A check keeps its lines in the text unless it
-is edited, and the view puts the `---` line between checks where it is
-missing. The view lists what the wizard would not handle (a check without a
+is edited, and the view puts the `---` line between checks, and a blank line
+between the fields of a check (so markdown does not join them into one
+paragraph), where it is missing. It writes the published version that way too:
+one written otherwise becomes a change of the draft as the page loads, to be
+published. The view lists what the wizard would not handle (a check without a
 title, an action other than `back` or `confirm`, a title twice), and the publish
 modal repeats it, but it does not stop publishing. A text whose dictionary has
 a line the view does not understand (from an older version) cannot be edited:
@@ -116,8 +119,8 @@ flowchart LR
 
 The prompt box is the draft. The page saves it a second after the last
 keystroke (`Ai::Prompt#save_draft!`, `Admin::PromptDraftsController`), with
-the draft version it is based on. When another admin saved the draft since,
-the save is refused: the page shows who did and lets the admin keep their edit
+the draft version it is based on. When another admin saved another text in the
+draft since, the save is refused: the page shows who did and lets the admin keep their edit
 or take the saved draft, and the draft not kept goes to the history as
 **prepísaná pri súbehu**. Every 10 seconds the page polls the draft and the
 live version: another admin's change shows up in the box when the admin has
