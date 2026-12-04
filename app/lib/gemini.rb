@@ -46,7 +46,7 @@ class Gemini
   end
 
   def self.request(messages:, system_prompt:, response_schema: nil, model: DEFAULT_MODEL, timeout: 30)
-    raise ArgumentError, "Invalid Gemini model #{model.inspect}" unless model.to_s.match?(MODEL_FORMAT)
+    raise Error, "Invalid Gemini model #{model.inspect}" unless model.to_s.match?(MODEL_FORMAT)
 
     res = connection(timeout:).post("models/#{model}:generateContent") do |req|
       body = {

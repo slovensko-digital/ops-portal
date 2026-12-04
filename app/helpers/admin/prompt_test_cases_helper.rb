@@ -18,14 +18,6 @@ module Admin::PromptTestCasesHelper
     number_to_currency(amount, unit: "$", precision: 3, significant: true, strip_insignificant_zeros: true)
   end
 
-  def prompt_snapshot_label(snapshot)
-    [ l(snapshot.created_at, format: "%-d. %-m. %Y %H:%M"), snapshot.note ].compact.join(" · ")
-  end
-
-  def prompt_snapshot_publication(snapshot)
-    [ l(snapshot.published_at, format: "%-d. %-m. %Y %H:%M"), snapshot.published_by&.name, snapshot.note ].compact_blank.join(" · ")
-  end
-
   PROMPT_TEST_CASE_RULES = {
     "generatechecks" => "Test prejde, ak model vráti presne očakávané kontroly.",
     "generatesuggestions" => "Test prejde, ak sú očakávané kategórie medzi návrhmi, alebo model nič nenavrhne, ak sa nič neočakáva.",

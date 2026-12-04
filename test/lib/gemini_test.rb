@@ -71,7 +71,7 @@ class GeminiTest < ActiveSupport::TestCase
   end
 
   test "rejects a model name that is not a plain model id" do
-    assert_raises(ArgumentError) do
+    assert_raises(Gemini::Error) do
       Gemini.generate(messages: [ "data" ], system_prompt: "prompt", model: "../files")
     end
   end

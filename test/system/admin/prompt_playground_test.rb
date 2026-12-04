@@ -20,7 +20,7 @@ class Admin::PromptPlaygroundTest < ApplicationSystemTestCase
     WebMock.reset!
   end
 
-  test "admin runs the saved test cases against an edited prompt and another model" do
+  test "admin runs the saved test cases in the background against an edited prompt and another model" do
     request_bodies = []
     stub_request(:post, %r{/models/gemini-2\.5-pro:generateContent})
       .with {
@@ -40,16 +40,20 @@ class Admin::PromptPlaygroundTest < ApplicationSystemTestCase
 
     fill_in "Prompt", with: "edited\nprompt"
     select "gemini-2.5-pro · 1,25 $ / 10,00 $ za 1M tokenov", from: "Model"
-    click_on "Spustiť všetky testy"
+    # the job runs while the run is created, the page then gets its results by polling
+    perform_enqueued_jobs(only: Ai::RunPromptTestsJob) do
+      click_on "Spustiť všetky testy"
 
-    assert_button "Vyhodnocujú sa testy…", disabled: true
-    within(test_case(:parking)) { assert_selector ".result-running .spinner" }
+      assert_button "Vyhodnocujú sa testy…", disabled: true
+      within(test_case(:parking)) { assert_selector ".result-running .spinner" }
 
-    within(test_case(:parking)) { assert_text "✔ Prešiel" }
-    within(test_case(:pothole)) do
-      assert_text "✘ Neprešiel"
-      assert_text "Navyše: Parkovanie"
+      within(test_case(:parking)) { assert_text "✔ Prešiel" }
+      within(test_case(:pothole)) do
+        assert_text "✘ Neprešiel"
+        assert_text "Navyše: Parkovanie"
+      end
     end
+    assert_equal [ "edited\nprompt", "gemini-2.5-pro" ], Ai::PromptTestRun.last.then { [ it.content, it.model ] }
     assert_text "Prešlo 1 z 2 · cena 0,009 $ · ≈ 4,5 $ za 1 000 podnetov"
     within(test_case(:parking)) { assert_text "2 000 + 200 tokenov · 0,0045 $" }
     assert_text "Líši sa od publikovanej verzie"
@@ -84,11 +88,38 @@ class Admin::PromptPlaygroundTest < ApplicationSystemTestCase
     assert_no_selector "dialog[open]"
   end
 
+  test "admin runs at most three single test cases at a time, the others wait" do
+    2.times do |index|
+      Ai::PromptTestCases::IssueChecks.create!(name: "Ďalší prípad #{index}", title: "Auto", description: "Auto na chodníku.")
+    end
+    running = 0
+    most_running = 0
+    lock = Mutex.new
+    stub_request(:post, %r{/models/gemini-2\.5-flash:generateContent})
+      .with {
+        lock.synchronize { most_running = [ most_running, running += 1 ].max }
+        sleep 1
+        lock.synchronize { running -= 1 }
+      }
+      .to_return(body: file_fixture("webmock/gemini/checks-parking.json").read, headers: { "Content-Type" => "application/json" })
+    login_as(@admin)
+    visit_playground
+
+    all("article.test-case").each { |test_case| test_case.click_on "Spustiť" }
+
+    assert_selector ".result-running", count: 3
+    assert_selector ".result-waiting", count: 1, text: "Čaká, kým dobehnú spustené testy…"
+
+    assert_selector "[data-status]", count: 4
+    assert_no_selector ".result-waiting"
+    assert_equal 3, most_running
+  end
+
   test "admin sees the diff from the published prompt only after opening it" do
     login_as(@admin)
     visit_playground
 
-    fill_in "Prompt", with: @live.sub("Title: Vrak", "Title: Autovrak")
+    edit_check("Vrak") { fill_in "Názov kontroly", with: "Autovrak" }
 
     assert_no_selector ".diff-line"
 
@@ -276,9 +307,12 @@ class Admin::PromptPlaygroundTest < ApplicationSystemTestCase
       click_on "Zrušiť"
     end
 
-    fill_in "Prompt", with: @live.sub("Title: Vrak", "Title: Autovrak")
+    fill_in "Prompt", with: "edited checks prompt\n\n{{ CHECKS }}"
+    edit_check("Vrak") { fill_in "Názov kontroly", with: "Autovrak" }
     click_on "Publikovať…"
     within("dialog[open]") do
+      assert_selector ".diff-del", text: "- checks prompt"
+      assert_selector ".diff-add", text: "+ edited checks prompt"
       assert_selector ".diff-del", text: "- Title: Vrak"
       assert_selector ".diff-add", text: "+ Title: Autovrak"
       fill_in "Poznámka (nepovinné)", with: "premenovaný vrak"
@@ -286,7 +320,8 @@ class Admin::PromptPlaygroundTest < ApplicationSystemTestCase
     end
 
     assert_text "Prompt je publikovaný, produkcia ho posiela od teraz."
-    assert_field "Prompt", with: @live.sub("Title: Vrak", "Title: Autovrak")
+    assert_field "Prompt", with: "edited checks prompt\n\n{{ CHECKS }}"
+    assert_check "Autovrak", "confirm"
     assert_no_text "Líši sa od publikovanej verzie"
     assert_text "Publikovaná verzia: #{I18n.l(Time.current, format: "%-d. %-m. %Y")}"
     assert_text "Jozef Mokry · premenovaný vrak"
@@ -295,7 +330,143 @@ class Admin::PromptPlaygroundTest < ApplicationSystemTestCase
       assert_text "Publikovaná"
       assert_text "pri publikovaní · Jozef Mokry"
     end
-    assert_equal @live.sub("Title: Vrak", "Title: Autovrak"), Ai::Prompt.raw("generatechecks")
+    assert_equal [ "Parkovanie", "Autovrak" ], ai_prompts(:generatechecks).reload.live_snapshot.checks.pluck("title")
+    assert Ai::Prompt.raw("generatechecks").start_with?("edited checks prompt\n\nTitle: Parkovanie\n")
+  end
+
+  test "admin edits, adds and removes checks and the tests run with them" do
+    request_bodies = []
+    stub_request(:post, %r{/models/gemini-2\.5-flash:generateContent})
+      .with { request_bodies << JSON.parse(it.body) }
+      .to_return(body: file_fixture("webmock/gemini/checks-parking.json").read, headers: { "Content-Type" => "application/json" })
+    login_as(@admin)
+    visit_playground
+
+    assert_selector ".checks-header .count", text: "2"
+    assert_check "Parkovanie", "back"
+    assert_check "Vrak", "confirm"
+
+    within(check_row("Vrak")) { click_on "Upraviť" }
+    within("dialog[open]") do
+      assert_selector "h2", text: "Upraviť kontrolu: Vrak"
+      fill_in "Názov kontroly", with: "Autovrak"
+      click_on "Zrušiť"
+    end
+    assert_check "Vrak", "confirm"
+    assert_no_text "Líši sa od publikovanej verzie"
+
+    edit_check("Vrak") do
+      assert_field "Info pre občana", with: "Odstránenie vraku môže trvať dlhšie."
+      fill_in "Pravidlá", with: "Podnet nahlasuje vrak vozidla.\nAj bez evidenčného čísla."
+      select "back: občan musí podnet upraviť", from: "Akcia"
+    end
+    assert_check "Vrak", "back"
+    within(check_row("Vrak")) { assert_text "Podnet nahlasuje vrak vozidla. · Aj bez evidenčného čísla." }
+    assert_text "Líši sa od publikovanej verzie"
+
+    click_on "Pridať kontrolu"
+    within("dialog[open]") do
+      assert_selector "h2", text: "Nová kontrola"
+      assert_select "Akcia", selected: "confirm: občan potvrdí a pokračuje"
+      click_on "Uložiť"
+
+      # the title is required
+      fill_in "Názov kontroly", with: "Rozkopávka"
+      fill_in "Info pre občana", with: "Rozkopávky povoľuje obec."
+      fill_in "Pravidlá", with: "Podnet sa týka rozkopanej cesty."
+      click_on "Uložiť"
+    end
+    assert_no_selector "dialog[open]"
+    assert_selector ".checks-header .count", text: "3"
+    assert_check "Rozkopávka", "confirm"
+
+    within(test_case(:parking)) do
+      click_on "Spustiť"
+      assert_text "✔ Prešiel"
+    end
+    prompt = request_bodies.last.dig("system_instruction", "parts", 0, "text")
+    assert_includes prompt, "Title: Vrak\nInfo:\n```\nOdstránenie vraku môže trvať dlhšie.\n```\nAction: back\nRules:\n" \
+                            "- Podnet nahlasuje vrak vozidla.\n- Aj bez evidenčného čísla.\n\n" \
+                            "Title: Rozkopávka\nInfo:\n```\nRozkopávky povoľuje obec.\n```\nAction: confirm\nRules:\n- Podnet sa týka rozkopanej cesty."
+
+    refresh
+
+    assert_selector ".checks-header .count", text: "3"
+    assert_check "Vrak", "back"
+
+    within(check_row("Rozkopávka")) { click_on "Odstrániť" }
+    within("dialog[open]") do
+      assert_text "Naozaj odstrániť kontrolu Rozkopávka?"
+      click_on "Zmazať"
+    end
+
+    assert_selector ".checks-header .count", text: "2"
+    assert_no_selector ".check-title", text: "Rozkopávka"
+  end
+
+  test "admin goes back to the checks of a snapshot" do
+    login_as(@admin)
+    visit_playground
+
+    edit_check("Vrak") { fill_in "Názov kontroly", with: "Autovrak" }
+    click_on "Snapshoty"
+    within(snapshots_dialog) do
+      click_on "Vytvoriť snapshot"
+      within("#prompt_snapshots") { assert_text "ručne · Jozef Mokry · 359 zn. · 2 kontrol" }
+      click_on "Zavrieť"
+    end
+    assert_equal [ "Parkovanie", "Autovrak" ], Ai::PromptSnapshot.last.checks.pluck("title")
+
+    within(check_row("Parkovanie")) { click_on "Odstrániť" }
+    within("dialog[open]") { click_on "Zmazať" }
+    click_on "Snapshoty"
+    within(first("#prompt_snapshots li")) { click_on "Porovnať / obnoviť" }
+    within(snapshot_dialog) do
+      assert_selector ".diff-add", text: "+ Title: Parkovanie"
+      click_on "Obnoviť tento snapshot"
+    end
+
+    assert_no_selector "dialog[open]"
+    assert_selector ".checks-header .count", text: "2"
+    assert_check "Parkovanie", "back"
+    assert_check "Autovrak", "confirm"
+  end
+
+  test "admin's publish is refused when the prompt has no place for the checks" do
+    login_as(@admin)
+    visit_playground
+
+    assert_no_text "Prompt neobsahuje {{ CHECKS }}"
+    fill_in "Prompt", with: "checks prompt without the placeholder"
+    assert_text "Prompt neobsahuje {{ CHECKS }}, kontroly sa doň nevložia."
+
+    click_on "Publikovať…"
+    within("dialog[open]") { click_on "Publikovať" }
+
+    assert_text "Prompt nie je publikovaný: Prompt neobsahuje {{ CHECKS }}, kontroly by sa doň nevložili."
+    assert_field "Prompt", with: "checks prompt without the placeholder"
+    assert_equal ai_prompt_snapshots(:generatechecks_live), ai_prompts(:generatechecks).reload.live_snapshot
+  end
+
+  test "admin's publish is refused when another version was published since the page was loaded" do
+    login_as(@admin)
+    visit_playground
+    fill_in "Prompt", with: "my prompt"
+    prompt = ai_prompts(:generatechecks)
+    prompt.publish!("other admin's prompt", by: users(:two), based_on: prompt.live_snapshot_id)
+
+    click_on "Publikovať…"
+    within("dialog[open]") { click_on "Publikovať" }
+
+    assert_text "Prompt nie je publikovaný: medzitým niekto publikoval inú verziu."
+    assert_field "Prompt", with: "my prompt"
+    assert_text "Líši sa od publikovanej verzie"
+    click_on "Rozdiel"
+    within("dialog[open]") do
+      assert_selector ".diff-del", text: "- other admin's prompt"
+      assert_selector ".diff-add", text: "+ my prompt"
+    end
+    assert_equal "other admin's prompt", Ai::Prompt.raw("generatechecks")
   end
 
   test "admin switches between the prompts, each with its own test cases" do
@@ -338,15 +509,17 @@ class Admin::PromptPlaygroundTest < ApplicationSystemTestCase
     assert_equal [ { "comment_text" => "Ďakujeme za rýchlu opravu.", "issue_title" => "", "issue_description" => "" }, [] ], [ test_case.input, test_case.expected ]
     within(test_case(test_case)) { assert_selector "dd", text: "v poriadku" }
 
-    click_on "Spustiť všetky testy"
+    perform_enqueued_jobs(only: Ai::RunPromptTestsJob) do
+      click_on "Spustiť všetky testy"
 
-    within(test_case(:insult)) do
-      assert_text "✔ Prešiel"
-      assert_selector ".flagged", text: "urážlivý: 0,9"
-      assert_text "komentár by sa skryl"
+      within(test_case(:insult)) do
+        assert_text "✔ Prešiel"
+        assert_selector ".flagged", text: "urážlivý: 0,9"
+        assert_text "komentár by sa skryl"
+      end
+      within(test_case(test_case)) { assert_text "✘ Neprešiel" }
+      assert_text "Prešlo 1 z 3"
     end
-    within(test_case(test_case)) { assert_text "✘ Neprešiel" }
-    assert_text "Prešlo 1 z 3"
   end
 
   test "admin adds a suggestions test case with photos and the categories it expects" do
@@ -405,6 +578,24 @@ class Admin::PromptPlaygroundTest < ApplicationSystemTestCase
     visit admin_prompt_path(prompt_name)
     execute_script "localStorage.clear()"
     refresh
+  end
+
+  def check_row(title)
+    find(".check-title", exact_text: title).ancestor(".check")
+  end
+
+  def assert_check(title, action)
+    within(check_row(title)) { assert_selector ".check-action", exact_text: action }
+  end
+
+  # Edits the check in the check modal with the block, then saves it.
+  def edit_check(title)
+    within(check_row(title)) { click_on "Upraviť" }
+    within("dialog[open]") do
+      yield
+      click_on "Uložiť"
+    end
+    assert_no_selector "dialog[open]"
   end
 
   def snapshots_dialog

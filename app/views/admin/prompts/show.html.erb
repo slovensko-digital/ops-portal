@@ -14,12 +14,16 @@
 <% if notice %>
   <p class="flash" role="status"><%= notice %></p>
 <% end %>
+<% if alert %>
+  <p class="flash flash-alert" role="alert"><%= alert %></p>
+<% end %>
 
 <div class="admin-main playground"
      data-controller="prompt-playground"
-     data-prompt-playground-original-value="<%= live.content %>"
-     data-prompt-playground-latest-snapshot-value="<%= @snapshots.first&.content %>"
+     data-prompt-playground-original-value="<%= prompt_version_json(live) %>"
+     <% if @snapshots.any? %>data-prompt-playground-latest-snapshot-value="<%= prompt_version_json(@snapshots.first) %>"<% end %>
      data-prompt-playground-snapshots-url-value="<%= admin_prompt_snapshots_path(@prompt) %>"
+     data-prompt-playground-test-runs-url-value="<%= admin_prompt_test_runs_path(@prompt) %>"
      data-prompt-playground-storage-key-value="admin:prompt-playground:<%= @prompt.name %>">
   <section class="panel prompt-panel">
     <div class="prompt-label">
@@ -29,6 +33,48 @@
     </div>
     <%= text_area_tag :prompt, live.content, class: "prompt-textarea", spellcheck: false,
                       data: { prompt_playground_target: "prompt", action: "prompt-playground#save" } %>
+
+    <% if @prompt.checks? %>
+      <p class="flash flash-alert" data-prompt-playground-target="placeholderWarning" hidden>
+        Prompt neobsahuje <%= Ai::PromptCheck::PLACEHOLDER %>, kontroly sa doň nevložia.
+      </p>
+      <section class="checks-editor" aria-labelledby="checks_heading">
+        <div class="checks-header">
+          <h2 id="checks_heading">Kontroly <span class="count" data-prompt-playground-target="checksCount"></span></h2>
+          <button type="button" class="push-right" data-action="prompt-playground#addCheck"><%= lucide_icon("plus") %> Pridať kontrolu</button>
+        </div>
+        <p class="hint">Vložia sa do promptu na miesto <%= Ai::PromptCheck::PLACEHOLDER %>. Ukladajú sa a publikujú spolu s promptom.</p>
+        <ol class="check-list" data-prompt-playground-target="checkList"></ol>
+        <template data-prompt-playground-target="checkTemplate"><%= render "check" %></template>
+      </section>
+
+      <% title = capture do %><span data-prompt-playground-target="checkDialogTitle">Kontrola</span><% end %>
+      <% footer = capture do %>
+        <form method="dialog"><button>Zrušiť</button></form>
+        <button type="submit" form="check_fields" class="primary"><%= lucide_icon("save") %> Uložiť</button>
+      <% end %>
+      <%= render layout: "admin/modal", locals: { id: "check_dialog", title:, wide: true, footer:, data: { prompt_playground_target: "checkDialog" } } do %>
+        <%= form_with url: "#", id: "check_fields", data: { prompt_playground_target: "checkForm", action: "submit->prompt-playground#saveCheck" } do |f| %>
+          <%= f.label :title, "Názov kontroly", for: "check_title" %>
+          <%= f.text_field :title, id: "check_title", required: true %>
+          <p class="hint">Model ním kontrolu vráti, testovacie prípady ho očakávajú.</p>
+
+          <%= f.label :action, "Akcia", for: "check_action" %>
+          <%= f.select :action, [ [ "back: občan musí podnet upraviť", "back" ], [ "confirm: občan potvrdí a pokračuje", "confirm" ] ], {}, id: "check_action" %>
+
+          <%= f.label :rules, "Pravidlá", for: "check_rules" %>
+          <%= f.text_area :rules, id: "check_rules", rows: 3 %>
+          <p class="hint">Podľa nich model rozhodne, či kontrola platí. Jedno na riadok, občan ich nevidí.</p>
+
+          <%= f.label :info, "Info pre občana", for: "check_info" %>
+          <%= f.text_area :info, id: "check_info", rows: 8 %>
+
+          <%= f.label :more_info, "Viac info", for: "check_more_info" %>
+          <%= f.text_field :more_info, id: "check_more_info" %>
+          <p class="hint">Odkaz na stránku s podrobnosťami, napr. /podnet-tykajuci-sa-vraku.</p>
+        <% end %>
+      <% end %>
+    <% end %>
 
     <div class="prompt-actions">
       <button type="button" title="Načítať publikovanú verziu do poľa" data-action="prompt-playground#reset"><%= lucide_icon("rotate-ccw") %> Načítať publikovanú</button>
@@ -70,6 +116,8 @@
       <pre class="diff" data-prompt-playground-target="publishDiff"></pre>
       <%= form_with url: publish_admin_prompt_path(@prompt), id: "publish_form" do |f| %>
         <%= f.hidden_field :content, value: "", data: { prompt_playground_target: "publishContent" } %>
+        <%= f.hidden_field :checks, value: "[]", data: { prompt_playground_target: "publishChecks" } %>
+        <%= f.hidden_field :based_on, value: live.id %>
       <% end %>
     <% end %>
 

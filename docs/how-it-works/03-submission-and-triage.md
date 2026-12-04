@@ -77,19 +77,30 @@ The portal sends three prompts to Gemini: `generatechecks` and
 ([06](06-comments-likes-routing.md#comment-moderation-ai)). They are stored
 in the portal: each version is a snapshot (`ai_prompt_snapshots`), and the
 prompt (`ai_prompts`) points to the **live** one, which `Ai::Prompt.get` returns
-with `{{ CATEGORIES_TABLE }}` filled in. Until 2026-12 they were pages in the
+with `{{ CHECKS }}` and `{{ CATEGORIES_TABLE }}` filled in. Until 2026-12 they were pages in the
 forum's AI category. The `ImportAiPromptsFromCms` migration published each
 page's content as the first live version. The pages are still on the forum
 but nothing reads them.
+
+The checks of `generatechecks` (title, info and link for the citizen, action,
+rules for the model) are not in its text: each snapshot keeps them in its
+`checks` column and the text has `{{ CHECKS }}` where `Ai::PromptCheck` writes
+them as the checks dictionary the model reads. A version is the text and its
+checks: they are snapshotted, tested and published together, and a check
+change reaches production only when it is published. Publishing refuses a check
+without a title or with an action other than `back` or `confirm`, and checks
+when the text has no `{{ CHECKS }}`. The `MoveGeneratechecksChecksToSnapshotChecks`
+migration moved the dictionary of the existing snapshots to their checks.
 
 Admins edit the prompts at `/admin/prompt_playground/<prompt>`:
 
 ```mermaid
 flowchart LR
-  A[Edit the prompt<br/>kept in the browser] --> B[Run the test cases<br/>with a chosen model]
+  A[Edit the prompt and its checks<br/>kept in the browser] --> B[Run the test cases<br/>with a chosen model]
   B --> A
+  B -.all cases.-> J[Ai::RunPromptTestsJob<br/>the page polls the results]
   A --> C[Snapshot<br/>manual, every 5 min, before a reload or revert]
-  A --> D[Publikovať: diff, note, confirm]
+  A --> D[Publikovať: diff, note, confirm<br/>refused when another version was published since]
   D --> E[Snapshot published,<br/>becomes the live version]
   E --> F[Jobs send it from the next request]
 ```
@@ -102,6 +113,20 @@ Each prompt has its own kind of test case (`ai_prompt_test_cases`, one
 | `generatechecks` | title, description, address | the returned check titles are exactly the expected ones |
 | `generatesuggestions` | photos | every expected category or "category / subcategory" is among the suggestions; nothing expected means no suggestion |
 | `moderatecomments` | issue title and description, comment | not ok: every expected criterion scores above 0.5, others may too. Ok: no criterion above 0.5 and the comment is not hidden |
+
+**Spustiť** on a case runs it in the request; a page runs at most 3 at a
+time, the others wait, so the playground leaves the web server's threads to
+the portal. **Spustiť všetky testy** runs every case in the background: it
+creates a run (`ai_prompt_test_runs`) with an unfinished result per case
+(`ai_prompt_test_results`) and enqueues `Ai::RunPromptTestsJob`. The job runs
+4 cases at a time and saves each result as it finishes. The page polls the
+run every second and shows the new results. A result still missing after
+30 minutes is given up as an error. Runs older than a day are deleted when a
+new one starts.
+
+**Publikovať** sends the id of the live version the page was loaded with. When
+another admin published a version since, the publish is refused, and the page
+shows the edited prompt against the new live version.
 
 Only the prompt text is published: the model stays `Gemini::DEFAULT_MODEL`
 in code.

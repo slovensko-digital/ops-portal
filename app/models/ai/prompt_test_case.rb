@@ -6,10 +6,10 @@
 # Table name: ai_prompt_test_cases
 #
 #  id          :bigint           not null, primary key
+#  prompt_name :string           not null
 #  expected    :string           default([]), not null, is an Array
 #  input       :jsonb            not null
 #  name        :string           not null
-#  prompt_name :string           not null
 #  created_at  :datetime         not null
 #  updated_at  :datetime         not null
 #
@@ -59,7 +59,7 @@ module Ai
       response = request(system_prompt: Ai::Prompt.replace_placeholders(prompt), model:, timeout: RUN_TIMEOUT)
 
       Result.new(output: response.result, usage: response.usage, model:, duration: elapsed_since(started_at))
-    rescue Gemini::Error, Faraday::Error, ArgumentError => e
+    rescue Gemini::Error, Faraday::Error => e
       Result.new(error: e.message, model:, duration: elapsed_since(started_at))
     end
 

@@ -5,7 +5,7 @@
       <span class="badge badge-live">Publikovaná</span>
     <% end %>
     <div class="hint">
-      <%= snapshot.reason_label %><% if snapshot.author %> · <%= snapshot.author.name %><% end %> · <%= number_with_delimiter(snapshot.content.length) %> zn.
+      <%= snapshot.reason_label %><% if snapshot.author %> · <%= snapshot.author.name %><% end %> · <%= number_with_delimiter(snapshot.text.length) %> zn.<% if prompt.checks? %> · <%= snapshot.checks.size %> kontrol<% end %>
       <% if snapshot.published? %> · publikovaná <%= prompt_snapshot_publication(snapshot) %><% end %>
     </div>
   </div>

@@ -10,6 +10,7 @@ class Admin::PromptSnapshotsController < ApplicationController
       prompt_name: @prompt.name,
       # browsers send textarea newlines as CRLF in form data, the prompt box uses LF
       content: params.require(:content).gsub("\r\n", "\n"),
+      checks: Ai::PromptCheck.from_param(params[:checks]),
       reason:,
       note: params[:note],
       author: (current_user if current_user.is_a?(User))
@@ -22,7 +23,7 @@ class Admin::PromptSnapshotsController < ApplicationController
   def show
     snapshot = @prompt.snapshots.find(params[:id])
 
-    render json: { content: snapshot.content, label: helpers.prompt_snapshot_label(snapshot) }
+    render json: { content: snapshot.content, checks: snapshot.checks, label: helpers.prompt_snapshot_label(snapshot) }
   end
 
   private
