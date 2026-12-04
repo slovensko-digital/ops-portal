@@ -271,7 +271,7 @@ jobs:
         if: always()
         uses: actions/github-script@v8
         env:
-          STATUS: ${{ cancelled() && 'cancelled' || inputs.action == 'down' && (steps.preview.outcome == 'success' && 'removed' || 'failed') || (steps.preview.outcome == 'success' && 'ready' || 'failed') }}
+          STATUS: ${{ job.status == 'cancelled' && 'cancelled' || inputs.action == 'down' && (steps.preview.outcome == 'success' && 'removed' || 'failed') || (steps.preview.outcome == 'success' && 'ready' || 'failed') }}
           PR: ${{ inputs.pr }}
           APPS: ${{ toJSON(inputs) }}
           COMMITS: ${{ toJSON(steps.commits.outputs) }}
