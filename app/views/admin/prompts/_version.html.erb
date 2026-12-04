@@ -1,0 +1,15 @@
+<%# A version in the history dialog of the playground. prompt-playground shows the selected one beside the list. %>
+<li id="<%= dom_id(version) %>" class="version-item" data-prompt-playground-target="versionRow"
+    data-version-id="<%= version.id %>" data-url="<%= admin_prompt_version_path(prompt, version) %>">
+  <button type="button" class="version" data-action="prompt-playground#selectVersion">
+    <span class="version-title">
+      <strong data-version-label><%= prompt_version_label(version) %></strong>
+      <% if version == prompt.live_version %>
+        <span class="badge badge-live">Publikovaná</span>
+      <% end %>
+    </span>
+    <span class="hint" data-version-meta>
+      <%= version.origin_label %><% if version.author %> · <%= version.author.name %><% end %> · <%= number_with_delimiter(version.content.length) %> zn.<% if version.last_publication %> · publikovaná <%= prompt_publication_label(version.last_publication) %><% end %>
+    </span>
+  </button>
+</li>

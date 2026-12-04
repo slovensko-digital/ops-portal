@@ -1,6 +1,5 @@
-# Moves the AI prompts from the CMS on the forum to the portal: each one becomes a prompt with a
-# published snapshot of its current CMS version, which is its draft too. The CMS pages are kept, they are
-# deleted later.
+# Moves the AI prompts from the CMS on the forum to the portal: each one becomes a prompt whose current
+# CMS text is its first version, published, and its draft. The CMS pages are kept, they are deleted later.
 #
 # Self-contained (its own record classes, no app models) so it keeps working when the models change.
 # A prompt that already exists is skipped. Where the CMS page is missing (a local database without
@@ -12,12 +11,20 @@ class ImportAiPromptsFromCms < ActiveRecord::Migration[8.1]
     self.table_name = "cms_pages"
   end
 
-  class Snapshot < ActiveRecord::Base
-    self.table_name = "ai_prompt_snapshots"
-  end
-
   class Prompt < ActiveRecord::Base
     self.table_name = "ai_prompts"
+  end
+
+  class Draft < ActiveRecord::Base
+    self.table_name = "ai_prompt_drafts"
+  end
+
+  class Version < ActiveRecord::Base
+    self.table_name = "ai_prompt_versions"
+  end
+
+  class Publication < ActiveRecord::Base
+    self.table_name = "ai_prompt_publications"
   end
 
   def up
@@ -25,9 +32,10 @@ class ImportAiPromptsFromCms < ActiveRecord::Migration[8.1]
       next if Prompt.exists?(name:)
 
       content, note = content_for(name)
-      now = Time.current
-      prompt = Prompt.create!(name:, draft_content: content)
-      Snapshot.create!(prompt_id: prompt.id, content:, reason: "imported", note:, published_at: now)
+      prompt = Prompt.create!(name:)
+      Draft.create!(prompt_id: prompt.id, content:)
+      version = Version.create!(prompt_id: prompt.id, content:, kind: "imported")
+      Publication.create!(prompt_id: prompt.id, version_id: version.id, note:, published_at: Time.current)
     end
   end
 

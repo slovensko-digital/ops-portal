@@ -12,13 +12,13 @@ const DRAFT_POLL_INTERVAL = 10 * 1000
 // Admin prompt playground: runs the test cases against the draft and the chosen model, one case in a request,
 // one of them (Spustiť) or all of them (Spustiť všetky testy), at most MAX_RUNS at a time.
 //
-// The prompt box is the draft of the prompt, one for all admins (Ai::Prompt#save_draft!). It is saved as the
-// admin types, based on the draft version the page has. When another admin saved the draft since, the save is
+// The prompt box is the draft of the prompt, one for all admins (Ai::PromptDraft#save_typed!). It is saved as the
+// admin types, based on the lock_version of the draft the page has. When another admin saved the draft since, the save is
 // refused and the conflict banner lets the admin keep their edit or take the saved draft; the other one goes to
 // the history. The page polls the draft: another admin's change shows up in the box when this admin has nothing
-// unsaved. The only status is the draft against the published version (original).
+// unsaved. The only status is the draft against the published version.
 //
-// The history dialog lists the versions of the draft (snapshots), shows the selected one against the draft or
+// The history dialog lists the versions of the prompt, shows the selected one against the draft or
 // the version before it and restores it into the draft. Restoring, discarding the changes, naming a version and
 // publishing are forms: the draft is saved first, the page reloads.
 //
@@ -28,15 +28,15 @@ export default class extends Controller {
     "prompt", "model", "summary", "outcome", "runAll", "saveState", "conflict", "conflictMessage",
     "changed", "unchanged", "draftAction", "discardButton", "publishedLabel",
     "diffDialog", "diffTitle", "diffLegend", "diff", "discardDialog", "saveVersionDialog", "versionName", "saveVersionInfo",
-    "publishDialog", "publishEditors", "publishDiff", "publishButton", "basedOn",
-    "historyDialog", "snapshotRow", "snapshotLabel", "snapshotMeta", "compareButton", "snapshotLegend", "snapshotDiff",
-    "restoreSnapshotId", "restoreHint", "restoreButton",
+    "publishDialog", "publishEditors", "publishDiff", "publishButton", "publishedVersionField",
+    "historyDialog", "versionRow", "versionLabel", "versionMeta", "compareButton", "versionLegend", "versionDiff",
+    "restoreVersionId", "restoreHint", "restoreButton",
     "confirmDialog", "confirmMessage", "count", "testCase", "testCaseDialog", "testCaseFrame", "testCaseTitle"
   ]
-  // original: the content of the published version, live: its id. draft: the draft as the server has it
-  // (Admin::PromptSnapshotsHelper#prompt_draft_state), its content included at first.
+  // publishedContent and publishedVersionId: the live version. draft: the draft as the server has it
+  // (Admin::PromptDraftsHelper#prompt_draft_state), its content included at first.
   static values = {
-    original: String, live: Object, draft: Object, userId: Number, storageKey: String, draftUrl: String, setAsideUrl: String
+    publishedContent: String, publishedVersionId: Number, draft: Object, userId: Number, storageKey: String, draftUrl: String, setAsideUrl: String
   }
 
   connect() {
@@ -83,16 +83,16 @@ export default class extends Controller {
     if (document.hidden) return
 
     try {
-      const query = new URLSearchParams({ version: this.draft.version, published_id: this.liveValue.id })
+      const query = new URLSearchParams({ lock_version: this.draft.lock_version, published_version_id: this.publishedVersionIdValue })
       const response = await fetch(`${this.draftUrlValue}?${query}`, { headers: { "Accept": "application/json" } })
       if (!response.ok) throw new Error(`HTTP ${response.status}`)
 
       const { draft, published } = await response.json()
-      if (published.id !== this.liveValue.id) this.#published(published)
-      if (draft.version !== this.draft.version && !this.#unsaved() && !this.conflict && !this.saveTimer) {
+      if (published.version_id !== this.publishedVersionIdValue) this.#published(published)
+      if (draft.lock_version !== this.draft.lock_version && !this.#unsaved() && !this.conflict && !this.saveTimer) {
         this.draft = draft
         this.#show(draft.content)
-      } else if (draft.version === this.draft.version) {
+      } else if (draft.lock_version === this.draft.lock_version) {
         this.draft = { ...draft, content: this.draft.content }
       }
       if (this.saveFailed) this.#saveDraft()
@@ -108,14 +108,14 @@ export default class extends Controller {
   async keepMine() {
     const theirs = this.conflict
     this.conflict = null
-    await this.#saveDraft({ version: theirs.version, keepOverwritten: true })
+    await this.#saveDraft({ lockVersion: theirs.lock_version, keepOverwritten: true })
   }
 
   // The other admin's draft stays, the admin's edit goes to the history.
   async keepTheirs() {
     const body = new FormData()
     body.append("content", this.promptTarget.value)
-    body.append("newest_snapshot_id", this.#newestSnapshotId())
+    body.append("newest_version_id", this.#newestVersionId())
     try {
       const response = await fetch(this.setAsideUrlValue, { method: "POST", headers: this.#jsonHeaders(), body })
       if (!response.ok) throw new Error(`HTTP ${response.status}`)
@@ -158,13 +158,13 @@ export default class extends Controller {
     this.publishEditorsTarget.hidden = !changed || others.length === 0
     this.publishEditorsTarget.replaceChildren("Koncept obsahuje aj zmeny, ktoré urobil(a) ",
       Object.assign(document.createElement("strong"), { textContent: others.join(", ") }), ". Publikujú sa všetky, pozrite si rozdiel.")
-    this.#renderDiffInto(this.publishDiffTarget, this.originalValue, this.promptTarget.value, "Koncept je rovnaký ako publikovaná verzia, nie je čo publikovať.")
+    this.#renderDiffInto(this.publishDiffTarget, this.publishedContentValue, this.promptTarget.value, "Koncept je rovnaký ako publikovaná verzia, nie je čo publikovať.")
     this.publishButtonTarget.disabled = !changed
     this.publishDialogTarget.showModal()
   }
 
   // The forms on the draft (publish, name a version, restore, discard) send it as saved: the box is saved first,
-  // its version goes along.
+  // the lock_version of the draft goes along.
   async submitSaved(event) {
     const form = event.target
     if (form.dataset.saved) return
@@ -172,7 +172,7 @@ export default class extends Controller {
     event.preventDefault()
     if (!await this.#saveDraft()) return
 
-    form.querySelectorAll("[data-draft-version]").forEach(input => { input.value = this.draft.version })
+    form.querySelectorAll("[data-draft-lock-version]").forEach(input => { input.value = this.draft.lock_version })
     form.dataset.saved = "true"
     // in the next task: with the draft saved already, this runs while the browser still dispatches the
     // admin's submit event, and the browser ignores a submit requested then
@@ -186,52 +186,52 @@ export default class extends Controller {
     this.compare = "draft"
     this.selected = null
     this.historyDialogTarget.showModal()
-    this.snapshotRowTargets[0]?.querySelector("button").click()
+    this.versionRowTargets[0]?.querySelector("button").click()
   }
 
-  async selectSnapshot(event) {
-    const row = event.currentTarget.closest("[data-snapshot-id]")
-    const id = Number(row.dataset.snapshotId)
+  async selectVersion(event) {
+    const row = event.currentTarget.closest("[data-version-id]")
+    const id = Number(row.dataset.versionId)
     this.selectedId = id
     this.historyDialogTarget.querySelectorAll(".version").forEach(version => version.removeAttribute("aria-current"))
     event.currentTarget.setAttribute("aria-current", "true")
-    this.snapshotLabelTarget.textContent = row.querySelector("[data-snapshot-label]").textContent
-    this.snapshotMetaTarget.textContent = row.querySelector("[data-snapshot-meta]").textContent.replace(/\s+/g, " ").trim()
-    this.restoreSnapshotIdTarget.value = id
+    this.versionLabelTarget.textContent = row.querySelector("[data-version-label]").textContent
+    this.versionMetaTarget.textContent = row.querySelector("[data-version-meta]").textContent.replace(/\s+/g, " ").trim()
+    this.restoreVersionIdTarget.value = id
     this.restoreButtonTarget.disabled = true
-    this.snapshotDiffTarget.replaceChildren()
+    this.versionDiffTarget.replaceChildren()
 
-    const snapshot = await this.#snapshot(row)
-    if (snapshot == null || this.selectedId !== id) return
+    const version = await this.#fetchVersion(row)
+    if (version == null || this.selectedId !== id) return
 
-    this.selected = snapshot
-    this.#renderSnapshot()
+    this.selected = version
+    this.#renderVersion()
   }
 
   compareWith({ params: { with: compare } }) {
     this.compare = compare
-    this.#renderSnapshot()
+    this.#renderVersion()
   }
 
-  #renderSnapshot() {
+  #renderVersion() {
     this.compareButtonTargets.forEach(button => button.setAttribute("aria-pressed", button.dataset.promptPlaygroundWithParam === this.compare))
     if (!this.selected) return
 
     const { content, previous_content: previous } = this.selected
     const draft = this.promptTarget.value
     const legend = (before, after, what) => {
-      this.snapshotLegendTarget.replaceChildren(Object.assign(document.createElement("span"), { className: "diff-del", textContent: before }), " ",
+      this.versionLegendTarget.replaceChildren(Object.assign(document.createElement("span"), { className: "diff-del", textContent: before }), " ",
         Object.assign(document.createElement("span"), { className: "diff-add", textContent: after }), ` · ${what}`)
     }
     if (this.compare === "draft") {
       legend("− koncept", "+ táto verzia", "čo by zmenilo obnovenie")
-      this.#renderDiffInto(this.snapshotDiffTarget, draft, content, "Táto verzia je rovnaká ako koncept.")
+      this.#renderDiffInto(this.versionDiffTarget, draft, content, "Táto verzia je rovnaká ako koncept.")
     } else if (previous == null) {
       legend("− predošlá verzia", "+ táto verzia", "čo sa v nej zmenilo")
-      this.snapshotDiffTarget.textContent = "Prvá verzia, nie je s čím porovnať."
+      this.versionDiffTarget.textContent = "Prvá verzia, nie je s čím porovnať."
     } else {
       legend("− predošlá verzia", "+ táto verzia", "čo sa v nej zmenilo")
-      this.#renderDiffInto(this.snapshotDiffTarget, previous, content, "Rovnaká ako predošlá verzia.")
+      this.#renderDiffInto(this.versionDiffTarget, previous, content, "Rovnaká ako predošlá verzia.")
     }
     const same = content === draft
     this.restoreHintTarget.textContent = same ? "Koncept je rovnaký ako táto verzia."
@@ -328,7 +328,7 @@ export default class extends Controller {
   }
 
   openDiff() {
-    this.#openDiff("Nepublikované zmeny", "− publikovaná verzia", "+ koncept", this.originalValue, this.promptTarget.value,
+    this.#openDiff("Nepublikované zmeny", "− publikovaná verzia", "+ koncept", this.publishedContentValue, this.promptTarget.value,
       "Koncept je rovnaký ako publikovaná verzia.")
   }
 
@@ -473,7 +473,7 @@ export default class extends Controller {
   }
 
   // Saves the box as the draft, after the save in progress. true when the draft holds the box, false when the
-  // save was refused (conflict) or failed. version and keepOverwritten: keeping the edit in a conflict.
+  // save was refused (conflict) or failed. lockVersion and keepOverwritten: keeping the edit in a conflict.
   #saveDraft(options = {}) {
     clearTimeout(this.saveTimer)
     this.saveTimer = null
@@ -481,7 +481,7 @@ export default class extends Controller {
     return this.saving
   }
 
-  async #sendDraft({ version = this.draft.version, keepOverwritten = false } = {}) {
+  async #sendDraft({ lockVersion = this.draft.lock_version, keepOverwritten = false } = {}) {
     if (this.conflict) return false
     const content = this.promptTarget.value
     if (content === this.draft.content && !keepOverwritten) {
@@ -492,10 +492,10 @@ export default class extends Controller {
     this.#renderSaveState("saving")
     const body = new FormData()
     body.append("content", content)
-    body.append("version", version)
+    body.append("lock_version", lockVersion)
     if (keepOverwritten) {
       body.append("keep_overwritten", "1")
-      body.append("newest_snapshot_id", this.#newestSnapshotId())
+      body.append("newest_version_id", this.#newestVersionId())
     }
     try {
       const response = await fetch(this.draftUrlValue, { method: "PATCH", headers: this.#jsonHeaders(), body })
@@ -528,15 +528,15 @@ export default class extends Controller {
     const body = new FormData()
     body.append("_method", "patch")
     body.append("content", this.promptTarget.value)
-    body.append("version", this.draft.version)
+    body.append("lock_version", this.draft.lock_version)
     fetch(this.draftUrlValue, { method: "POST", headers: this.#jsonHeaders(), body, keepalive: true })
   }
 
   // Another admin published a version: the status and the publish form follow it.
-  #published({ id, label, content }) {
-    this.liveValue = { id }
-    this.originalValue = content
-    this.basedOnTarget.value = id
+  #published({ version_id: versionId, label, content }) {
+    this.publishedVersionIdValue = versionId
+    this.publishedContentValue = content
+    this.publishedVersionFieldTarget.value = versionId
     this.publishedLabelTarget.textContent = label
   }
 
@@ -545,7 +545,7 @@ export default class extends Controller {
   }
 
   #isChanged() {
-    return this.promptTarget.value !== this.originalValue
+    return this.promptTarget.value !== this.publishedContentValue
   }
 
   // The draft against the published version, how its save stands, the conflict.
@@ -560,7 +560,7 @@ export default class extends Controller {
     })
     this.#renderSaveState()
     this.#renderConflict()
-    if (this.historyDialogTarget.open) this.#renderSnapshot()
+    if (this.historyDialogTarget.open) this.#renderVersion()
   }
 
   #renderSaveState(state = null) {
@@ -597,8 +597,8 @@ export default class extends Controller {
   }
 
   // The content of the version and of the one before it, fetched once. null when it failed.
-  async #snapshot(row) {
-    const id = Number(row.dataset.snapshotId)
+  async #fetchVersion(row) {
+    const id = Number(row.dataset.versionId)
     if (this.contents.has(id)) return this.contents.get(id)
 
     try {
@@ -613,8 +613,8 @@ export default class extends Controller {
     }
   }
 
-  #newestSnapshotId() {
-    return this.snapshotRowTargets[0]?.dataset.snapshotId ?? ""
+  #newestVersionId() {
+    return this.versionRowTargets[0]?.dataset.versionId ?? ""
   }
 
   #renderStreams(streams) {

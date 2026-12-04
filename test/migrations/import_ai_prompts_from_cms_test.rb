@@ -4,7 +4,6 @@ require Rails.root.join("db/migrate/20261204100100_import_ai_prompts_from_cms")
 class ImportAiPromptsFromCmsTest < ActiveSupport::TestCase
   setup do
     Ai::Prompt.delete_all
-    Ai::PromptSnapshot.delete_all
   end
 
   test "publishes each prompt from its CMS page, or from the seed fixture where the page is missing" do
@@ -15,11 +14,11 @@ class ImportAiPromptsFromCmsTest < ActiveSupport::TestCase
 
     assert_equal Ai::Prompt::KINDS.keys.sort, Ai::Prompt.pluck(:name).sort
     assert_equal "checks prompt from the CMS", Ai::Prompt.raw("generatechecks")
-    assert_equal "checks prompt from the CMS", Ai::Prompt.find_by!(name: "generatechecks").draft_content
+    assert_equal "checks prompt from the CMS", Ai::Prompt.find_by!(name: "generatechecks").draft.content
     assert_equal Rails.root.join("db/seeds/fixtures/ai_prompt_moderatecomments.md").read, Ai::Prompt.raw("moderatecomments")
 
-    live = Ai::Prompt.find_by!(name: "generatechecks").live_snapshot
-    assert_equal [ "imported", "Importované z CMS", true ], [ live.reason, live.note, live.published? ]
+    live = Ai::Prompt.find_by!(name: "generatechecks").live_publication
+    assert_equal [ "imported", "Importované z CMS" ], [ live.version.kind, live.note ]
   end
 
   test "leaves the prompts that exist as they are" do
@@ -30,7 +29,7 @@ class ImportAiPromptsFromCmsTest < ActiveSupport::TestCase
     end
     assert_equal "edited in the playground", Ai::Prompt.raw("moderatecomments")
 
-    assert_no_difference -> { Ai::PromptSnapshot.count } do
+    assert_no_difference -> { Ai::PromptVersion.count } do
       migrate
     end
   end

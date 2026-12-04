@@ -183,28 +183,26 @@ ALTER SEQUENCE public.active_storage_variant_records_id_seq OWNED BY public.acti
 
 
 --
--- Name: ai_prompt_snapshots; Type: TABLE; Schema: public; Owner: -
+-- Name: ai_prompt_drafts; Type: TABLE; Schema: public; Owner: -
 --
 
-CREATE TABLE public.ai_prompt_snapshots (
+CREATE TABLE public.ai_prompt_drafts (
     id bigint NOT NULL,
     prompt_id bigint NOT NULL,
     content text NOT NULL,
-    reason character varying NOT NULL,
-    note character varying,
-    author_id bigint,
-    published_at timestamp(6) without time zone,
-    published_by_id bigint,
+    lock_version integer DEFAULT 0 NOT NULL,
+    updated_by_id bigint,
+    editor_ids bigint[] DEFAULT '{}'::bigint[] NOT NULL,
     created_at timestamp(6) without time zone NOT NULL,
     updated_at timestamp(6) without time zone NOT NULL
 );
 
 
 --
--- Name: ai_prompt_snapshots_id_seq; Type: SEQUENCE; Schema: public; Owner: -
+-- Name: ai_prompt_drafts_id_seq; Type: SEQUENCE; Schema: public; Owner: -
 --
 
-CREATE SEQUENCE public.ai_prompt_snapshots_id_seq
+CREATE SEQUENCE public.ai_prompt_drafts_id_seq
     START WITH 1
     INCREMENT BY 1
     NO MINVALUE
@@ -213,10 +211,43 @@ CREATE SEQUENCE public.ai_prompt_snapshots_id_seq
 
 
 --
--- Name: ai_prompt_snapshots_id_seq; Type: SEQUENCE OWNED BY; Schema: public; Owner: -
+-- Name: ai_prompt_drafts_id_seq; Type: SEQUENCE OWNED BY; Schema: public; Owner: -
 --
 
-ALTER SEQUENCE public.ai_prompt_snapshots_id_seq OWNED BY public.ai_prompt_snapshots.id;
+ALTER SEQUENCE public.ai_prompt_drafts_id_seq OWNED BY public.ai_prompt_drafts.id;
+
+
+--
+-- Name: ai_prompt_publications; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.ai_prompt_publications (
+    id bigint NOT NULL,
+    prompt_id bigint NOT NULL,
+    version_id bigint NOT NULL,
+    published_by_id bigint,
+    note character varying,
+    published_at timestamp(6) without time zone NOT NULL
+);
+
+
+--
+-- Name: ai_prompt_publications_id_seq; Type: SEQUENCE; Schema: public; Owner: -
+--
+
+CREATE SEQUENCE public.ai_prompt_publications_id_seq
+    START WITH 1
+    INCREMENT BY 1
+    NO MINVALUE
+    NO MAXVALUE
+    CACHE 1;
+
+
+--
+-- Name: ai_prompt_publications_id_seq; Type: SEQUENCE OWNED BY; Schema: public; Owner: -
+--
+
+ALTER SEQUENCE public.ai_prompt_publications_id_seq OWNED BY public.ai_prompt_publications.id;
 
 
 --
@@ -255,17 +286,47 @@ ALTER SEQUENCE public.ai_prompt_test_cases_id_seq OWNED BY public.ai_prompt_test
 
 
 --
+-- Name: ai_prompt_versions; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.ai_prompt_versions (
+    id bigint NOT NULL,
+    prompt_id bigint NOT NULL,
+    content text NOT NULL,
+    kind character varying NOT NULL,
+    cause character varying,
+    name character varying,
+    author_id bigint,
+    created_at timestamp(6) without time zone NOT NULL
+);
+
+
+--
+-- Name: ai_prompt_versions_id_seq; Type: SEQUENCE; Schema: public; Owner: -
+--
+
+CREATE SEQUENCE public.ai_prompt_versions_id_seq
+    START WITH 1
+    INCREMENT BY 1
+    NO MINVALUE
+    NO MAXVALUE
+    CACHE 1;
+
+
+--
+-- Name: ai_prompt_versions_id_seq; Type: SEQUENCE OWNED BY; Schema: public; Owner: -
+--
+
+ALTER SEQUENCE public.ai_prompt_versions_id_seq OWNED BY public.ai_prompt_versions.id;
+
+
+--
 -- Name: ai_prompts; Type: TABLE; Schema: public; Owner: -
 --
 
 CREATE TABLE public.ai_prompts (
     id bigint NOT NULL,
     name character varying NOT NULL,
-    draft_content text NOT NULL,
-    draft_version integer DEFAULT 0 NOT NULL,
-    draft_updated_by_id bigint,
-    draft_updated_at timestamp(6) without time zone,
-    draft_editor_ids bigint[] DEFAULT '{}'::bigint[] NOT NULL,
     created_at timestamp(6) without time zone NOT NULL,
     updated_at timestamp(6) without time zone NOT NULL
 );
@@ -2147,10 +2208,17 @@ ALTER TABLE ONLY public.active_storage_variant_records ALTER COLUMN id SET DEFAU
 
 
 --
--- Name: ai_prompt_snapshots id; Type: DEFAULT; Schema: public; Owner: -
+-- Name: ai_prompt_drafts id; Type: DEFAULT; Schema: public; Owner: -
 --
 
-ALTER TABLE ONLY public.ai_prompt_snapshots ALTER COLUMN id SET DEFAULT nextval('public.ai_prompt_snapshots_id_seq'::regclass);
+ALTER TABLE ONLY public.ai_prompt_drafts ALTER COLUMN id SET DEFAULT nextval('public.ai_prompt_drafts_id_seq'::regclass);
+
+
+--
+-- Name: ai_prompt_publications id; Type: DEFAULT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.ai_prompt_publications ALTER COLUMN id SET DEFAULT nextval('public.ai_prompt_publications_id_seq'::regclass);
 
 
 --
@@ -2158,6 +2226,13 @@ ALTER TABLE ONLY public.ai_prompt_snapshots ALTER COLUMN id SET DEFAULT nextval(
 --
 
 ALTER TABLE ONLY public.ai_prompt_test_cases ALTER COLUMN id SET DEFAULT nextval('public.ai_prompt_test_cases_id_seq'::regclass);
+
+
+--
+-- Name: ai_prompt_versions id; Type: DEFAULT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.ai_prompt_versions ALTER COLUMN id SET DEFAULT nextval('public.ai_prompt_versions_id_seq'::regclass);
 
 
 --
@@ -2493,11 +2568,19 @@ ALTER TABLE ONLY public.active_storage_variant_records
 
 
 --
--- Name: ai_prompt_snapshots ai_prompt_snapshots_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+-- Name: ai_prompt_drafts ai_prompt_drafts_pkey; Type: CONSTRAINT; Schema: public; Owner: -
 --
 
-ALTER TABLE ONLY public.ai_prompt_snapshots
-    ADD CONSTRAINT ai_prompt_snapshots_pkey PRIMARY KEY (id);
+ALTER TABLE ONLY public.ai_prompt_drafts
+    ADD CONSTRAINT ai_prompt_drafts_pkey PRIMARY KEY (id);
+
+
+--
+-- Name: ai_prompt_publications ai_prompt_publications_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.ai_prompt_publications
+    ADD CONSTRAINT ai_prompt_publications_pkey PRIMARY KEY (id);
 
 
 --
@@ -2506,6 +2589,14 @@ ALTER TABLE ONLY public.ai_prompt_snapshots
 
 ALTER TABLE ONLY public.ai_prompt_test_cases
     ADD CONSTRAINT ai_prompt_test_cases_pkey PRIMARY KEY (id);
+
+
+--
+-- Name: ai_prompt_versions ai_prompt_versions_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.ai_prompt_versions
+    ADD CONSTRAINT ai_prompt_versions_pkey PRIMARY KEY (id);
 
 
 --
@@ -2980,31 +3071,38 @@ CREATE UNIQUE INDEX index_active_storage_variant_records_uniqueness ON public.ac
 
 
 --
--- Name: index_ai_prompt_snapshots_on_author_id; Type: INDEX; Schema: public; Owner: -
+-- Name: index_ai_prompt_drafts_on_prompt_id; Type: INDEX; Schema: public; Owner: -
 --
 
-CREATE INDEX index_ai_prompt_snapshots_on_author_id ON public.ai_prompt_snapshots USING btree (author_id);
-
-
---
--- Name: index_ai_prompt_snapshots_on_prompt_id_and_created_at; Type: INDEX; Schema: public; Owner: -
---
-
-CREATE INDEX index_ai_prompt_snapshots_on_prompt_id_and_created_at ON public.ai_prompt_snapshots USING btree (prompt_id, created_at);
+CREATE UNIQUE INDEX index_ai_prompt_drafts_on_prompt_id ON public.ai_prompt_drafts USING btree (prompt_id);
 
 
 --
--- Name: index_ai_prompt_snapshots_on_prompt_id_and_published_at; Type: INDEX; Schema: public; Owner: -
+-- Name: index_ai_prompt_drafts_on_updated_by_id; Type: INDEX; Schema: public; Owner: -
 --
 
-CREATE INDEX index_ai_prompt_snapshots_on_prompt_id_and_published_at ON public.ai_prompt_snapshots USING btree (prompt_id, published_at) WHERE (published_at IS NOT NULL);
+CREATE INDEX index_ai_prompt_drafts_on_updated_by_id ON public.ai_prompt_drafts USING btree (updated_by_id);
 
 
 --
--- Name: index_ai_prompt_snapshots_on_published_by_id; Type: INDEX; Schema: public; Owner: -
+-- Name: index_ai_prompt_publications_on_prompt_id_and_published_at; Type: INDEX; Schema: public; Owner: -
 --
 
-CREATE INDEX index_ai_prompt_snapshots_on_published_by_id ON public.ai_prompt_snapshots USING btree (published_by_id);
+CREATE INDEX index_ai_prompt_publications_on_prompt_id_and_published_at ON public.ai_prompt_publications USING btree (prompt_id, published_at);
+
+
+--
+-- Name: index_ai_prompt_publications_on_published_by_id; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX index_ai_prompt_publications_on_published_by_id ON public.ai_prompt_publications USING btree (published_by_id);
+
+
+--
+-- Name: index_ai_prompt_publications_on_version_id; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX index_ai_prompt_publications_on_version_id ON public.ai_prompt_publications USING btree (version_id);
 
 
 --
@@ -3015,10 +3113,17 @@ CREATE INDEX index_ai_prompt_test_cases_on_prompt_id ON public.ai_prompt_test_ca
 
 
 --
--- Name: index_ai_prompts_on_draft_updated_by_id; Type: INDEX; Schema: public; Owner: -
+-- Name: index_ai_prompt_versions_on_author_id; Type: INDEX; Schema: public; Owner: -
 --
 
-CREATE INDEX index_ai_prompts_on_draft_updated_by_id ON public.ai_prompts USING btree (draft_updated_by_id);
+CREATE INDEX index_ai_prompt_versions_on_author_id ON public.ai_prompt_versions USING btree (author_id);
+
+
+--
+-- Name: index_ai_prompt_versions_on_prompt_id_and_created_at; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX index_ai_prompt_versions_on_prompt_id_and_created_at ON public.ai_prompt_versions USING btree (prompt_id, created_at);
 
 
 --
@@ -4079,6 +4184,14 @@ CREATE INDEX issues_fulltext_idx ON public.issues USING gin ((((((to_tsvector('s
 
 
 --
+-- Name: ai_prompt_versions fk_rails_0029a552a4; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.ai_prompt_versions
+    ADD CONSTRAINT fk_rails_0029a552a4 FOREIGN KEY (author_id) REFERENCES public.users(id) ON DELETE SET NULL;
+
+
+--
 -- Name: municipalities fk_rails_03f4031592; Type: FK CONSTRAINT; Schema: public; Owner: -
 --
 
@@ -4108,6 +4221,14 @@ ALTER TABLE ONLY public.municipality_districts_users
 
 ALTER TABLE ONLY public.legacy_alerts_sources
     ADD CONSTRAINT fk_rails_0e2f527795 FOREIGN KEY (responsible_subject_id) REFERENCES public.responsible_subjects(id);
+
+
+--
+-- Name: ai_prompt_publications fk_rails_0f1a8e712c; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.ai_prompt_publications
+    ADD CONSTRAINT fk_rails_0f1a8e712c FOREIGN KEY (published_by_id) REFERENCES public.users(id) ON DELETE SET NULL;
 
 
 --
@@ -4199,6 +4320,14 @@ ALTER TABLE ONLY public.legacy_issues_communications
 
 
 --
+-- Name: ai_prompt_publications fk_rails_362467329a; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.ai_prompt_publications
+    ADD CONSTRAINT fk_rails_362467329a FOREIGN KEY (version_id) REFERENCES public.ai_prompt_versions(id);
+
+
+--
 -- Name: issues_responsible_subject_changes fk_rails_3919e03351; Type: FK CONSTRAINT; Schema: public; Owner: -
 --
 
@@ -4244,22 +4373,6 @@ ALTER TABLE ONLY public.issues_drafts
 
 ALTER TABLE ONLY public.issues
     ADD CONSTRAINT fk_rails_4e60020611 FOREIGN KEY (responsible_subject_id) REFERENCES public.responsible_subjects(id);
-
-
---
--- Name: ai_prompt_snapshots fk_rails_50cbce0861; Type: FK CONSTRAINT; Schema: public; Owner: -
---
-
-ALTER TABLE ONLY public.ai_prompt_snapshots
-    ADD CONSTRAINT fk_rails_50cbce0861 FOREIGN KEY (author_id) REFERENCES public.users(id) ON DELETE SET NULL;
-
-
---
--- Name: ai_prompt_snapshots fk_rails_53ea664652; Type: FK CONSTRAINT; Schema: public; Owner: -
---
-
-ALTER TABLE ONLY public.ai_prompt_snapshots
-    ADD CONSTRAINT fk_rails_53ea664652 FOREIGN KEY (published_by_id) REFERENCES public.users(id) ON DELETE SET NULL;
 
 
 --
@@ -4332,6 +4445,14 @@ ALTER TABLE ONLY public.issues_comments
 
 ALTER TABLE ONLY public.connector_users
     ADD CONSTRAINT fk_rails_5f56c261d9 FOREIGN KEY (connector_tenant_id) REFERENCES public.connector_tenants(id);
+
+
+--
+-- Name: ai_prompt_drafts fk_rails_5fc3a4239c; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.ai_prompt_drafts
+    ADD CONSTRAINT fk_rails_5fc3a4239c FOREIGN KEY (prompt_id) REFERENCES public.ai_prompts(id) ON DELETE CASCADE;
 
 
 --
@@ -4415,14 +4536,6 @@ ALTER TABLE ONLY public.responsible_subjects
 
 
 --
--- Name: ai_prompt_snapshots fk_rails_7f5040afe4; Type: FK CONSTRAINT; Schema: public; Owner: -
---
-
-ALTER TABLE ONLY public.ai_prompt_snapshots
-    ADD CONSTRAINT fk_rails_7f5040afe4 FOREIGN KEY (prompt_id) REFERENCES public.ai_prompts(id) ON DELETE CASCADE;
-
-
---
 -- Name: issues fk_rails_81af2103ca; Type: FK CONSTRAINT; Schema: public; Owner: -
 --
 
@@ -4444,14 +4557,6 @@ ALTER TABLE ONLY public.issues_activity_votes
 
 ALTER TABLE ONLY public.issues
     ADD CONSTRAINT fk_rails_847dcee27e FOREIGN KEY (category_id) REFERENCES public.issues_categories(id);
-
-
---
--- Name: ai_prompts fk_rails_87baac3b93; Type: FK CONSTRAINT; Schema: public; Owner: -
---
-
-ALTER TABLE ONLY public.ai_prompts
-    ADD CONSTRAINT fk_rails_87baac3b93 FOREIGN KEY (draft_updated_by_id) REFERENCES public.users(id) ON DELETE SET NULL;
 
 
 --
@@ -4479,6 +4584,14 @@ ALTER TABLE ONLY public.legacy_labels
 
 
 --
+-- Name: ai_prompt_versions fk_rails_96cc8ebcd5; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.ai_prompt_versions
+    ADD CONSTRAINT fk_rails_96cc8ebcd5 FOREIGN KEY (prompt_id) REFERENCES public.ai_prompts(id) ON DELETE CASCADE;
+
+
+--
 -- Name: active_storage_variant_records fk_rails_993965df05; Type: FK CONSTRAINT; Schema: public; Owner: -
 --
 
@@ -4492,6 +4605,14 @@ ALTER TABLE ONLY public.active_storage_variant_records
 
 ALTER TABLE ONLY public.responsible_subjects
     ADD CONSTRAINT fk_rails_9b8752453c FOREIGN KEY (municipality_district_id) REFERENCES public.municipality_districts(id);
+
+
+--
+-- Name: ai_prompt_publications fk_rails_9e59f247a4; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.ai_prompt_publications
+    ADD CONSTRAINT fk_rails_9e59f247a4 FOREIGN KEY (prompt_id) REFERENCES public.ai_prompts(id) ON DELETE CASCADE;
 
 
 --
@@ -4596,6 +4717,14 @@ ALTER TABLE ONLY public.users
 
 ALTER TABLE ONLY public.legacy_issues_communications
     ADD CONSTRAINT fk_rails_b3a0e7e7b7 FOREIGN KEY (agent_author_id) REFERENCES public.legacy_agents(id);
+
+
+--
+-- Name: ai_prompt_drafts fk_rails_b5d0402cae; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.ai_prompt_drafts
+    ADD CONSTRAINT fk_rails_b5d0402cae FOREIGN KEY (updated_by_id) REFERENCES public.users(id) ON DELETE SET NULL;
 
 
 --

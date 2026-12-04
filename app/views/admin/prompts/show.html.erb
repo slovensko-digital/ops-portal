@@ -1,6 +1,6 @@
 <% content_for :title, "Testovanie promptu: #{@prompt.label}" %>
 <% content_for :head, render("playground_styles") %>
-<% live = @prompt.live_snapshot %>
+<% live = @prompt.live_publication %>
 
 <header class="admin-header">
   <h1>Testovanie promptu: <%= @prompt.label %> (<%= @prompt.name %>)</h1>
@@ -24,9 +24,9 @@
 
 <div class="admin-main playground"
      data-controller="prompt-playground"
-     data-prompt-playground-original-value="<%= live.content %>"
-     data-prompt-playground-live-value="<%= { id: live.id }.to_json %>"
-     data-prompt-playground-draft-value="<%= prompt_draft_state(@prompt).to_json %>"
+     data-prompt-playground-published-content-value="<%= live.version.content %>"
+     data-prompt-playground-published-version-id-value="<%= live.version_id %>"
+     data-prompt-playground-draft-value="<%= prompt_draft_state(@prompt.draft).to_json %>"
      data-prompt-playground-user-id-value="<%= current_user.id if current_user.is_a?(User) %>"
      data-prompt-playground-draft-url-value="<%= admin_prompt_draft_path(@prompt) %>"
      data-prompt-playground-set-aside-url-value="<%= set_aside_admin_prompt_draft_path(@prompt) %>"
@@ -66,7 +66,7 @@
       </div>
     </div>
     <%# the published version, the draft is put in by prompt-playground: the checks view leaves the published version as it is %>
-    <%= text_area_tag :prompt, live.content, class: "prompt-textarea", spellcheck: false, hidden: @prompt.checks_editor?, readonly: @prompt.checks_editor?,
+    <%= text_area_tag :prompt, live.version.content, class: "prompt-textarea", spellcheck: false, hidden: @prompt.checks_editor?, readonly: @prompt.checks_editor?,
                       data: { controller: "autogrow", prompt_playground_target: "prompt", prompt_views_target: "text view", view: "text",
                               prompt_checks_target: ("text" if @prompt.checks_editor?),
                               action: [ "prompt-playground#edit", ("prompt-checks#render" if @prompt.checks_editor?), "prompt-views#render", "autogrow#fit",
@@ -91,9 +91,9 @@
       <button type="button" class="primary push-right" data-prompt-playground-target="draftAction" data-action="prompt-playground#openPublish"><%= lucide_icon("upload") %> Publikovať…</button>
     </div>
     <p class="hint">
-      Publikovaná verzia: <span data-prompt-playground-target="publishedLabel"><%= prompt_snapshot_publication(live) %></span>. Produkcia ju posiela, kým nepublikujete koncept.
+      Publikovaná verzia: <span data-prompt-playground-target="publishedLabel"><%= prompt_publication_label(live) %></span>. Produkcia ju posiela, kým nepublikujete koncept.
       Koncept je jeden pre všetkých adminov a ukladá sa počas písania.
-      <% if live.content.include?("{{ CATEGORIES_TABLE }}") %>
+      <% if live.version.content.include?("{{ CATEGORIES_TABLE }}") %>
         {{ CATEGORIES_TABLE }} sa pri spustení testov nahradí tabuľkou kategórií, ako v produkcii.
       <% end %>
     </p>
@@ -117,10 +117,10 @@
       <button type="submit" form="save_version_form" class="primary"><%= lucide_icon("save") %> Uložiť verziu</button>
     <% end %>
     <%= render layout: "admin/modal", locals: { id: "save_version_dialog", title: "Uložiť verziu", footer:, data: { prompt_playground_target: "saveVersionDialog" } } do %>
-      <%= form_with url: admin_prompt_snapshots_path(@prompt), id: "save_version_form", data: { action: "submit->prompt-playground#submitSaved" } do |f| %>
-        <%= f.label :note, "Názov verzie" %>
-        <%= f.text_field :note, required: true, placeholder: "napr. kratšie kritériá", data: { prompt_playground_target: "versionName" } %>
-        <%= f.hidden_field :version, value: "", data: { draft_version: true } %>
+      <%= form_with url: admin_prompt_versions_path(@prompt), id: "save_version_form", data: { action: "submit->prompt-playground#submitSaved" } do |f| %>
+        <%= f.label :name, "Názov verzie" %>
+        <%= f.text_field :name, required: true, placeholder: "napr. kratšie kritériá", data: { prompt_playground_target: "versionName" } %>
+        <%= f.hidden_field :lock_version, value: "", data: { draft_lock_version: true } %>
       <% end %>
       <p class="hint" data-prompt-playground-target="saveVersionInfo"></p>
     <% end %>
@@ -140,33 +140,33 @@
       <p class="hint">Rozdiel oproti publikovanej verzii: <span class="diff-del">− publikovaná verzia</span> <span class="diff-add">+ koncept</span></p>
       <pre class="diff" data-prompt-playground-target="publishDiff"></pre>
       <%= form_with url: publish_admin_prompt_path(@prompt), id: "publish_form", data: { action: "submit->prompt-playground#submitSaved" } do |f| %>
-        <%= f.hidden_field :based_on, value: live.id, data: { prompt_playground_target: "basedOn" } %>
-        <%= f.hidden_field :version, value: "", data: { draft_version: true } %>
+        <%= f.hidden_field :published_version_id, value: live.version_id, data: { prompt_playground_target: "publishedVersionField" } %>
+        <%= f.hidden_field :lock_version, value: "", data: { draft_lock_version: true } %>
       <% end %>
     <% end %>
 
     <%= render layout: "admin/modal", locals: { id: "history_dialog", title: "História konceptu", wide: true, data: { prompt_playground_target: "historyDialog" } } do %>
       <p class="hint">
         Verzie uložené s názvom, koncept pred obnovením inej verzie, pred zahodením zmien a pri súbehu, a publikované verzie.
-        Vidia ich všetci admini. Zobrazuje sa <%= Admin::PromptsController::SNAPSHOTS_SHOWN %> najnovších.
+        Vidia ich všetci admini. Zobrazuje sa <%= Admin::PromptsController::VERSIONS_SHOWN %> najnovších.
       </p>
       <div class="versions">
-        <ol id="prompt_snapshots" class="version-list">
-          <%= render partial: "snapshot", collection: @snapshots, locals: { prompt: @prompt } %>
+        <ol id="prompt_versions" class="version-list">
+          <%= render partial: "version", collection: @versions, locals: { prompt: @prompt } %>
         </ol>
 
-        <section class="version-detail" aria-labelledby="snapshot_detail_title">
-          <h3 id="snapshot_detail_title" data-prompt-playground-target="snapshotLabel"></h3>
-          <p class="hint" data-prompt-playground-target="snapshotMeta"></p>
+        <section class="version-detail" aria-labelledby="version_detail_title">
+          <h3 id="version_detail_title" data-prompt-playground-target="versionLabel"></h3>
+          <p class="hint" data-prompt-playground-target="versionMeta"></p>
           <div class="compare-with" role="group" aria-label="Porovnať s">
             <span class="hint">Porovnať s:</span>
             <button type="button" aria-pressed="true" data-prompt-playground-target="compareButton" data-prompt-playground-with-param="draft" data-action="prompt-playground#compareWith">konceptom</button>
             <button type="button" aria-pressed="false" data-prompt-playground-target="compareButton" data-prompt-playground-with-param="previous" data-action="prompt-playground#compareWith">predošlou verziou</button>
           </div>
-          <p class="hint" data-prompt-playground-target="snapshotLegend"></p>
-          <pre class="diff" data-prompt-playground-target="snapshotDiff"></pre>
+          <p class="hint" data-prompt-playground-target="versionLegend"></p>
+          <pre class="diff" data-prompt-playground-target="versionDiff"></pre>
           <%= form_with url: restore_admin_prompt_draft_path(@prompt), class: "version-actions", data: { action: "submit->prompt-playground#submitSaved" } do |f| %>
-            <%= f.hidden_field :snapshot_id, value: "", data: { prompt_playground_target: "restoreSnapshotId" } %>
+            <%= f.hidden_field :version_id, value: "", data: { prompt_playground_target: "restoreVersionId" } %>
             <span class="hint" data-prompt-playground-target="restoreHint"></span>
             <button type="submit" class="primary push-right" data-prompt-playground-target="draftAction restoreButton"><%= lucide_icon("rotate-ccw") %> Obnoviť do konceptu</button>
           <% end %>

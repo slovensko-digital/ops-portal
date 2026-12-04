@@ -75,14 +75,24 @@ prompt with the draft's photos.
 The portal sends three prompts to Gemini: `generatechecks` and
 `generatesuggestions` (this wizard) and `moderatecomments`
 ([06](06-comments-likes-routing.md#comment-moderation-ai)). They are stored
-in the portal: each prompt (`ai_prompts`) has one **draft**, shared by all
-admins, and a history of versions (`ai_prompt_snapshots`). The version
-published last is the **live** one, which `Ai::Prompt.get` returns with
-`{{ CATEGORIES_TABLE }}` filled in. `Ai::Prompt::KINDS` lists the prompts by
+in the portal. Each prompt (`ai_prompts`) has:
+
+- one **draft** (`ai_prompt_drafts`, `Ai::PromptDraft`): the working copy,
+  shared by all admins, saved as they type. The only text that changes in place.
+- **versions** (`ai_prompt_versions`, `Ai::PromptVersion`): saved copies of the
+  text, never changed. Their `kind` says how they came to be: `named` by an
+  admin, a `backup` of the draft before something overwrote it (`cause`:
+  `restore`, `discard` or `conflict`), `published` (the draft at its
+  publication, when no version held it yet) or `imported`.
+- **publications** (`ai_prompt_publications`, `Ai::PromptPublication`): a
+  version made live, by whom and with what note.
+
+The version of the latest publication is the **live** one, which
+`Ai::Prompt.get` returns with `{{ CATEGORIES_TABLE }}` filled in. `Ai::Prompt::KINDS` lists the prompts by
 the class that sends each one (`Ai::IssueChecks`, `Ai::DraftSuggestions`,
 `Ai::CommentModeration`), which also gives its label and its test case class. Until 2026-12 they were pages in the
 forum's AI category. The `ImportAiPromptsFromCms` migration published each
-page's content as the first live version. The pages are still on the forum
+page's content as the first version (`imported`) and the draft. The pages are still on the forum
 but nothing reads them.
 
 The checks of `generatechecks` (title, info and link for the citizen, action,
@@ -123,10 +133,10 @@ flowchart LR
 ```
 
 The prompt box is the draft. The page saves it a second after the last
-keystroke (`Ai::Prompt#save_draft!`, `Admin::PromptDraftsController`), with
-the draft version it is based on. When another admin saved another text in the
-draft since, the save is refused: the page shows who did and lets the admin keep their edit
-or take the saved draft, and the draft not kept goes to the history as
+keystroke (`Ai::PromptDraft#save_typed!`, `Admin::PromptDraftsController`), with
+the `lock_version` of the draft it is based on. When another admin saved another text in the
+draft since, the save is refused (`ActiveRecord::StaleObjectError`, 409): the page shows who did and lets the admin keep their edit
+or take the saved draft, and the draft not kept is backed up as
 **prepísaná pri súbehu**. Every 10 seconds the page polls the draft and the
 live version: another admin's change shows up in the box when the admin has
 nothing unsaved, and a version published meanwhile becomes the one the draft
@@ -136,19 +146,19 @@ which admin changed it last.
 The only status is the draft against the live version: **Nepublikované zmeny**
 (opens the diff) or **Rovnaký ako publikovaná verzia**. There is no automatic
 history: a version is added when an admin names the draft (**Uložiť verziu**,
-`Ai::Prompt#save_version!`), before the draft is replaced by a restored
-version or by the live version (**Zahodiť zmeny**, `Ai::Prompt#replace_draft!`),
-when a conflict overwrites a draft, and at publishing. **História** lists the
+`Ai::PromptDraft#save_as_version!`), as a backup before the draft is replaced by a restored
+version or by the live version (**Zahodiť zmeny**, `Ai::PromptDraft#replace!`)
+or a conflict overwrites it, and at publishing. **História** lists the
 30 newest versions, shows the selected one against the draft (what restoring
 it changes) or against the version before it (what changed in it), and
 restores it into the draft. Going back to an older live version is restoring
 it, then publishing.
 
-**Publikovať** publishes the draft (`Ai::Prompt#publish_draft!`): the dialog
+**Publikovať** publishes the draft (`Ai::Prompt#publish!`): the dialog
 shows its diff against the live version and names the other admins who
-changed it since the last publish (`draft_editor_ids`). The draft becomes a
-new version unless the newest version holds it. The draft stays, and nobody
-has changed it since that publish.
+changed it since the last publication (`Ai::PromptDraft#editor_ids`). The draft becomes a
+new version unless the newest version holds it, and that version gets a
+publication. The draft stays, and nobody has changed it since that publication.
 
 A prompt with test cases has its own kind of them (`ai_prompt_test_cases`, one
 `Ai::PromptTestCases` class per prompt, stored in `type`), sent the way production sends it:
@@ -185,7 +195,7 @@ the portal. Results are not stored: a reload or a closed tab loses them. A
 case waits for Gemini at most `Ai::PromptTestCase::RUN_TIMEOUT` (120 s),
 below the proxy's `response_timeout` in `config/deploy.yml`.
 
-**Publikovať** sends the id of the live version and the draft version the page
+**Publikovať** sends the id of the live version and the `lock_version` of the draft the page
 showed. When another admin published a version or changed the draft since, the
 publish is refused, and the page shows the draft against the live version.
 

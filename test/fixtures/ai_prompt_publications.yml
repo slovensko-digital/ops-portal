@@ -1,0 +1,17 @@
+_fixture:
+  model_class: Ai::PromptPublication
+
+generatechecks_live:
+  prompt: generatechecks
+  version: generatechecks_live
+  published_at: <%= 1.week.ago.to_fs(:db) %>
+
+generatesuggestions_live:
+  prompt: generatesuggestions
+  version: generatesuggestions_live
+  published_at: <%= 1.week.ago.to_fs(:db) %>
+
+moderatecomments_live:
+  prompt: moderatecomments
+  version: moderatecomments_live
+  published_at: <%= 1.week.ago.to_fs(:db) %>

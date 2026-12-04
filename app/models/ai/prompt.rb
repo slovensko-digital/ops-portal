@@ -1,20 +1,18 @@
 # A system prompt sent to Gemini. Admins edit, test and publish prompts in the prompt playground
-# (/admin/prompt_playground). Each prompt has one draft, shared by all admins and saved as they type, and
-# a history of snapshots: versions named by hand, the draft before it was replaced (restore, discard,
-# conflict) and every published version. The live snapshot, the one published last, is what production sends.
+# (/admin/prompt_playground). A prompt has:
+# - a draft (Ai::PromptDraft): the working copy, one per prompt, shared by all admins and saved as they type,
+# - versions (Ai::PromptVersion): saved copies of the text, never changed: named by an admin, backups of the
+#   draft taken before it was overwritten, and the versions published,
+# - publications (Ai::PromptPublication): a version made live. The live version, the one published last,
+#   is what production sends.
 # == Schema Information
 #
 # Table name: ai_prompts
 #
-#  id                  :bigint           not null, primary key
-#  draft_updated_by_id :bigint
-#  draft_content       :text             not null
-#  draft_editor_ids    :bigint           default([]), not null, is an Array
-#  draft_version       :integer          default(0), not null
-#  name                :string           not null
-#  draft_updated_at    :datetime
-#  created_at          :datetime         not null
-#  updated_at          :datetime         not null
+#  id         :bigint           not null, primary key
+#  name       :string           not null
+#  created_at :datetime         not null
+#  updated_at :datetime         not null
 #
 module Ai
   class Prompt < ApplicationRecord
@@ -23,21 +21,18 @@ module Ai
     class PromptNotFoundException < StandardError
     end
 
-    # another version was published since the edit being published started
-    class StaleVersion < StandardError
-    end
-
-    # another admin saved the draft since the version the admin's change is based on
-    class DraftConflict < StandardError
+    # another version was published since the admin's edit started from the live version
+    class LiveVersionChanged < StandardError
     end
 
     # The prompts the portal sends, in the order the playground lists them, by the class that sends each one.
     # The class gives its LABEL, its test_case_class (nil: the prompt has no test cases) and checks_editor?.
     KINDS = [ Ai::IssueChecks, Ai::DraftSuggestions, Ai::CommentModeration ].index_by { it::PROMPT_NAME }.freeze
 
-    belongs_to :draft_updated_by, class_name: "User", optional: true
-    has_many :snapshots, -> { order(created_at: :desc, id: :desc) }, class_name: "Ai::PromptSnapshot", inverse_of: :prompt
-    has_one :live_snapshot, -> { published }, class_name: "Ai::PromptSnapshot", inverse_of: :prompt
+    has_one :draft, class_name: "Ai::PromptDraft", inverse_of: :prompt
+    has_many :versions, -> { order(created_at: :desc, id: :desc) }, class_name: "Ai::PromptVersion", inverse_of: :prompt
+    has_many :publications, -> { order(published_at: :desc, id: :desc) }, class_name: "Ai::PromptPublication", inverse_of: :prompt
+    has_one :live_publication, -> { order(published_at: :desc, id: :desc) }, class_name: "Ai::PromptPublication"
     has_many :test_cases, -> { order(:created_at) }, class_name: "Ai::PromptTestCase", inverse_of: :prompt
 
     validates :name, inclusion: { in: KINDS.keys }
@@ -50,15 +45,15 @@ module Ai
 
     # The live version, placeholders not yet replaced.
     def self.raw(prompt_name)
-      PromptSnapshot.joins(:prompt).where(ai_prompts: { name: prompt_name }).merge(PromptSnapshot.published).pick(:content) ||
-        raise(PromptNotFoundException, prompt_name)
+      find_by(name: prompt_name)&.live_content || raise(PromptNotFoundException, prompt_name)
     end
 
-    # Creates the prompt with the content as its live version, used to start a fresh database.
+    # Creates the prompt with the content as its draft and its live version, used to start a fresh database.
     def self.create_published!(name:, content:, note: nil)
       transaction do
-        create!(name:, draft_content: content).tap do |prompt|
-          prompt.snapshots.create!(content:, reason: "imported", note:, published_at: Time.current)
+        create!(name:).tap do |prompt|
+          prompt.create_draft!(content:)
+          prompt.publications.create!(version: prompt.versions.create!(content:, kind: "imported"), note:)
         end
       end
     end
@@ -115,106 +110,33 @@ module Ai
       test_cases.build(attributes.merge(type: test_case_class.sti_name))
     end
 
-    def content
-      live_snapshot.content
+    def live_version
+      live_publication&.version
     end
 
-    def draft_changed?
-      draft_content != content
+    def live_content
+      live_version&.content
     end
 
-    # The admins who changed the draft since the last publish.
-    def draft_editors
-      User.where(id: draft_editor_ids)
-    end
-
-    # Saves the draft as the admin typed it. version: the draft_version the admin's change is based on.
-    # Raises DraftConflict when another admin saved the draft since, so it is not overwritten unseen, unless
-    # they saved the same text: the checks view writes a draft written otherwise the same way on every page.
-    # keep_overwritten: the admin chose their change over the other admin's, that one goes to the history.
-    def save_draft!(content, by:, version:, keep_overwritten: false)
+    # Publishes the draft: makes it the live version. The latest version is published when it holds the
+    # draft (a version just named, say), a new version is taken otherwise.
+    # published_version_id: the live version the admin's edit started from, raises LiveVersionChanged when
+    # another one was published since. draft_lock_version: the draft the admin saw, raises
+    # ActiveRecord::StaleObjectError when another admin changed it since. Either way nothing is replaced unseen.
+    def publish!(by:, published_version_id:, draft_lock_version:, note: nil)
       transaction do
+        draft.lock!
+        draft.verify_lock_version!(draft_lock_version)
         lock!
-        return self if content == draft_content
+        raise LiveVersionChanged, name if live_version&.id != published_version_id
 
-        lock_draft!(version)
-        record_draft!("conflict", by: draft_updated_by) if keep_overwritten
-        write_draft!(content, by:)
+        latest = versions.first
+        version = latest&.content == draft.content ? latest : versions.create!(content: draft.content, kind: "published", author: by)
+        publication = publications.create!(version:, published_by: by, note: note.presence)
+        draft.published!
+        reload_live_publication
+        publication
       end
-    end
-
-    # Replaces the draft with a version from the history (reason restore) or the live version (discard).
-    # The draft goes to the history first.
-    def replace_draft!(content, reason:, by:)
-      transaction do
-        lock!
-        record_draft!(reason, by:)
-        write_draft!(content, by:)
-      end
-    end
-
-    # Names the draft in the history: the newest snapshot when it holds the draft and was never published
-    # (a published one keeps its note), a new one otherwise. version as in save_draft!.
-    def save_version!(title, by:, version:)
-      transaction do
-        lock_draft!(version)
-        latest = snapshots.first
-        if latest&.content == draft_content && !latest.published?
-          latest.tap { _1.update!(note: title) }
-        else
-          snapshots.create!(content: draft_content, reason: "manual", note: title, author: by)
-        end
-      end
-    end
-
-    # Publishes the draft. based_on as in publish!, version as in save_draft!: the admin publishes the draft they saw.
-    def publish_draft!(by:, based_on:, version:, note: nil)
-      transaction do
-        lock_draft!(version)
-        publish!(draft_content, by:, based_on:, note:)
-      end
-    end
-
-    # Makes the content the live version. Reuses the latest snapshot when it holds the same content,
-    # so publishing a version that was just named does not add a copy of it.
-    # based_on: the id of the live snapshot the edit started from. Raises StaleVersion when another
-    # version was published since, so it is not replaced unseen.
-    def publish!(content, by:, based_on:, note: nil)
-      transaction do
-        lock!
-        raise StaleVersion, name if live_snapshot.id != based_on
-
-        latest = snapshots.first
-        snapshot = if latest&.content == content
-          latest.tap { _1.update!(note: note.presence || _1.note) }
-        else
-          snapshots.create!(content:, reason: "published", note: note.presence, author: by)
-        end
-        snapshot.update!(published_at: Time.current, published_by: by)
-        update!(draft_editor_ids: []) if draft_content == content
-        reset_live_snapshot
-        snapshot
-      end
-    end
-
-    private
-
-    def lock_draft!(version)
-      lock!
-      raise DraftConflict, name if draft_version != version
-    end
-
-    # The live version is in the history already.
-    def record_draft!(reason, by:)
-      PromptSnapshot.take(prompt: self, content: draft_content, reason:, author: by) if draft_changed?
-    end
-
-    def write_draft!(content, by:)
-      return self if content == draft_content
-
-      editors = content == self.content ? [] : draft_editor_ids | [ by&.id ].compact
-      update!(draft_content: content, draft_version: draft_version + 1, draft_updated_by: by, draft_updated_at: Time.current,
-              draft_editor_ids: editors)
     end
   end
 end
