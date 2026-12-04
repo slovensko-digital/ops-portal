@@ -488,11 +488,13 @@ up() {
   for instance in $BACKOFFICES; do backoffice_compose "$instance" build; done
 
   # Postgres first, Triage and the Backoffice keep their databases there. Then the portal: Zammad sets its webhooks
-  # to http://portal:3000 on its first start, and accepts the URL only when the name resolves.
+  # to http://portal:3000 on its first start, and accepts the URL only when the name resolves. It resolves once
+  # portal-web runs, Zammad doesn't call it then: Triage and the Backoffices start at once with the portal's
+  # db:prepare, without waiting until portal-web is healthy (portal-worker waits for that, it starts last).
   log "Starting $ID"
   portal_compose up -d --remove-orphans --no-deps postgres mailpit
   portal_compose up -d --wait --wait-timeout 600 postgres
-  portal_compose up -d --no-deps portal-web portal-worker
+  portal_compose up -d --no-deps portal-web
   # up waits for zammad-init, Triage and the Backoffices at once
   local triage pids=()
   triage_compose up -d --remove-orphans & triage=$!
