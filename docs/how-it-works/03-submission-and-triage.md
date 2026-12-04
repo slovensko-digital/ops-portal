@@ -65,12 +65,46 @@ While the request runs, Turbo disables the clicked button and shows
 a warning. This prevents repeat clicks on that button, not concurrent requests
 from separate tabs or clients.
 
-The AI checks come from `Ai::IssueChecks`: the CMS prompt tagged
-`prompt:generatechecks`, sent to `gemini-2.5-flash` with the draft's title,
-description and address. Admins try prompt or model changes at
-`/admin/prompt_playground` against saved test cases (`ai_prompt_test_cases`,
-each with the check titles it should return). The playground never writes
-the CMS, so the finished prompt is pasted into the CMS by hand.
+The AI checks come from `Ai::IssueChecks`: the `generatechecks` prompt, sent
+to `gemini-2.5-flash` with the draft's title, description and address. The
+photo suggestions come from `Ai::DraftSuggestions`: the `generatesuggestions`
+prompt with the draft's photos.
+
+### AI prompts
+
+The portal sends three prompts to Gemini: `generatechecks` and
+`generatesuggestions` (this wizard) and `moderatecomments`
+([06](06-comments-likes-routing.md#comment-moderation-ai)). They are stored
+in the portal: each version is a snapshot (`ai_prompt_snapshots`), and the
+prompt (`ai_prompts`) points to the **live** one, which `Ai::Prompt.get` returns
+with `{{ CATEGORIES_TABLE }}` filled in. Until 2026-12 they were pages in the
+forum's AI category. The `ImportAiPromptsFromCms` migration published each
+page's content as the first live version. The pages are still on the forum
+but nothing reads them.
+
+Admins edit the prompts at `/admin/prompt_playground/<prompt>`:
+
+```mermaid
+flowchart LR
+  A[Edit the prompt<br/>kept in the browser] --> B[Run the test cases<br/>with a chosen model]
+  B --> A
+  A --> C[Snapshot<br/>manual, every 5 min, before a reload or revert]
+  A --> D[Publikovať: diff, note, confirm]
+  D --> E[Snapshot published,<br/>becomes the live version]
+  E --> F[Jobs send it from the next request]
+```
+
+Each prompt has its own kind of test case (`ai_prompt_test_cases`, one
+`Ai::PromptTestCases` class per prompt), sent the way production sends it:
+
+| Prompt | Input | Passes when |
+|---|---|---|
+| `generatechecks` | title, description, address | the returned check titles are exactly the expected ones |
+| `generatesuggestions` | photos | every expected category or "category / subcategory" is among the suggestions; nothing expected means no suggestion |
+| `moderatecomments` | issue title and description, comment | not ok: every expected criterion scores above 0.5, others may too. Ok: no criterion above 0.5 and the comment is not hidden |
+
+Only the prompt text is published: the model stays `Gemini::DEFAULT_MODEL`
+in code.
 
 ### Stuck in Incoming
 

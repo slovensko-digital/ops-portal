@@ -1,0 +1,23 @@
+<% check_titles = Ai::IssueChecks.titles_in(Ai::Prompt.raw(test_case.prompt_name)).union(test_case.expected) %>
+
+<%= f.label :title, "Názov podnetu" %>
+<%= f.text_field :title %>
+
+<%= f.label :description, "Popis podnetu" %>
+<%= f.text_area :description, rows: 5 %>
+
+<%= f.label :address, "Adresa" %>
+<%= f.text_field :address %>
+<p class="hint">Napr. „Banská Bystrica, Hlavná 1“, tak ako ju posiela formulár podnetu.</p>
+
+<label>Očakávané kontroly</label>
+<p class="hint">Test prejde, ak model vráti presne tieto kontroly. Nič nezaškrtnuté znamená, že podnet má prejsť bez kontroly.</p>
+<div class="check-titles">
+  <%= f.collection_check_boxes :expected, check_titles, :itself, :itself do |b| %>
+    <%= b.label { b.check_box + b.text } %>
+  <% end %>
+</div>
+
+<%= f.label :extra_expected, "Ďalšie očakávané kontroly" %>
+<%= f.text_area :extra_expected, rows: 2, value: "" %>
+<p class="hint">Kontroly, ktoré sú len v upravenom prompte, jedna na riadok.</p>

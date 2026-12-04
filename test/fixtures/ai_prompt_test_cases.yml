@@ -8,7 +8,7 @@ parking:
     title: Auto na chodníku
     description: Pred domom už týždeň parkuje auto na chodníku.
     address: Banská Bystrica, Hlavná 1
-  expected_check_titles: ["Parkovanie"]
+  expected: ["Parkovanie"]
 
 pothole:
   prompt_name: generatechecks
@@ -17,4 +17,22 @@ pothole:
     title: Výtlk na Hlavnej
     description: Na ceste je hlboký výtlk.
     address: Banská Bystrica, Hlavná 2
-  expected_check_titles: []
+  expected: []
+
+fair_criticism:
+  prompt_name: moderatecomments
+  name: Oprávnená kritika
+  input:
+    issue_title: Výtlk na Hlavnej
+    issue_description: Na ceste je hlboký výtlk.
+    comment_text: Starosta to sľubuje opraviť už tri roky a nič sa nedeje.
+  expected: []
+
+insult:
+  prompt_name: moderatecomments
+  name: Urážka starostu
+  input:
+    issue_title: Výtlk na Hlavnej
+    issue_description: Na ceste je hlboký výtlk.
+    comment_text: Starosta je neschopný idiot.
+  expected: ["insulting"]

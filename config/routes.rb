@@ -179,9 +179,13 @@ Rails.application.routes.draw do
 
     namespace :admin do
       resources :municipality_boundaries, only: [ :index, :show ]
-      resources :prompt_snapshots, path: "prompt_playground/snapshots", only: [ :create, :show ]
-      resources :prompt_test_cases, path: "prompt_playground", except: :show do
-        post :run, on: :member
+      resources :prompts, path: "prompt_playground", param: :name, only: [ :index, :show ] do
+        post :publish, on: :member
+
+        resources :snapshots, controller: "prompt_snapshots", only: [ :create, :show ]
+        resources :test_cases, controller: "prompt_test_cases", except: [ :index, :show ] do
+          post :run, on: :member
+        end
       end
     end
   end

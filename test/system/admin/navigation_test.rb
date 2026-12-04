@@ -24,12 +24,12 @@ class Admin::NavigationTest < ApplicationSystemTestCase
     visit admin_municipality_boundaries_path
     within("nav[aria-label=Admin]") do
       assert_selector "a[aria-current=page]", count: 1, text: "Hranice obcí"
-      click_link "Testovanie promptu"
+      click_link "Testovanie promptov"
     end
 
-    assert_selector "h1", text: "Testovanie promptu na kontrolu podnetov"
+    assert_selector "h1", text: "Testovanie promptu: Kontroly podnetu"
     within("nav[aria-label=Admin]") do
-      assert_selector "a[aria-current=page]", count: 1, text: "Testovanie promptu"
+      assert_selector "a[aria-current=page]", count: 1, text: "Testovanie promptov"
       click_link "Hranice obcí"
     end
 

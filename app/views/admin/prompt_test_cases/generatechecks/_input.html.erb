@@ -1,0 +1,8 @@
+<dt>Názov podnetu</dt>
+<dd><%= test_case.title %></dd>
+<dt>Popis</dt>
+<dd><%= test_case.description %></dd>
+<dt>Adresa</dt>
+<dd><%= test_case.address.presence || "–" %></dd>
+<dt>Očakávané kontroly</dt>
+<dd><%= test_case.expected.any? ? test_case.expected.join(", ") : "žiadna, podnet prejde" %></dd>

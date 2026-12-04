@@ -100,8 +100,8 @@ What doesn't work without the rest of the stack, and in both setups:
 - New issues can be reported only in Bratislava, the only municipality the seeds activate. Nothing reaches Triage:
   the jobs that send issues there fail in http://localhost:3000/admin/good_job. To work on a flow between the
   portal, Triage and a Backoffice, run the whole stack instead.
-- The new issue wizard's suggestions and checks need `GEMINI_API_KEY` and `CMS_AI_CATEGORY_ID` in `.env`, set before
-  seeding: the seeds create the AI prompts under that category.
+- The new issue wizard's suggestions and checks and the comment moderation need `GEMINI_API_KEY` in `.env`. The seeds
+  publish the AI prompts from `db/seeds/fixtures/ai_prompt_*.md`, edit them at http://localhost:3000/admin/prompt_playground.
 - Google and Facebook login need `GOOGLE_*` and `FACEBOOK_*`.
 
 ## Run the stack locally

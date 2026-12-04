@@ -194,7 +194,9 @@ CREATE TABLE public.ai_prompt_snapshots (
     note character varying,
     author_id bigint,
     created_at timestamp(6) without time zone NOT NULL,
-    updated_at timestamp(6) without time zone NOT NULL
+    updated_at timestamp(6) without time zone NOT NULL,
+    published_at timestamp(6) without time zone,
+    published_by_id bigint
 );
 
 
@@ -226,7 +228,7 @@ CREATE TABLE public.ai_prompt_test_cases (
     prompt_name character varying NOT NULL,
     name character varying NOT NULL,
     input jsonb DEFAULT '{}'::jsonb NOT NULL,
-    expected_check_titles character varying[] DEFAULT '{}'::character varying[] NOT NULL,
+    expected character varying[] DEFAULT '{}'::character varying[] NOT NULL,
     created_at timestamp(6) without time zone NOT NULL,
     updated_at timestamp(6) without time zone NOT NULL
 );
@@ -249,6 +251,38 @@ CREATE SEQUENCE public.ai_prompt_test_cases_id_seq
 --
 
 ALTER SEQUENCE public.ai_prompt_test_cases_id_seq OWNED BY public.ai_prompt_test_cases.id;
+
+
+--
+-- Name: ai_prompts; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.ai_prompts (
+    id bigint NOT NULL,
+    name character varying NOT NULL,
+    live_snapshot_id bigint NOT NULL,
+    created_at timestamp(6) without time zone NOT NULL,
+    updated_at timestamp(6) without time zone NOT NULL
+);
+
+
+--
+-- Name: ai_prompts_id_seq; Type: SEQUENCE; Schema: public; Owner: -
+--
+
+CREATE SEQUENCE public.ai_prompts_id_seq
+    START WITH 1
+    INCREMENT BY 1
+    NO MINVALUE
+    NO MAXVALUE
+    CACHE 1;
+
+
+--
+-- Name: ai_prompts_id_seq; Type: SEQUENCE OWNED BY; Schema: public; Owner: -
+--
+
+ALTER SEQUENCE public.ai_prompts_id_seq OWNED BY public.ai_prompts.id;
 
 
 --
@@ -2122,6 +2156,13 @@ ALTER TABLE ONLY public.ai_prompt_test_cases ALTER COLUMN id SET DEFAULT nextval
 
 
 --
+-- Name: ai_prompts id; Type: DEFAULT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.ai_prompts ALTER COLUMN id SET DEFAULT nextval('public.ai_prompts_id_seq'::regclass);
+
+
+--
 -- Name: clients id; Type: DEFAULT; Schema: public; Owner: -
 --
 
@@ -2460,6 +2501,14 @@ ALTER TABLE ONLY public.ai_prompt_snapshots
 
 ALTER TABLE ONLY public.ai_prompt_test_cases
     ADD CONSTRAINT ai_prompt_test_cases_pkey PRIMARY KEY (id);
+
+
+--
+-- Name: ai_prompts ai_prompts_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.ai_prompts
+    ADD CONSTRAINT ai_prompts_pkey PRIMARY KEY (id);
 
 
 --
@@ -2940,10 +2989,31 @@ CREATE INDEX index_ai_prompt_snapshots_on_prompt_name_and_created_at ON public.a
 
 
 --
+-- Name: index_ai_prompt_snapshots_on_published_by_id; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX index_ai_prompt_snapshots_on_published_by_id ON public.ai_prompt_snapshots USING btree (published_by_id);
+
+
+--
 -- Name: index_ai_prompt_test_cases_on_prompt_name; Type: INDEX; Schema: public; Owner: -
 --
 
 CREATE INDEX index_ai_prompt_test_cases_on_prompt_name ON public.ai_prompt_test_cases USING btree (prompt_name);
+
+
+--
+-- Name: index_ai_prompts_on_live_snapshot_id; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX index_ai_prompts_on_live_snapshot_id ON public.ai_prompts USING btree (live_snapshot_id);
+
+
+--
+-- Name: index_ai_prompts_on_name; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE UNIQUE INDEX index_ai_prompts_on_name ON public.ai_prompts USING btree (name);
 
 
 --
@@ -4077,6 +4147,14 @@ ALTER TABLE ONLY public.issue_subscriptions
 
 
 --
+-- Name: ai_prompts fk_rails_283e05e6b1; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.ai_prompts
+    ADD CONSTRAINT fk_rails_283e05e6b1 FOREIGN KEY (live_snapshot_id) REFERENCES public.ai_prompt_snapshots(id);
+
+
+--
 -- Name: municipality_districts fk_rails_29db461c7e; Type: FK CONSTRAINT; Schema: public; Owner: -
 --
 
@@ -4162,6 +4240,14 @@ ALTER TABLE ONLY public.issues
 
 ALTER TABLE ONLY public.ai_prompt_snapshots
     ADD CONSTRAINT fk_rails_50cbce0861 FOREIGN KEY (author_id) REFERENCES public.users(id) ON DELETE SET NULL;
+
+
+--
+-- Name: ai_prompt_snapshots fk_rails_53ea664652; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.ai_prompt_snapshots
+    ADD CONSTRAINT fk_rails_53ea664652 FOREIGN KEY (published_by_id) REFERENCES public.users(id) ON DELETE SET NULL;
 
 
 --
@@ -4635,6 +4721,9 @@ ALTER TABLE ONLY public.cms_categories
 SET search_path TO "$user", public;
 
 INSERT INTO "schema_migrations" (version) VALUES
+('20261204100200'),
+('20261204100100'),
+('20261204100000'),
 ('20261126120000'),
 ('20261126110000'),
 ('20261126100000'),

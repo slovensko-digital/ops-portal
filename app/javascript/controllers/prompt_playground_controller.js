@@ -6,14 +6,17 @@ const DIFF_CONTEXT = 3
 const AUTO_SNAPSHOT_INTERVAL = 5 * 60 * 1000
 
 // Admin prompt playground: runs the test cases against the edited prompt and the chosen
-// model. The edited prompt stays in localStorage until it is reset to the CMS version.
+// model. The edited prompt stays in localStorage until it is reset to the published version
+// (the original value) or published.
 //
 // Snapshots: the baseline is the prompt as last saved to or restored from a snapshot. A prompt
-// that differs from both the baseline and the CMS version has edits a snapshot does not hold yet.
+// that differs from both the baseline and the published version has edits a snapshot does not hold yet.
 export default class extends Controller {
   static targets = [
     "prompt", "model", "diff", "changed", "summary", "outcome", "runAll", "resetDialog",
-    "snapshotNote", "snapshotDialog", "snapshotLabel", "snapshotDiff", "revertNotice", "restoreButton"
+    "snapshotNote", "snapshotDialog", "snapshotLabel", "snapshotDiff", "revertNotice", "restoreButton",
+    "publishDialog", "publishDiff", "publishContent", "publishButton", "diffDialog", "snapshotsDialog",
+    "confirmDialog", "confirmMessage"
   ]
   static values = { original: String, storageKey: String, latestSnapshot: String, snapshotsUrl: String }
 
@@ -70,30 +73,29 @@ export default class extends Controller {
     if (this.#hasUnsavedEdits() && await this.#takeSnapshot("revert") == null) return
 
     this.snapshotDialogTarget.close()
+    this.snapshotsDialogTarget.close()
     this.promptTarget.value = content
     this.baseline = content
     this.save()
   }
 
   async snapshotAndReset() {
-    if (await this.#takeSnapshot("cms_reload") == null) return
+    if (await this.#takeSnapshot("live_reload") == null) return
 
     this.confirmReset()
   }
 
-  // Copies the prompt as it is in the box, placeholders included, to paste into the CMS on the forum.
+  // Copies the prompt as it is in the box, placeholders included.
   async copy(event) {
     const button = event.currentTarget
-    const label = button.textContent
 
     try {
       await navigator.clipboard.writeText(this.promptTarget.value)
-      button.textContent = "✔ Skopírované"
+      this.#flash(button, "✔ Skopírované")
     } catch {
       this.promptTarget.select()
-      button.textContent = "Kopírovanie zlyhalo, prompt je označený"
+      this.#flash(button, "Kopírovanie zlyhalo, prompt je označený")
     }
-    setTimeout(() => { button.textContent = label }, 2000)
   }
 
   // Asks first when the edits would be lost
@@ -103,6 +105,32 @@ export default class extends Controller {
     } else {
       this.confirmReset()
     }
+  }
+
+  // The form in the dialog publishes the prompt in the box, it reloads the page with the new published version.
+  openPublish() {
+    const prompt = this.promptTarget.value
+    this.publishContentTarget.value = prompt
+    this.#renderDiffInto(this.publishDiffTarget, this.originalValue, prompt, "Prompt je rovnaký ako publikovaná verzia.")
+    this.publishButtonTarget.disabled = !this.#isChanged()
+    this.publishDialogTarget.showModal()
+  }
+
+  // Asks in the confirm modal before a form with data-confirm is submitted.
+  confirmSubmit(event) {
+    const form = event.target
+    if (form.dataset.confirmed) return
+
+    event.preventDefault()
+    this.pendingForm = form
+    this.confirmMessageTarget.textContent = form.dataset.confirm
+    this.confirmDialogTarget.showModal()
+  }
+
+  confirmed() {
+    this.confirmDialogTarget.close()
+    this.pendingForm.dataset.confirmed = "true"
+    this.pendingForm.requestSubmit()
   }
 
   confirmReset() {
@@ -137,10 +165,19 @@ export default class extends Controller {
     this.#updateSummary()
   }
 
-  renderDiff() {
-    if (!this.diffTarget.closest("details").open) return
+  openDiff() {
+    this.diffDialogTarget.showModal()
+    this.renderDiff()
+  }
 
-    this.#renderDiffInto(this.diffTarget, this.originalValue, this.promptTarget.value, "Prompt je rovnaký ako v CMS.")
+  openSnapshots() {
+    this.snapshotsDialogTarget.showModal()
+  }
+
+  renderDiff() {
+    if (!this.diffDialogTarget.open) return
+
+    this.#renderDiffInto(this.diffTarget, this.originalValue, this.promptTarget.value, "Prompt je rovnaký ako publikovaná verzia.")
   }
 
   #renderDiffInto(target, before, after, sameText) {
@@ -194,11 +231,12 @@ export default class extends Controller {
   }
 
   // Disables the button and shows a spinner in it, returns a function that puts it back.
+  // An icon button shows only the spinner.
   #busy(button, label) {
     const original = button.innerHTML
     button.disabled = true
     button.innerHTML = '<span class="spinner" aria-hidden="true"></span> '
-    button.append(label)
+    if (!button.classList.contains("icon-button")) button.append(label)
     return () => {
       button.disabled = false
       button.innerHTML = original
@@ -263,10 +301,11 @@ export default class extends Controller {
     return prompt !== this.baseline && prompt !== this.originalValue
   }
 
+  // Shows the label in place of the button's content for a moment, its icon included.
   #flash(button, label) {
-    const original = button.textContent
+    const original = button.innerHTML
     button.textContent = label
-    setTimeout(() => { button.textContent = original }, 2000)
+    setTimeout(() => { button.innerHTML = original }, 2000)
   }
 
   #isChanged() {

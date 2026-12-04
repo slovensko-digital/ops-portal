@@ -14,12 +14,12 @@
       h1 { margin: 0; font-size: 18px; }
       h2 { margin: 0 0 12px; font-size: 16px; }
       a { color: #0b5cad; }
-      button, .button { display: inline-block; padding: 5px 10px; border: 1px solid #bbb; border-radius: 4px; background: #fff; color: #222; font: inherit; text-decoration: none; cursor: pointer; }
-      button:hover, .button:hover { background: #f0f0f0; }
-      button.primary { border-color: #0b5cad; background: #0b5cad; color: #fff; }
-      button.primary:hover { background: #094c8f; }
+      button, .button, input[type=submit] { display: inline-flex; align-items: center; gap: 6px; padding: 5px 10px; border: 1px solid #bbb; border-radius: 4px; background: #fff; color: #222; font: inherit; text-decoration: none; cursor: pointer; }
+      button:hover, .button:hover, input[type=submit]:hover { background: #f0f0f0; }
+      button.primary, input[type=submit].primary { border-color: #0b5cad; background: #0b5cad; color: #fff; }
+      button.primary:hover, input[type=submit].primary:hover { background: #094c8f; }
       button.danger { color: #b3261e; }
-      button[disabled] { opacity: .5; cursor: default; }
+      button[disabled], input[type=submit][disabled] { opacity: .5; cursor: default; }
       input[type=text], textarea, select { width: 100%; padding: 5px 7px; border: 1px solid #bbb; border-radius: 4px; font: inherit; }
       select { width: auto; }
       label { display: block; margin: 10px 0 4px; font-weight: 600; }
@@ -28,17 +28,36 @@
       .admin-main { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 16px; padding: 16px; align-items: start; }
       @media (max-width: 1100px) { .admin-main { grid-template-columns: 1fr; } }
       .panel { padding: 16px; border: 1px solid #ddd; border-radius: 6px; background: #fff; }
-      .prompt-panel { position: sticky; top: 16px; max-height: calc(100vh - 32px); overflow-y: auto; }
+      .prompt-panel { display: flex; flex-direction: column; }
+      /* Wide screens: the playground fills the window and only its two columns scroll, each on its own.
+         The prompt box takes the height the left column has left. */
+      @media (min-width: 1101px) {
+        body:has(.playground) { display: flex; flex-direction: column; height: 100vh; overflow: hidden; }
+        .playground { flex: 1; min-height: 0; align-items: stretch; }
+        .playground > section { min-height: 0; overflow-y: auto; }
+        .playground .prompt-textarea { flex: 1; min-height: 240px; resize: none; }
+      }
+      .test-cases-header { position: sticky; top: 0; z-index: 2; padding-bottom: 8px; background: #f6f6f6; }
+      .test-cases-title { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin: 4px 0 10px; }
+      .test-cases-title h2 { margin: 0; }
+      .test-cases-header .summary { margin: 0 0 4px; }
+      .test-cases-header .summary:empty { display: none; }
+      .icon-button { padding: 5px 7px; }
+      .info-note { position: relative; }
+      .info-note summary { display: flex; padding: 4px; color: #666; cursor: pointer; list-style: none; }
+      .info-note summary::-webkit-details-marker { display: none; }
+      .info-note p { position: absolute; z-index: 3; top: 100%; right: 0; width: 320px; margin: 4px 0 0; padding: 8px 10px; border: 1px solid #ddd; border-radius: 4px; background: #fff; box-shadow: 0 4px 12px rgba(0, 0, 0, .1); }
       .toolbar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; margin-bottom: 10px; }
       .toolbar label { display: inline-flex; align-items: center; gap: 6px; margin: 0; }
       .badge { padding: 2px 8px; border-radius: 10px; background: #fff4ce; color: #6b5200; font-size: 12px; }
       .badge[hidden] { display: none; }
       .summary { font-weight: 600; }
-      .prompt-label { display: flex; align-items: center; gap: 8px; margin: 12px 0 4px; }
+      .prompt-label { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 12px 0 4px; }
+      .prompt-label button { white-space: nowrap; }
       .prompt-label label { flex: 1; margin: 0; }
-      .prompt-textarea { height: 55vh; font-family: ui-monospace, monospace; font-size: 12px; line-height: 1.45; }
+      .prompt-textarea { height: 60vh; font-family: ui-monospace, monospace; font-size: 12px; line-height: 1.45; }
       details > summary { cursor: pointer; }
-      .diff { max-height: 50vh; overflow: auto; margin: 8px 0 0; padding: 8px; border: 1px solid #ddd; border-radius: 4px; background: #fafafa; font-size: 12px; line-height: 1.45; white-space: pre-wrap; }
+      .diff { max-height: 60vh; overflow: auto; margin: 8px 0 0; padding: 8px; border: 1px solid #ddd; border-radius: 4px; background: #fafafa; font-size: 12px; line-height: 1.45; white-space: pre-wrap; }
       .diff-line { display: block; }
       .diff-add { background: #e6ffec; }
       .diff-del { background: #ffebe9; }
@@ -55,7 +74,7 @@
       .test-case dd { margin: 0; white-space: pre-wrap; }
       .result { margin-top: 8px; padding: 8px; border-radius: 4px; background: #f6f8fa; }
       .result ul { margin: 4px 0; padding-left: 20px; }
-      .result pre { overflow: auto; font-size: 12px; }
+      .result pre { font-size: 12px; white-space: pre-wrap; overflow-wrap: anywhere; }
       .result-running { display: flex; align-items: center; gap: 8px; color: #555; }
       .spinner { display: inline-block; width: 12px; height: 12px; border: 2px solid currentColor; border-right-color: transparent; border-radius: 50%; vertical-align: -2px; animation: spin .7s linear infinite; }
       @keyframes spin { to { transform: rotate(360deg); } }
@@ -67,19 +86,52 @@
       .check-titles label { display: flex; align-items: flex-start; gap: 6px; margin: 0; font-weight: normal; }
       .form-actions { display: flex; gap: 8px; margin-top: 12px; }
       .errors { color: #b3261e; }
-      .confirm-dialog { max-width: 440px; padding: 20px; border: 1px solid #ccc; border-radius: 6px; box-shadow: 0 8px 24px rgba(0, 0, 0, .2); }
-      .confirm-dialog::backdrop { background: rgba(0, 0, 0, .35); }
-      .confirm-dialog p { margin: 0; line-height: 1.45; }
-      .snapshot-dialog { max-width: min(900px, 90vw); width: 100%; }
-      .snapshot-dialog .diff { max-height: 60vh; }
-      .snapshot-dialog p[hidden] { display: none; }
-      .snapshots { margin-top: 16px; padding-top: 12px; border-top: 1px solid #eee; }
-      .snapshots h3 { flex: 1; margin: 0; font-size: 14px; }
-      .snapshots input[type=text] { width: 200px; }
+      /* the admin modal, app/views/admin/_modal.html.erb: header and footer stay, the content scrolls */
+      .modal { width: min(480px, calc(100vw - 32px)); max-height: calc(100vh - 64px); padding: 0; border: 0; border-radius: 8px; box-shadow: 0 12px 32px rgba(0, 0, 0, .25); }
+      .modal[open] { display: flex; flex-direction: column; }
+      .modal::backdrop { background: rgba(0, 0, 0, .4); }
+      .modal-wide { width: min(900px, calc(100vw - 32px)); }
+      .modal-header { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 10px 10px 10px 20px; border-bottom: 1px solid #eee; }
+      .modal-header h2 { margin: 0; font-size: 16px; }
+      .modal-close { border-color: transparent; background: none; color: #666; }
+      .modal-body { min-height: 0; overflow-y: auto; padding: 16px 20px; }
+      .modal-body > :first-child { margin-top: 0; }
+      .modal-body > :last-child { margin-bottom: 0; }
+      .modal-body p { line-height: 1.45; }
+      .modal-body p[hidden] { display: none; }
+      .modal .diff { max-height: none; }
+      .modal-footer { display: flex; justify-content: flex-end; align-items: center; gap: 8px; padding: 12px 20px; border-top: 1px solid #eee; background: #fafafa; border-radius: 0 0 8px 8px; }
+      .modal-footer form { display: contents; }
+      .modal-footer button { white-space: nowrap; }
+      .modal-footer input[type=text] { flex: 1; }
+      button.primary.danger { border-color: #b3261e; background: #b3261e; color: #fff; }
+      button.primary.danger:hover { background: #8c1d18; }
+      .prompt-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 8px; }
+      .prompt-actions button { white-space: nowrap; }
+      .push-right { margin-left: auto; }
       .snapshot-list { margin: 8px 0 0; padding: 0; list-style: none; }
       .snapshot-empty { color: #666; }
       .snapshot-list:has(.snapshot) .snapshot-empty { display: none; }
       .snapshot { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 6px 0; border-bottom: 1px solid #eee; }
+      .prompt-tabs { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 10px; }
+      .prompt-tabs a { padding: 4px 10px; border: 1px solid #ddd; border-radius: 4px; text-decoration: none; }
+      .prompt-tabs a[aria-current=page] { border-color: #0b5cad; background: #0b5cad; color: #fff; }
+      .flash { margin: 16px 16px 0; padding: 8px 12px; border: 1px solid #b7dfc1; border-radius: 4px; background: #e6ffec; }
+      .badge-live { background: #dafbe1; color: #1a7f37; }
+      fieldset.verdict { margin: 10px 0 0; padding: 8px 12px; border: 1px solid #ddd; border-radius: 4px; }
+      fieldset.verdict legend { font-weight: 600; }
+      fieldset.verdict:has(input[value=ok]:checked) .check-titles { display: none; }
+      label.inline { display: flex; align-items: center; gap: 6px; margin: 8px 0 0; }
+      .scores { display: flex; flex-wrap: wrap; gap: 4px 16px; margin: 4px 0; padding: 0; list-style: none; }
+      .scores .flagged { color: #cf222e; font-weight: 600; }
+      .photos { display: flex; flex-wrap: wrap; gap: 6px; margin: 4px 0; }
+      .photos img { max-height: 96px; border-radius: 4px; }
+      .category-tree { columns: 2 220px; column-gap: 16px; padding: 4px 8px; border: 1px solid #ddd; border-radius: 4px; }
+      .category-group { break-inside: avoid; padding-bottom: 4px; }
+      .category-tree label { display: flex; align-items: flex-start; gap: 6px; margin: 0; font-weight: normal; }
+      .category-tree label.category { margin-top: 6px; font-weight: 600; }
+      .category-tree label.subcategory { padding-left: 22px; }
+      .suggestions { margin: 4px 0; padding-left: 20px; }
     </style>
 
     <%= javascript_include_tag "es-module-shims", "data-turbo-track": "reload", async: true %>

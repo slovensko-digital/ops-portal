@@ -1,32 +1,19 @@
-# The prompt playground: runs the saved test cases against an edited generatechecks prompt
-# and a chosen Gemini model, without changing the prompt in the CMS.
+# Test cases of a prompt in the prompt playground, see Admin::PromptsController.
 class Admin::PromptTestCasesController < ApplicationController
-  layout "admin"
-
-  SNAPSHOTS_SHOWN = 30
-
+  before_action :set_prompt
   before_action :set_test_case, only: [ :edit, :update, :destroy, :run ]
-  before_action :set_check_titles, only: [ :new, :create, :edit, :update ]
-
-  def index
-    @cms_prompt = Ai::Prompt.raw(prompt_name)
-    @check_titles = Ai::IssueChecks.titles_in(@cms_prompt)
-    @models = available_models
-    @test_cases = Ai::PromptTestCase.for_prompt(prompt_name)
-    @snapshots = Ai::PromptSnapshot.for_prompt(prompt_name).includes(:author).limit(SNAPSHOTS_SHOWN)
-  end
 
   def new
-    @test_case = Ai::PromptTestCase.new
+    @test_case = @prompt.test_case_class.new
   end
 
   def create
-    @test_case = Ai::PromptTestCase.new(test_case_params)
+    @test_case = @prompt.test_case_class.new(test_case_params)
 
     if @test_case.save
       render turbo_stream: [
         turbo_stream.append("test_cases", partial: "test_case", locals: { test_case: @test_case }),
-        turbo_stream.update("new_test_case", partial: "new_link")
+        turbo_stream.update("new_test_case", partial: "new_link", locals: { prompt_name: @prompt.name })
       ]
     else
       render :new, status: :unprocessable_content
@@ -51,7 +38,7 @@ class Admin::PromptTestCasesController < ApplicationController
   end
 
   def run
-    # browsers send textarea newlines as CRLF in form data, the CMS prompt uses LF
+    # browsers send textarea newlines as CRLF in form data, the prompt box uses LF
     result = @test_case.run(prompt: params.require(:prompt).gsub("\r\n", "\n"), model: params.require(:model))
 
     render turbo_stream: turbo_stream.update(
@@ -63,29 +50,18 @@ class Admin::PromptTestCasesController < ApplicationController
 
   private
 
-  def prompt_name
-    Ai::IssueChecks::PROMPT_NAME
+  def set_prompt
+    @prompt = Ai::Prompt.includes(:live_snapshot).find_by!(name: params[:prompt_name])
   end
 
   def set_test_case
-    @test_case = Ai::PromptTestCase.for_prompt(prompt_name).find(params[:id])
-  end
-
-  def set_check_titles
-    @check_titles = Ai::IssueChecks.titles_in(Ai::Prompt.raw(prompt_name))
-  end
-
-  def available_models
-    Rails.cache.fetch("gemini/models", expires_in: 1.hour) { Gemini.models }
-  rescue Gemini::Error, Faraday::Error => e
-    Rails.logger.warn("Gemini model list unavailable: #{e.message}")
-    [ Gemini::DEFAULT_MODEL ]
+    @test_case = @prompt.test_cases.find(params[:id])
   end
 
   def test_case_params
-    params.require(:ai_prompt_test_case).permit(:name, :title, :description, :address, :extra_check_titles, expected_check_titles: []).then do |permitted|
-      extra = permitted.delete(:extra_check_titles)
-      permitted.merge(expected_check_titles: Array(permitted[:expected_check_titles]) + [ extra ])
+    params.require(:ai_prompt_test_case).permit(:name, *@prompt.test_case_class.form_attributes).tap do |permitted|
+      # an empty file field keeps the photos the case has
+      permitted.delete(:photos) if permitted[:photos].blank?
     end
   end
 end

@@ -1,0 +1,14 @@
+_fixture:
+  model_class: Ai::Prompt
+
+generatechecks:
+  name: generatechecks
+  live_snapshot: generatechecks_live
+
+generatesuggestions:
+  name: generatesuggestions
+  live_snapshot: generatesuggestions_live
+
+moderatecomments:
+  name: moderatecomments
+  live_snapshot: moderatecomments_live

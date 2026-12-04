@@ -1,5 +1,4 @@
-<% expected = test_case.expected_check_titles %>
-<% status = if result.error then "error" elsif result.passed?(expected) then "pass" else "fail" end %>
+<% status = test_case.status(result) %>
 
 <div class="result result-<%= status %>" data-status="<%= status %>" data-cost="<%= result.cost %>" data-prompt-playground-target="outcome">
   <strong class="result-status"><%= { "pass" => "✔ Prešiel", "fail" => "✘ Neprešiel", "error" => "✘ Chyba" }[status] %></strong>
@@ -14,18 +13,11 @@
   <% if result.error %>
     <p><%= result.error %></p>
   <% else %>
-    <div>Vrátené kontroly: <%= result.returned_titles.any? ? result.returned_titles.join(", ") : "žiadne" %></div>
-
-    <% if (missing = result.missing_titles(expected)).any? %>
-      <div>Chýbajú: <%= missing.join(", ") %></div>
-    <% end %>
-    <% if (unexpected = result.unexpected_titles(expected)).any? %>
-      <div>Navyše: <%= unexpected.join(", ") %></div>
-    <% end %>
+    <%= render "admin/prompt_test_cases/#{test_case.prompt_name}/output", test_case:, output: result.output %>
 
     <details>
       <summary>Odpoveď modelu</summary>
-      <pre><%= JSON.pretty_generate(result.checks) %></pre>
+      <pre><%= JSON.pretty_generate(result.output) %></pre>
     </details>
   <% end %>
 </div>

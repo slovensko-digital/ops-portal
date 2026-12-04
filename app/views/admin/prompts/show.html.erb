@@ -1,0 +1,136 @@
+<% content_for :title, "Testovanie promptu: #{@prompt.label}" %>
+<% live = @prompt.live_snapshot %>
+
+<header class="admin-header">
+  <h1>Testovanie promptu: <%= @prompt.label %> (<%= @prompt.name %>)</h1>
+  <nav class="prompt-tabs" aria-label="Prompty">
+    <% @prompts.each do |prompt| %>
+      <%= link_to prompt.label, admin_prompt_path(prompt), aria: { current: ("page" if prompt == @prompt) } %>
+    <% end %>
+  </nav>
+</header>
+
+<% if notice %>
+  <p class="flash" role="status"><%= notice %></p>
+<% end %>
+
+<div class="admin-main playground"
+     data-controller="prompt-playground"
+     data-prompt-playground-original-value="<%= live.content %>"
+     data-prompt-playground-latest-snapshot-value="<%= @snapshots.first&.content %>"
+     data-prompt-playground-snapshots-url-value="<%= admin_prompt_snapshots_path(@prompt) %>"
+     data-prompt-playground-storage-key-value="admin:prompt-playground:<%= @prompt.name %>">
+  <section class="panel prompt-panel">
+    <div class="prompt-label">
+      <%= label_tag :prompt, "Prompt" %>
+      <span class="badge" data-prompt-playground-target="changed" hidden>Líši sa od publikovanej verzie</span>
+      <span class="hint">Publikovaná verzia: <%= prompt_snapshot_publication(live) %></span>
+    </div>
+    <%= text_area_tag :prompt, live.content, class: "prompt-textarea", spellcheck: false,
+                      data: { prompt_playground_target: "prompt", action: "prompt-playground#save" } %>
+
+    <div class="prompt-actions">
+      <button type="button" title="Načítať publikovanú verziu do poľa" data-action="prompt-playground#reset"><%= lucide_icon("rotate-ccw") %> Načítať publikovanú</button>
+      <button type="button" title="Rozdiel oproti publikovanej verzii" data-action="prompt-playground#openDiff"><%= lucide_icon("file-diff") %> Rozdiel</button>
+      <button type="button" data-action="prompt-playground#openSnapshots"><%= lucide_icon("history") %> Snapshoty</button>
+      <button type="button" data-action="prompt-playground#copy"><%= lucide_icon("copy") %> Kopírovať</button>
+      <button type="button" class="primary push-right" data-action="prompt-playground#openPublish"><%= lucide_icon("upload") %> Publikovať…</button>
+    </div>
+    <p class="hint">
+      Rozpracovaný prompt sa ukladá v tomto prehliadači a každých 5 minút ako snapshot, ktorý vidia všetci admini.
+      Produkcia posiela publikovanú verziu, kým nepublikujete novú.
+      <% if live.content.include?("{{ CATEGORIES_TABLE }}") %>
+        {{ CATEGORIES_TABLE }} sa pri spustení testov nahradí tabuľkou kategórií, ako v produkcii.
+      <% end %>
+    </p>
+
+    <% footer = capture do %>
+      <form method="dialog"><button>Zrušiť</button></form>
+      <button type="button" class="danger" data-action="prompt-playground#confirmReset">Načítať bez snapshotu</button>
+      <button type="button" class="primary" data-action="prompt-playground#snapshotAndReset" autofocus><%= lucide_icon("save") %> Uložiť snapshot a načítať</button>
+    <% end %>
+    <%= render layout: "admin/modal", locals: { id: "reset_dialog", title: "Načítať publikovanú verziu?", footer:, data: { prompt_playground_target: "resetDialog" } } do %>
+      <p>Prompt v poli sa líši od publikovanej verzie. Uložte ho ako snapshot, aby ste sa k nemu mohli vrátiť, inak sa vaše úpravy stratia.</p>
+    <% end %>
+
+    <%= render layout: "admin/modal", locals: { id: "diff_dialog", title: "Rozdiel oproti publikovanej verzii", wide: true, data: { prompt_playground_target: "diffDialog" } } do %>
+      <p class="hint"><span class="diff-del">− publikovaná verzia</span> <span class="diff-add">+ prompt v poli</span></p>
+      <pre class="diff" data-prompt-playground-target="diff"></pre>
+    <% end %>
+
+    <% footer = capture do %>
+      <input type="text" name="note" form="publish_form" placeholder="Poznámka (nepovinné)" aria-label="Poznámka k publikovaniu">
+      <form method="dialog"><button>Zrušiť</button></form>
+      <button type="submit" form="publish_form" class="primary" data-prompt-playground-target="publishButton"><%= lucide_icon("upload") %> Publikovať</button>
+    <% end %>
+    <%= render layout: "admin/modal", locals: { id: "publish_dialog", title: "Publikovať prompt?", wide: true, footer:, data: { prompt_playground_target: "publishDialog" } } do %>
+      <p>Produkcia začne posielať prompt z poľa hneď po publikovaní.</p>
+      <p class="hint">Rozdiel oproti publikovanej verzii: <span class="diff-del">− publikovaná verzia</span> <span class="diff-add">+ prompt v poli</span></p>
+      <pre class="diff" data-prompt-playground-target="publishDiff"></pre>
+      <%= form_with url: publish_admin_prompt_path(@prompt), id: "publish_form" do |f| %>
+        <%= f.hidden_field :content, value: "", data: { prompt_playground_target: "publishContent" } %>
+      <% end %>
+    <% end %>
+
+    <% footer = capture do %>
+      <input type="text" placeholder="Poznámka (nepovinné)" aria-label="Poznámka k snapshotu" data-prompt-playground-target="snapshotNote">
+      <button type="button" class="primary" data-action="prompt-playground#snapshot"><%= lucide_icon("save") %> Vytvoriť snapshot</button>
+    <% end %>
+    <%= render layout: "admin/modal", locals: { id: "snapshots_dialog", title: "Snapshoty promptu", wide: true, footer:, data: { prompt_playground_target: "snapshotsDialog" } } do %>
+      <p class="hint">Snapshoty vidia všetci admini. Automaticky sa vytvárajú každých 5 minút, ak sa prompt zmenil, a pred načítaním publikovanej verzie alebo obnovením iného snapshotu. Zobrazuje sa <%= Admin::PromptsController::SNAPSHOTS_SHOWN %> najnovších.</p>
+      <ul id="prompt_snapshots" class="snapshot-list">
+        <li class="snapshot-empty">Zatiaľ žiadne snapshoty.</li>
+        <%= render partial: "snapshot", collection: @snapshots, locals: { prompt: @prompt } %>
+      </ul>
+    <% end %>
+
+    <% title = capture do %>Snapshot <span data-prompt-playground-target="snapshotLabel"></span><% end %>
+    <% footer = capture do %>
+      <form method="dialog"><button autofocus>Zrušiť</button></form>
+      <button type="button" class="primary" data-prompt-playground-target="restoreButton" data-action="prompt-playground#restoreSnapshot"><%= lucide_icon("rotate-ccw") %> Obnoviť tento snapshot</button>
+    <% end %>
+    <%= render layout: "admin/modal", locals: { id: "snapshot_dialog", title:, wide: true, footer:, data: { prompt_playground_target: "snapshotDialog" } } do %>
+      <p class="hint">Rozdiel oproti aktuálnemu promptu: <span class="diff-del">− aktuálny prompt</span> <span class="diff-add">+ snapshot</span></p>
+      <pre class="diff" data-prompt-playground-target="snapshotDiff"></pre>
+      <p data-prompt-playground-target="revertNotice" hidden>Aktuálny prompt sa pred obnovením uloží ako snapshot.</p>
+    <% end %>
+
+    <% footer = capture do %>
+      <form method="dialog"><button autofocus>Zrušiť</button></form>
+      <button type="button" class="primary danger" data-action="prompt-playground#confirmed"><%= lucide_icon("trash-2") %> Zmazať</button>
+    <% end %>
+    <%= render layout: "admin/modal", locals: { id: "confirm_dialog", title: "Naozaj?", footer:, data: { prompt_playground_target: "confirmDialog" } } do %>
+      <p data-prompt-playground-target="confirmMessage"></p>
+    <% end %>
+  </section>
+
+  <section class="test-cases-column">
+    <div class="test-cases-header">
+      <div class="test-cases-title">
+        <h2>Testovacie prípady</h2>
+        <button type="button" class="primary" data-prompt-playground-target="runAll" data-action="prompt-playground#runAll"><%= lucide_icon("list-checks") %> Spustiť všetky testy</button>
+      </div>
+      <div class="toolbar">
+        <label>
+          Model
+          <%= select_tag :model, gemini_model_options(@models),
+                         data: { prompt_playground_target: "model", action: "prompt-playground#save" } %>
+        </label>
+        <details class="info-note">
+          <summary title="O cenách" aria-label="O cenách"><%= lucide_icon("info") %></summary>
+          <p class="hint">Ceny sú za 1M tokenov vstupu / výstupu (výstup vrátane premýšľania) podľa <%= link_to "cenníka Gemini API", "https://ai.google.dev/gemini-api/docs/pricing", target: "_blank", rel: "noopener" %>, uložené v config/gemini_prices.yml.</p>
+        </details>
+      </div>
+      <p class="summary" data-prompt-playground-target="summary"></p>
+      <p class="hint"><%= prompt_test_case_rule(@prompt) %></p>
+    </div>
+
+    <div id="test_cases" class="test-cases">
+      <%= render partial: "admin/prompt_test_cases/test_case", collection: @test_cases %>
+    </div>
+
+    <%= turbo_frame_tag "new_test_case" do %>
+      <%= render "admin/prompt_test_cases/new_link", prompt_name: @prompt.name %>
+    <% end %>
+  </section>
+</div>

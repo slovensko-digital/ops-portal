@@ -1,0 +1,24 @@
+<% separator = Ai::PromptTestCases::DraftSuggestions::SEPARATOR %>
+
+<%= f.label :photos, "Fotky" %>
+<% if test_case.photos.attached? %>
+  <div class="photos">
+    <% test_case.photos.each do |photo| %>
+      <%= image_tag photo.variant(:thumb), alt: "" %>
+    <% end %>
+  </div>
+  <p class="hint">Nové fotky nahradia tieto.</p>
+<% end %>
+<%= f.file_field :photos, multiple: true, accept: "image/*", include_hidden: false %>
+
+<label>Očakávané kategórie</label>
+<p class="hint">Test prejde, ak je každá zaškrtnutá kategória alebo podkategória medzi návrhmi. Nič nezaškrtnuté znamená, že fotky neukazujú problém a model nemá nič navrhnúť.</p>
+<div class="category-tree">
+  <% suggestion_categories.each do |category, subcategories| %>
+    <div class="category-group">
+      <%= f.collection_check_boxes :expected, [ [ category, category ] ] + subcategories.map { [ "#{category}#{separator}#{_1}", _1 ] }, :first, :last do |b| %>
+        <%= b.label(class: b.value == category ? "category" : "subcategory") { b.check_box + b.text } %>
+      <% end %>
+    </div>
+  <% end %>
+</div>

@@ -12,7 +12,7 @@
   <span class="admin-nav-brand">Admin</span>
   <ul>
     <li><%= link_to "Hranice obcí", admin_municipality_boundaries_path, aria: { current: ("page" if controller_path == "admin/municipality_boundaries") } %></li>
-    <li><%= link_to "Testovanie promptu", admin_prompt_test_cases_path, aria: { current: ("page" if controller_path == "admin/prompt_test_cases") } %></li>
+    <li><%= link_to "Testovanie promptov", admin_prompts_path, aria: { current: ("page" if controller_path.start_with?("admin/prompt")) } %></li>
     <li><%= link_to "GoodJob", good_job.root_path %></li>
   </ul>
   <%= link_to "Späť na portál", root_path, class: "admin-nav-portal" %>

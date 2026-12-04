@@ -1,0 +1,30 @@
+_fixture:
+  model_class: Ai::PromptSnapshot
+
+generatechecks_live:
+  prompt_name: generatechecks
+  reason: imported
+  published_at: <%= 1.week.ago.to_fs(:db) %>
+  created_at: <%= 1.week.ago.to_fs(:db) %>
+  content: |
+    checks prompt
+
+    Title: Parkovanie
+    Action: back
+
+    Title: Vrak
+    Action: confirm
+
+generatesuggestions_live:
+  prompt_name: generatesuggestions
+  reason: imported
+  published_at: <%= 1.week.ago.to_fs(:db) %>
+  created_at: <%= 1.week.ago.to_fs(:db) %>
+  content: suggestions prompt
+
+moderatecomments_live:
+  prompt_name: moderatecomments
+  reason: imported
+  published_at: <%= 1.week.ago.to_fs(:db) %>
+  created_at: <%= 1.week.ago.to_fs(:db) %>
+  content: moderate comments prompt

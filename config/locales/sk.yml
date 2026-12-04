@@ -75,6 +75,11 @@ sk:
   activerecord:
     errors:
       models:
+        ai/prompt_test_case:
+          invalid_content: "sú v nepodporovanom formáte."
+          attributes:
+            photos:
+              blank: sú povinné. Nahrajte aspoň jednu.
         issues/draft:
           latlon_missing: "Nastavte čo najpresnejšiu polohu podnetu na mape."
           invalid_content: "sú v nepodporovanom formáte."
@@ -129,6 +134,12 @@ sk:
         name: Názov testovacieho prípadu
         title: Názov podnetu
         description: Popis podnetu
+        issue_title: Názov podnetu
+        issue_description: Popis podnetu
+        comment_text: Text komentára
+        verdict: Očakávané hodnotenie
+        expected: Očakávané kritériá
+        photos: Fotky
       issue:
         title: Názov
         description: Popis

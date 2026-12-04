@@ -1,0 +1,13 @@
+<li id="<%= dom_id(snapshot) %>" class="snapshot">
+  <div>
+    <strong><%= prompt_snapshot_label(snapshot) %></strong>
+    <% if snapshot.id == prompt.live_snapshot_id %>
+      <span class="badge badge-live">Publikovaná</span>
+    <% end %>
+    <div class="hint">
+      <%= snapshot.reason_label %><% if snapshot.author %> · <%= snapshot.author.name %><% end %> · <%= number_with_delimiter(snapshot.content.length) %> zn.
+      <% if snapshot.published? %> · publikovaná <%= prompt_snapshot_publication(snapshot) %><% end %>
+    </div>
+  </div>
+  <button type="button" data-url="<%= admin_prompt_snapshot_path(prompt, snapshot) %>" data-action="prompt-playground#openSnapshot">Porovnať / obnoviť</button>
+</li>

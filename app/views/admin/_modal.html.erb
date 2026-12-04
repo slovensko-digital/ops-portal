@@ -1,0 +1,19 @@
+<%# The admin modal: a header with the title and a close button in its top right corner, the content, which
+    scrolls when it is long, and a footer with the actions: secondary first, the primary one last.
+    Render it as a layout, with the footer captured into the footer local. A button in a <form method="dialog">
+    closes the modal; a submit button for a form in the content takes the form's id in its form attribute. %>
+<dialog id="<%= id %>" class="modal<%= " modal-wide" if local_assigns[:wide] %>" aria-labelledby="<%= id %>_title"
+        <%= tag.attributes(data: local_assigns.fetch(:data, {})) %>>
+  <header class="modal-header">
+    <h2 id="<%= id %>_title"><%= title %></h2>
+    <form method="dialog">
+      <button class="icon-button modal-close" title="Zavrieť" aria-label="Zavrieť"><%= lucide_icon("x") %></button>
+    </form>
+  </header>
+  <div class="modal-body">
+    <%= yield %>
+  </div>
+  <% if local_assigns[:footer] %>
+    <footer class="modal-footer"><%= footer %></footer>
+  <% end %>
+</dialog>
