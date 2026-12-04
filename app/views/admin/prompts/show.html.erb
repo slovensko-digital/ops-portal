@@ -34,7 +34,6 @@
     <div class="prompt-label">
       <%= label_tag :prompt, "Prompt" %>
       <span class="badge" data-prompt-playground-target="changed" hidden>Líši sa od publikovanej verzie</span>
-      <span class="hint">Publikovaná verzia: <%= prompt_snapshot_publication(live) %></span>
       <% if @prompt.checks_editor? %>
         <div class="view-switch" role="group" aria-label="Zobrazenie promptu">
           <button type="button" aria-pressed="true" data-prompt-checks-target="checksButton" data-action="prompt-checks#showChecks"><%= lucide_icon("list-checks") %> Kontroly</button>
@@ -43,8 +42,9 @@
       <% end %>
     </div>
     <%= text_area_tag :prompt, live.content, class: "prompt-textarea", spellcheck: false, hidden: @prompt.checks_editor?, readonly: @prompt.checks_editor?,
-                      data: { prompt_playground_target: "prompt", prompt_checks_target: ("text" if @prompt.checks_editor?),
-                              action: [ "prompt-playground#save", ("prompt-checks#render" if @prompt.checks_editor?) ].compact.join(" ") } %>
+                      data: { controller: "autogrow", prompt_playground_target: "prompt", prompt_checks_target: ("text" if @prompt.checks_editor?),
+                              action: [ "prompt-playground#save", ("prompt-checks#render" if @prompt.checks_editor?), "autogrow#fit",
+                                        "prompt-playground:replaced->autogrow#fit" ].compact.join(" ") } %>
 
     <% if @prompt.checks_editor? %>
       <%= render "checks_view" %>
@@ -58,8 +58,8 @@
       <button type="button" class="primary push-right" data-action="prompt-playground#openPublish"><%= lucide_icon("upload") %> Publikovať…</button>
     </div>
     <p class="hint">
+      Publikovaná verzia: <%= prompt_snapshot_publication(live) %>. Produkcia ju posiela, kým nepublikujete novú.
       Rozpracovaný prompt sa ukladá v tomto prehliadači a každých 5 minút ako snapshot, ktorý vidia všetci admini.
-      Produkcia posiela publikovanú verziu, kým nepublikujete novú.
       <% if live.content.include?("{{ CATEGORIES_TABLE }}") %>
         {{ CATEGORIES_TABLE }} sa pri spustení testov nahradí tabuľkou kategórií, ako v produkcii.
       <% end %>

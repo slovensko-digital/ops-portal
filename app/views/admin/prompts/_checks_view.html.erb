@@ -4,8 +4,9 @@
   <p class="flash flash-alert" data-prompt-checks-target="error" hidden></p>
   <div data-prompt-checks-target="editor">
     <%= label_tag :prompt_intro, "Úvod" %>
-    <%= text_area_tag :prompt_intro, nil, class: "prompt-textarea intro-textarea", spellcheck: false,
-                      data: { prompt_checks_target: "intro", action: "prompt-checks#updateIntro" } %>
+    <%= text_area_tag :prompt_intro, nil, class: "prompt-textarea", spellcheck: false,
+                      rows: 2, data: { controller: "autogrow", prompt_checks_target: "intro",
+                                             action: "prompt-checks#updateIntro autogrow#fit prompt-checks:intro->autogrow#fit" } %>
     <p class="hint">Text promptu nad nadpisom „## Checks dictionary“, pod ktorým sú kontroly.</p>
 
     <section class="checks-editor" aria-labelledby="checks_heading">
@@ -29,14 +30,14 @@
   <%= form_with url: "#", id: "check_fields", data: { prompt_checks_target: "form", action: "submit->prompt-checks#save" } do |f| %>
     <%= f.label :title, "Názov kontroly", for: "check_title" %>
     <%= f.text_field :title, id: "check_title", required: true %>
-    <p class="hint">Model ním kontrolu vráti, testovacie prípady ho očakávajú.</p>
+    <p class="hint">Zobrazí sa občanovi a používajú ho testovacie prípady.</p>
 
     <%= f.label :action, "Akcia", for: "check_action" %>
     <%= f.select :action, [ [ "back: občan musí podnet upraviť", "back" ], [ "confirm: občan potvrdí a pokračuje", "confirm" ] ], {}, id: "check_action" %>
 
-    <%= f.label :rules, "Pravidlá", for: "check_rules" %>
+    <%= f.label :rules, "Pravidlá, podľa ktorých model rozhodne, či kontrola platí", for: "check_rules" %>
     <%= f.text_area :rules, id: "check_rules", rows: 3 %>
-    <p class="hint">Podľa nich model rozhodne, či kontrola platí. Jedno na riadok, občan ich nevidí.</p>
+    <p class="hint">Jedno pravidlo na riadok.</p>
 
     <%= f.label :info, "Info pre občana", for: "check_info" %>
     <%= f.text_area :info, id: "check_info", rows: 8 %>

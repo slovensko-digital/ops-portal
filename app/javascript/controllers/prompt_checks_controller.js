@@ -56,7 +56,10 @@ export default class extends Controller {
 
     const intro = parsed.error ? "" : parsed.intro.join("\n")
     // set only when it changed, so the caret stays where the intro is being typed
-    if (this.introTarget.value !== intro) this.introTarget.value = intro
+    if (this.introTarget.value !== intro) {
+      this.introTarget.value = intro
+      this.dispatch("intro", { target: this.introTarget }) // the box fits the text (autogrow)
+    }
     this.#renderChecks(parsed)
   }
 
@@ -142,7 +145,9 @@ export default class extends Controller {
     const item = this.templateTarget.content.firstElementChild.cloneNode(true)
     item.dataset.index = index
     item.querySelector("[data-check-title]").textContent = check.title
-    item.querySelector("[data-check-action]").textContent = check.action
+    const action = item.querySelector("[data-check-action]")
+    action.textContent = check.action
+    action.classList.toggle("back", check.action === "back")
     item.querySelector("[data-check-rules]").textContent = this.#rules(check.rules).join(" · ")
     return item
   }

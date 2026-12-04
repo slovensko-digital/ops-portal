@@ -7,8 +7,6 @@
     body:has(.playground) { display: flex; flex-direction: column; height: 100vh; overflow: hidden; }
     .playground { flex: 1; min-height: 0; align-items: stretch; }
     .playground > section { min-height: 0; overflow-y: auto; }
-    .playground .prompt-textarea { flex: 1; min-height: 240px; resize: none; }
-    .playground .prompt-textarea.intro-textarea { flex: none; height: 35vh; resize: vertical; }
   }
   .test-cases-header { position: sticky; top: 0; z-index: 2; padding-bottom: 8px; background: #f6f6f6; }
   .test-cases-title { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin: 4px 0 10px; }
@@ -43,12 +41,15 @@
   .check + .check { border-top: 1px solid #eee; }
   .check-header { display: flex; align-items: center; gap: 8px; }
   .check-action:empty { display: none; }
+  .check-action.back { background: #ffebe9; color: #cf222e; }
   .check-rules { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
   .check-rules:empty { display: none; }
   #check_fields label:first-of-type { margin-top: 0; }
-  /* the actions stay in view under the long list of checks */
-  .prompt-panel:has(.checks-view:not([hidden])) .prompt-actions { position: sticky; bottom: -16px; z-index: 1; margin: 0 0 -16px; padding: 8px 0 16px; border-top: 1px solid #eee; background: #fff; }
+  /* the actions stay in view under the long prompt */
+  .prompt-panel .prompt-actions { position: sticky; bottom: -16px; z-index: 1; margin: 0; padding: 8px 0 16px; border-top: 1px solid #eee; background: #fff; }
   .prompt-textarea[readonly] { background: #f6f8fa; }
+  /* autogrow fits their height to the text, so they never scroll */
+  .playground .prompt-textarea { flex: none; overflow: hidden; resize: none; }
   .prompt-textarea { height: 60vh; font-family: ui-monospace, monospace; font-size: 12px; line-height: 1.45; }
   .diff { max-height: 60vh; overflow: auto; margin: 8px 0 0; padding: 8px; border: 1px solid #ddd; border-radius: 4px; background: #fafafa; font-size: 12px; line-height: 1.45; white-space: pre-wrap; }
   .diff-line { display: block; }
