@@ -27,7 +27,8 @@
   .view-switch { display: inline-flex; }
   .view-switch button { border-radius: 0; }
   .view-switch button:first-child { border-radius: 4px 0 0 4px; }
-  .view-switch button:last-child { margin-left: -1px; border-radius: 0 4px 4px 0; }
+  .view-switch button:last-child { border-radius: 0 4px 4px 0; }
+  .view-switch button + button { margin-left: -1px; }
   .view-switch button[aria-pressed=true] { border-color: #0b5cad; background: #0b5cad; color: #fff; }
   .checks-view > div > label:first-child { margin-top: 0; }
   .prompt-panel .flash { margin: 8px 0 0; }
@@ -48,6 +49,16 @@
   /* the actions stay in view under the long prompt */
   .prompt-panel .prompt-actions { position: sticky; bottom: -16px; z-index: 1; margin: 0; padding: 8px 0 16px; border-top: 1px solid #eee; background: #fff; }
   .prompt-textarea[readonly] { background: #f6f8fa; }
+  /* the prompt text rendered as markdown, only to read */
+  .markdown-view { padding: 4px 16px; border: 1px solid #ddd; border-radius: 4px; background: #fff; line-height: 1.5; overflow-wrap: anywhere; }
+  .markdown-view[hidden] { display: none; }
+  .markdown-view h1, .markdown-view h2, .markdown-view h3 { margin: 16px 0 8px; }
+  .markdown-view hr { margin: 16px 0; border: 0; border-top: 2px solid #ddd; }
+  .markdown-view code { padding: 1px 4px; border-radius: 3px; background: #f6f8fa; font-size: 12px; }
+  .markdown-view pre { padding: 8px; border-radius: 4px; background: #f6f8fa; white-space: pre-wrap; }
+  .markdown-view pre code { padding: 0; }
+  .markdown-view table { border-collapse: collapse; }
+  .markdown-view th, .markdown-view td { padding: 2px 8px; border: 1px solid #ddd; text-align: left; }
   /* autogrow fits their height to the text, so they never scroll */
   .playground .prompt-textarea { flex: none; overflow: hidden; resize: none; }
   .prompt-textarea { height: 60vh; font-family: ui-monospace, monospace; font-size: 12px; line-height: 1.45; }

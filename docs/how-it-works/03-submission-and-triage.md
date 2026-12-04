@@ -97,7 +97,9 @@ modal repeats it, but it does not stop publishing. A text whose dictionary has
 a line the view does not understand (from an older version) cannot be edited:
 another version has to be restored or the changes discarded.
 
-Admins edit the prompts at `/admin/prompt_playground/<prompt>`:
+Admins edit the prompts at `/admin/prompt_playground/<prompt>`. Every prompt
+has a read-only **Markdown** view too, its text rendered as markdown (HTML in
+it shown as text) to see that it reads as intended.
 
 ```mermaid
 flowchart LR

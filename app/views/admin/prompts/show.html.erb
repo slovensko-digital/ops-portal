@@ -29,22 +29,27 @@
      data-prompt-playground-test-runs-url-value="<%= admin_prompt_test_runs_path(@prompt) %>"
      data-prompt-playground-storage-key-value="admin:prompt-playground:<%= @prompt.name %>"
      data-action="prompt-checks:confirm->prompt-playground#confirmRequested">
-  <%= tag.section class: "panel prompt-panel", data: ({
-        controller: "prompt-checks",
-        prompt_checks_storage_key_value: "admin:prompt-playground:#{@prompt.name}:view",
-        prompt_checks_rename_expected_url_value: rename_expected_admin_prompt_test_cases_path(@prompt),
-        prompt_checks_expected_checks_outlet: "[data-controller~='expected-checks']",
-        action: "prompt-playground:replaced->prompt-checks#render"
-      } if @prompt.checks_editor?) do %>
+  <%= tag.section class: "panel prompt-panel", data: {
+        controller: [ "prompt-views", ("prompt-checks" if @prompt.checks_editor?) ].compact.join(" "),
+        prompt_views_storage_key_value: "admin:prompt-playground:#{@prompt.name}:view",
+        prompt_views_default_value: @prompt.checks_editor? ? "checks" : "text",
+        action: [ "prompt-playground:replaced->prompt-views#render", ("prompt-playground:replaced->prompt-checks#render" if @prompt.checks_editor?) ].compact.join(" "),
+        **(@prompt.checks_editor? ? {
+          prompt_checks_rename_expected_url_value: rename_expected_admin_prompt_test_cases_path(@prompt),
+          prompt_checks_expected_checks_outlet: "[data-controller~='expected-checks']"
+        } : {})
+      } do %>
     <div class="prompt-label">
       <%= label_tag :prompt, "Prompt" %>
       <span class="hint save-state" role="status" data-prompt-playground-target="saveState"></span>
-      <% if @prompt.checks_editor? %>
-        <div class="view-switch" role="group" aria-label="Zobrazenie promptu">
-          <button type="button" aria-pressed="true" data-prompt-checks-target="checksButton" data-action="prompt-checks#showChecks"><%= lucide_icon("list-checks") %> Kontroly</button>
-          <button type="button" aria-pressed="false" data-prompt-checks-target="textButton" data-action="prompt-checks#showText" title="Text promptu, len na čítanie">Text</button>
-        </div>
-      <% end %>
+      <div class="view-switch" role="group" aria-label="Zobrazenie promptu">
+        <% if @prompt.checks_editor? %>
+          <button type="button" aria-pressed="true" data-prompt-views-target="button" data-prompt-views-view-param="checks" data-action="prompt-views#show"><%= lucide_icon("list-checks") %> Kontroly</button>
+        <% end %>
+        <%= tag.button "Text", type: "button", aria: { pressed: !@prompt.checks_editor? }, title: ("Text promptu, len na čítanie" if @prompt.checks_editor?),
+                               data: { prompt_views_target: "button", prompt_views_view_param: "text", action: "prompt-views#show" } %>
+        <button type="button" aria-pressed="false" data-prompt-views-target="button" data-prompt-views-view-param="markdown" data-action="prompt-views#show" title="Text promptu ako markdown, len na čítanie">Markdown</button>
+      </div>
     </div>
     <%# another admin saved the draft while this one typed, see prompt-playground #renderConflict %>
     <div class="flash flash-alert conflict" role="alert" data-prompt-playground-target="conflict" hidden>
@@ -57,13 +62,16 @@
     </div>
     <%# the published version, the draft is put in by prompt-playground: the checks view leaves the published version as it is %>
     <%= text_area_tag :prompt, live.content, class: "prompt-textarea", spellcheck: false, hidden: @prompt.checks_editor?, readonly: @prompt.checks_editor?,
-                      data: { controller: "autogrow", prompt_playground_target: "prompt", prompt_checks_target: ("text" if @prompt.checks_editor?),
-                              action: [ "prompt-playground#edit", ("prompt-checks#render" if @prompt.checks_editor?), "autogrow#fit",
+                      data: { controller: "autogrow", prompt_playground_target: "prompt", prompt_views_target: "text view", view: "text",
+                              prompt_checks_target: ("text" if @prompt.checks_editor?),
+                              action: [ "prompt-playground#edit", ("prompt-checks#render" if @prompt.checks_editor?), "prompt-views#render", "autogrow#fit",
                                         "prompt-playground:replaced->autogrow#fit" ].compact.join(" ") } %>
 
     <% if @prompt.checks_editor? %>
       <%= render "checks_view" %>
     <% end %>
+    <%# the text rendered as markdown, to see that it reads as intended, see prompt-views #render %>
+    <div class="markdown-view" data-prompt-views-target="markdown view" data-view="markdown" hidden></div>
 
     <div class="prompt-actions">
       <%# the draft against the published version, see prompt-playground #updateStatus %>

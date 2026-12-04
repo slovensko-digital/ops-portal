@@ -654,13 +654,53 @@ class Admin::PromptPlaygroundTest < ApplicationSystemTestCase
     within(test_case(:parking)) { assert_no_selector ".expected-check.missing" }
   end
 
-  test "only the checks prompt has the checks view" do
+  test "admin reads the checks prompt rendered as markdown, its HTML as text" do
+    login_as(@admin)
+    visit_playground
+
+    fill_in "Úvod", with: "# Kontroly\n\nPozor na <b>tučné</b>.\n\n---"
+    click_on "Markdown"
+
+    within(".markdown-view") do
+      assert_selector "h1", text: "Kontroly"
+      assert_text "Pozor na <b>tučné</b>."
+      assert_no_selector "b"
+      assert_selector "hr", count: 2
+      assert_selector "h2", text: "Checks dictionary"
+      assert_selector "pre code", text: "Nesprávne parkovanie nahláste priamo obecnej polícii."
+      assert_selector "li", text: "Podnet nahlasuje vrak vozidla."
+    end
+    assert_no_field "Prompt"
+    assert_no_field "Úvod"
+    assert_draft_saved
+
+    refresh
+
+    assert_selector ".markdown-view h1", text: "Kontroly"
+    click_on "Text"
+    assert_no_selector ".markdown-view"
+    assert_field "Prompt", readonly: true
+  end
+
+  test "admin edits another prompt in its text and reads it rendered as markdown, without the checks view" do
     login_as(@admin)
     visit_playground("moderatecomments")
 
-    assert_field "Prompt", with: ai_prompt_snapshots(:moderatecomments_live).content
+    assert_selector ".view-switch button[aria-pressed=true]", text: "Text"
     assert_no_button "Kontroly", exact: true
-    assert_no_button "Text"
+    fill_in "Prompt", with: "## Pravidlá\n\n- slušne\n- k veci"
+    click_on "Markdown"
+
+    within(".markdown-view") do
+      assert_selector "h2", text: "Pravidlá"
+      assert_selector "li", count: 2
+    end
+    assert_no_field "Prompt"
+    assert_draft_saved
+
+    click_on "Text"
+    assert_no_selector ".markdown-view"
+    assert_field "Prompt", with: "## Pravidlá\n\n- slušne\n- k veci", readonly: false
   end
 
   test "admin's publish is refused when another version was published since the page was loaded" do

@@ -10,7 +10,7 @@ const SEPARATOR = /^---[ \t]*$/
 // The prompt text stays the only version: the view reads the intro (the text above
 // "## Checks dictionary") and the checks of the dictionary under it, and writes every edit
 // back into the text, as if typed. The text box is read-only for this prompt, the text is
-// edited here.
+// edited here. prompt-views switches between the views.
 //
 // The test cases expect checks by their title (expected-checks on each case, the outlets): the view marks
 // those the draft has no check for, shows next to each check how many cases expect it, offers to rename it
@@ -32,22 +32,14 @@ const SEPARATOR = /^---[ \t]*$/
 //   - one rule per line
 export default class extends Controller {
   static targets = [
-    "text", "textButton", "checksButton", "view", "editor", "intro", "list", "template", "count", "error", "problems",
+    "text", "editor", "intro", "list", "template", "count", "error", "problems",
     "publishProblems", "publishWarning", "dialog", "dialogTitle", "form", "renameExpected", "renameExpectedBox", "renameExpectedLabel"
   ]
-  static values = { storageKey: String, renameExpectedUrl: String }
+  static values = { renameExpectedUrl: String }
   static outlets = ["expected-checks"]
 
   connect() {
-    this.#showView(localStorage.getItem(this.storageKeyValue) ?? "checks")
-  }
-
-  showText() {
-    this.#showView("text")
-  }
-
-  showChecks() {
-    this.#showView("checks")
+    this.render()
   }
 
   // After every change of the text: an edit in this view, the draft put in the box (on load, after a restore,
@@ -141,15 +133,6 @@ export default class extends Controller {
   #remove(index) {
     const parsed = this.#parse()
     this.#write({ ...parsed, checks: parsed.checks.toSpliced(index, 1) })
-  }
-
-  #showView(view) {
-    localStorage.setItem(this.storageKeyValue, view)
-    this.textTarget.hidden = view !== "text"
-    this.viewTarget.hidden = view !== "checks"
-    this.textButtonTarget.setAttribute("aria-pressed", view === "text")
-    this.checksButtonTarget.setAttribute("aria-pressed", view === "checks")
-    this.render()
   }
 
   // Writes the text as if typed in the text box: the playground saves it, render shows it.

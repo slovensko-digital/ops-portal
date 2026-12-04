@@ -12,3 +12,4 @@ pin "@stimulus-components/auto-submit", to: "@stimulus-components--auto-submit.j
 pin "@stimulus-components/dropdown", to: "@stimulus-components--dropdown.js" # @3.0.0
 pin "stimulus-use" # @0.52.3
 pin "@stimulus-components/dialog", to: "@stimulus-components--dialog.js" # @1.0.1
+pin "marked" # @18.4.0
