@@ -6,18 +6,27 @@ generatechecks_live:
   reason: imported
   published_at: <%= 1.week.ago.to_fs(:db) %>
   created_at: <%= 1.week.ago.to_fs(:db) %>
-  content: "checks prompt\n\n{{ CHECKS }}"
-  checks:
-    - title: Parkovanie
-      info: Nesprávne parkovanie nahláste priamo obecnej polícii.
-      more_info: /podnet-tykajuci-sa-nespravneho-parkovania
-      action: back
-      rules: Podnet nahlasuje zle zaparkované auto a nejde o vrak auta.
-    - title: Vrak
-      info: Odstránenie vraku môže trvať dlhšie.
-      more_info: ""
-      action: confirm
-      rules: Podnet nahlasuje vrak vozidla.
+  content: |
+    checks prompt
+
+    ---
+    ## Checks dictionary
+
+    Title: Parkovanie
+    Info:
+    ```
+    Nesprávne parkovanie nahláste priamo obecnej polícii.
+    ```
+    More Info: /podnet-tykajuci-sa-nespravneho-parkovania
+    Action: back
+    Rules:
+    - Podnet nahlasuje zle zaparkované auto a nejde o vrak auta.
+
+    Title: Vrak
+    Info: Odstránenie vraku môže trvať dlhšie.
+    Action: confirm
+    Rules:
+    - Podnet nahlasuje vrak vozidla.
 
 generatesuggestions_live:
   prompt_name: generatesuggestions

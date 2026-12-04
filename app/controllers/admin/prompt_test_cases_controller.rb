@@ -36,8 +36,7 @@ class Admin::PromptTestCasesController < ApplicationController
 
   def run
     # browsers send textarea newlines as CRLF in form data, the prompt box uses LF
-    prompt = Ai::PromptCheck.expand(params.require(:prompt).gsub("\r\n", "\n"), Ai::PromptCheck.from_param(params[:checks]))
-    result = @test_case.run(prompt:, model: params.require(:model))
+    result = @test_case.run(prompt: params.require(:prompt).gsub("\r\n", "\n"), model: params.require(:model))
 
     render turbo_stream: turbo_stream.update(
       helpers.dom_id(@test_case, :result),

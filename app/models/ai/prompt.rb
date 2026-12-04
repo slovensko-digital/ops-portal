@@ -21,14 +21,11 @@ module Ai
     class StaleVersion < StandardError
     end
 
-    # the checks of the version being published are not complete, the message says what is missing
-    class InvalidChecks < StandardError
-    end
-
     # The prompts the portal sends, in the order the playground lists them, with the class of their
-    # test cases. checks: the prompt has checks (Ai::PromptCheck) edited apart from its text.
+    # test cases. checks_editor: the playground can show the checks dictionary of the text as a list of
+    # checks and edit them one by one, it writes them back into the text.
     KINDS = {
-      "generatechecks" => { label: "Kontroly podnetu", test_case_class: "Ai::PromptTestCases::IssueChecks", checks: true },
+      "generatechecks" => { label: "Kontroly podnetu", test_case_class: "Ai::PromptTestCases::IssueChecks", checks_editor: true },
       "generatesuggestions" => { label: "Návrhy podnetu z fotiek", test_case_class: "Ai::PromptTestCases::DraftSuggestions" },
       "moderatecomments" => { label: "Moderovanie komentárov", test_case_class: "Ai::PromptTestCases::CommentModeration" }
     }.freeze
@@ -45,20 +42,15 @@ module Ai
       replace_placeholders(raw(prompt_name))
     end
 
-    # The live version with its checks written in, other placeholders not yet replaced.
+    # The live version, placeholders not yet replaced.
     def self.raw(prompt_name)
-      live = PromptSnapshot.find_by(id: where(name: prompt_name).select(:live_snapshot_id)) || raise(PromptNotFoundException, prompt_name)
-      live.text
+      PromptSnapshot.where(id: where(name: prompt_name).select(:live_snapshot_id)).pick(:content) || raise(PromptNotFoundException, prompt_name)
     end
 
     # Creates the prompt with the content as its live version, used to start a fresh database.
-    # A prompt with checks gets them out of the content's checks dictionary.
     def self.create_published!(name:, content:, note: nil)
-      checks = []
-      content, checks = PromptCheck.extract(content) || [ content, checks ] if KINDS.dig(name, :checks)
-
       transaction do
-        snapshot = PromptSnapshot.create!(prompt_name: name, content:, checks:, reason: "imported", note:, published_at: Time.current)
+        snapshot = PromptSnapshot.create!(prompt_name: name, content:, reason: "imported", note:, published_at: Time.current)
         create!(name:, live_snapshot: snapshot)
       end
     end
@@ -102,8 +94,8 @@ module Ai
       self.class.test_case_class(name)
     end
 
-    def checks?
-      KINDS.fetch(name).fetch(:checks, false)
+    def checks_editor?
+      KINDS.fetch(name).fetch(:checks_editor, false)
     end
 
     def test_cases
@@ -114,24 +106,20 @@ module Ai
       live_snapshot.content
     end
 
-    # Makes the content and checks the live version. Reuses the latest snapshot when it holds the
-    # same ones, so publishing what was just snapshotted does not add a copy of it.
+    # Makes the content the live version. Reuses the latest snapshot when it holds the same content,
+    # so publishing what was just snapshotted does not add a copy of it.
     # based_on: the id of the live snapshot the edit started from. Raises StaleVersion when another
-    # version was published since, so it is not replaced unseen, and InvalidChecks when a check is
-    # not complete.
-    def publish!(content, by:, based_on:, checks: [], note: nil)
+    # version was published since, so it is not replaced unseen.
+    def publish!(content, by:, based_on:, note: nil)
       transaction do
         lock!
         raise StaleVersion, name if live_snapshot_id != based_on
 
-        problems = PromptCheck.problems(content, checks)
-        raise InvalidChecks, problems.join(" ") if problems.any?
-
         latest = snapshots.first
-        snapshot = if latest&.same_as?(content, checks)
+        snapshot = if latest&.content == content
           latest.tap { _1.update!(note: note.presence || _1.note) }
         else
-          PromptSnapshot.create!(prompt_name: name, content:, checks:, reason: "published", note: note.presence, author: by)
+          PromptSnapshot.create!(prompt_name: name, content:, reason: "published", note: note.presence, author: by)
         end
         snapshot.update!(published_at: Time.current, published_by: by)
         update!(live_snapshot: snapshot)

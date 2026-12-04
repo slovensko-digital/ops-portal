@@ -1,14 +1,10 @@
-<%# One check in the checks list of the playground, the template the page fills with each check's values.
-    The hidden fields hold the check, the check modal edits them. %>
-<li class="check" data-check>
-  <% Ai::PromptCheck::FIELDS.each do |field| %>
-    <input type="hidden" data-field="<%= field %>">
-  <% end %>
+<%# One check in the checks view of the playground, the template prompt-checks fills with each check. %>
+<li class="check">
   <div class="check-header">
     <span class="check-title" data-check-title></span>
     <span class="badge check-action" data-check-action></span>
-    <button type="button" class="icon-button push-right" title="Upraviť" aria-label="Upraviť" data-action="prompt-playground#editCheck"><%= lucide_icon("pencil") %></button>
-    <button type="button" class="icon-button danger" title="Odstrániť" aria-label="Odstrániť" data-action="prompt-playground#removeCheck"><%= lucide_icon("trash-2") %></button>
+    <button type="button" class="icon-button push-right" title="Upraviť" aria-label="Upraviť" data-action="prompt-checks#edit"><%= lucide_icon("pencil") %></button>
+    <button type="button" class="icon-button danger" title="Odstrániť" aria-label="Odstrániť" data-action="prompt-checks#remove"><%= lucide_icon("trash-2") %></button>
   </div>
   <div class="hint check-rules" data-check-rules></div>
 </li>

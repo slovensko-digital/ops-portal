@@ -196,8 +196,7 @@ CREATE TABLE public.ai_prompt_snapshots (
     created_at timestamp(6) without time zone NOT NULL,
     updated_at timestamp(6) without time zone NOT NULL,
     published_at timestamp(6) without time zone,
-    published_by_id bigint,
-    checks jsonb DEFAULT '[]'::jsonb NOT NULL
+    published_by_id bigint
 );
 
 
@@ -4853,8 +4852,6 @@ ALTER TABLE ONLY public.cms_categories
 SET search_path TO "$user", public;
 
 INSERT INTO "schema_migrations" (version) VALUES
-('20261204100600'),
-('20261204100500'),
 ('20261204100400'),
 ('20261204100300'),
 ('20261204100200'),

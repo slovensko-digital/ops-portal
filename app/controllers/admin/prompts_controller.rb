@@ -21,16 +21,13 @@ class Admin::PromptsController < ApplicationController
   def publish
     # browsers send textarea newlines as CRLF in form data, the prompt box uses LF
     content = params.require(:content).gsub("\r\n", "\n")
-    checks = Ai::PromptCheck.from_param(params[:checks])
-    @prompt.publish!(content, checks:, by: (current_user if current_user.is_a?(User)), note: params[:note], based_on: params.require(:based_on).to_i)
+    @prompt.publish!(content, by: (current_user if current_user.is_a?(User)), note: params[:note], based_on: params.require(:based_on).to_i)
 
     redirect_to admin_prompt_path(@prompt), notice: "Prompt je publikovaný, produkcia ho posiela od teraz."
   rescue Ai::Prompt::StaleVersion
     # the edited prompt stays in the browser, the page shows it against the new published version
     redirect_to admin_prompt_path(@prompt), alert: "Prompt nie je publikovaný: medzitým niekto publikoval inú verziu. " \
       "Váš prompt zostal v poli, pozrite si rozdiel oproti novej publikovanej verzii a publikujte ho znova."
-  rescue Ai::Prompt::InvalidChecks => e
-    redirect_to admin_prompt_path(@prompt), alert: "Prompt nie je publikovaný: #{e.message}"
   end
 
   private

@@ -11,35 +11,6 @@ class Ai::PromptTest < ActiveSupport::TestCase
     assert_raises(Ai::Prompt::PromptNotFoundException) { Ai::Prompt.get("unknown") }
   end
 
-  test "gets the live version of a prompt with checks with the checks written in" do
-    prompt = Ai::Prompt.get("generatechecks")
-
-    assert prompt.start_with?("checks prompt\n\nTitle: Parkovanie\nInfo:\n```\nNesprávne parkovanie")
-    assert_includes prompt, "Title: Vrak\nInfo:\n```\nOdstránenie vraku môže trvať dlhšie.\n```\nAction: confirm\nRules:\n- Podnet nahlasuje vrak vozidla."
-  end
-
-  test "publishes the checks with the content, a new snapshot when only the checks changed" do
-    prompt = ai_prompts(:generatechecks)
-    checks = prompt.live_snapshot.checks.map { it.merge("rules" => "#{it["rules"]}\nAj na tráve.") }
-
-    snapshot = prompt.publish!(prompt.content, checks:, by: users(:one), based_on: prompt.live_snapshot_id)
-
-    assert_not_equal ai_prompt_snapshots(:generatechecks_live), snapshot
-    assert_equal checks, prompt.reload.live_snapshot.checks
-    assert_includes Ai::Prompt.raw("generatechecks"), "- Podnet nahlasuje vrak vozidla.\n- Aj na tráve."
-  end
-
-  test "does not publish checks that are not complete" do
-    prompt = ai_prompts(:generatechecks)
-    checks = prompt.live_snapshot.checks + [ { "title" => "", "action" => "back" } ]
-
-    error = assert_raises(Ai::Prompt::InvalidChecks) do
-      prompt.publish!(prompt.content, checks:, by: users(:one), based_on: prompt.live_snapshot_id)
-    end
-    assert_equal "Kontrola č. 3 nemá názov.", error.message
-    assert_equal ai_prompt_snapshots(:generatechecks_live), prompt.reload.live_snapshot
-  end
-
   test "publishes the content as a new snapshot and makes it the live version" do
     prompt = ai_prompts(:moderatecomments)
 
@@ -84,8 +55,7 @@ class Ai::PromptTest < ActiveSupport::TestCase
       load Rails.root.join("db/seeds/ai_prompts.rb")
     end
     assert_equal Rails.root.join("db/seeds/fixtures/ai_prompt_moderatecomments.md").read, Ai::Prompt.raw("moderatecomments")
-    checks = Ai::Prompt.find_by!(name: "generatechecks").live_snapshot
-    assert_equal [ 14, true ], [ checks.checks.size, checks.content.end_with?("{{ CHECKS }}") ]
+    assert_equal Rails.root.join("db/seeds/fixtures/ai_prompt_generatechecks.md").read, Ai::Prompt.raw("generatechecks")
 
     assert_no_difference -> { Ai::PromptSnapshot.count } do
       load Rails.root.join("db/seeds/ai_prompts.rb")

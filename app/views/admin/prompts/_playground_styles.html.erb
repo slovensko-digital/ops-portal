@@ -8,7 +8,7 @@
     .playground { flex: 1; min-height: 0; align-items: stretch; }
     .playground > section { min-height: 0; overflow-y: auto; }
     .playground .prompt-textarea { flex: 1; min-height: 240px; resize: none; }
-    .playground .prompt-panel:has(.checks-editor) .prompt-textarea { flex: none; height: 45vh; resize: vertical; }
+    .playground .prompt-textarea.intro-textarea { flex: none; height: 35vh; resize: vertical; }
   }
   .test-cases-header { position: sticky; top: 0; z-index: 2; padding-bottom: 8px; background: #f6f6f6; }
   .test-cases-title { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin: 4px 0 10px; }
@@ -26,6 +26,14 @@
   .prompt-label { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 0 0 4px; }
   .prompt-label button { white-space: nowrap; }
   .prompt-label label { flex: 1; margin: 0; }
+  .view-switch { display: inline-flex; }
+  .view-switch button { border-radius: 0; }
+  .view-switch button:first-child { border-radius: 4px 0 0 4px; }
+  .view-switch button:last-child { margin-left: -1px; border-radius: 0 4px 4px 0; }
+  .view-switch button[aria-pressed=true] { border-color: #0b5cad; background: #0b5cad; color: #fff; }
+  .checks-view > div > label:first-child { margin-top: 0; }
+  .prompt-panel .flash { margin: 8px 0 0; }
+  .problems { padding-left: 28px; }
   .checks-editor { margin-top: 12px; }
   .checks-header { display: flex; align-items: center; gap: 8px; }
   .checks-header h2 { display: flex; align-items: center; gap: 8px; margin: 0; font-size: 16px; }
@@ -39,7 +47,8 @@
   .check-rules:empty { display: none; }
   #check_fields label:first-of-type { margin-top: 0; }
   /* the actions stay in view under the long list of checks */
-  .prompt-panel:has(.checks-editor) .prompt-actions { position: sticky; bottom: -16px; z-index: 1; margin: 0 0 -16px; padding: 8px 0 16px; border-top: 1px solid #eee; background: #fff; }
+  .prompt-panel:has(.checks-view:not([hidden])) .prompt-actions { position: sticky; bottom: -16px; z-index: 1; margin: 0 0 -16px; padding: 8px 0 16px; border-top: 1px solid #eee; background: #fff; }
+  .prompt-textarea[readonly] { background: #f6f8fa; }
   .prompt-textarea { height: 60vh; font-family: ui-monospace, monospace; font-size: 12px; line-height: 1.45; }
   .diff { max-height: 60vh; overflow: auto; margin: 8px 0 0; padding: 8px; border: 1px solid #ddd; border-radius: 4px; background: #fafafa; font-size: 12px; line-height: 1.45; white-space: pre-wrap; }
   .diff-line { display: block; }

@@ -77,20 +77,24 @@ The portal sends three prompts to Gemini: `generatechecks` and
 ([06](06-comments-likes-routing.md#comment-moderation-ai)). They are stored
 in the portal: each version is a snapshot (`ai_prompt_snapshots`), and the
 prompt (`ai_prompts`) points to the **live** one, which `Ai::Prompt.get` returns
-with `{{ CHECKS }}` and `{{ CATEGORIES_TABLE }}` filled in. Until 2026-12 they were pages in the
+with `{{ CATEGORIES_TABLE }}` filled in. Until 2026-12 they were pages in the
 forum's AI category. The `ImportAiPromptsFromCms` migration published each
 page's content as the first live version. The pages are still on the forum
 but nothing reads them.
 
 The checks of `generatechecks` (title, info and link for the citizen, action,
-rules for the model) are not in its text: each snapshot keeps them in its
-`checks` column and the text has `{{ CHECKS }}` where `Ai::PromptCheck` writes
-them as the checks dictionary the model reads. A version is the text and its
-checks: they are snapshotted, tested and published together, and a check
-change reaches production only when it is published. Publishing refuses a check
-without a title or with an action other than `back` or `confirm`, and checks
-when the text has no `{{ CHECKS }}`. The `MoveGeneratechecksChecksToSnapshotChecks`
-migration moved the dictionary of the existing snapshots to their checks.
+rules for the model) are in its text, under `## Checks dictionary`,
+separated by `---` lines. The playground edits that prompt only in its
+**Kontroly** view: the intro above the heading and the list of checks, each
+edited in a modal. Its **Text** view is read-only. The view writes every edit
+into the text, so a check change is snapshotted, tested, diffed and published
+like any other edit of the text. A check keeps its lines in the text unless it
+is edited, and the view puts the `---` line between checks where it is
+missing. The view lists what the wizard would not handle (a check without a
+title, an action other than `back` or `confirm`, a title twice), and the publish
+modal repeats it, but it does not stop publishing. A text whose dictionary has
+a line the view does not understand (from an older snapshot) cannot be edited:
+another snapshot or the published version has to be loaded.
 
 Admins edit the prompts at `/admin/prompt_playground/<prompt>`:
 

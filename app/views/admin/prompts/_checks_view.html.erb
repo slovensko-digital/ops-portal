@@ -1,0 +1,48 @@
+<%# The checks view of the generatechecks prompt (prompt-checks): the intro and the checks of its
+    "## Checks dictionary", edited in the text in the prompt box. %>
+<div class="checks-view" data-prompt-checks-target="view">
+  <p class="flash flash-alert" data-prompt-checks-target="error" hidden></p>
+  <div data-prompt-checks-target="editor">
+    <%= label_tag :prompt_intro, "Úvod" %>
+    <%= text_area_tag :prompt_intro, nil, class: "prompt-textarea intro-textarea", spellcheck: false,
+                      data: { prompt_checks_target: "intro", action: "prompt-checks#updateIntro" } %>
+    <p class="hint">Text promptu nad nadpisom „## Checks dictionary“, pod ktorým sú kontroly.</p>
+
+    <section class="checks-editor" aria-labelledby="checks_heading">
+      <div class="checks-header">
+        <h2 id="checks_heading">Kontroly <span class="count" data-prompt-checks-target="count"></span></h2>
+        <button type="button" class="push-right" data-action="prompt-checks#add"><%= lucide_icon("plus") %> Pridať kontrolu</button>
+      </div>
+      <ul class="flash flash-alert problems" data-prompt-checks-target="problems" hidden></ul>
+      <ol class="check-list" data-prompt-checks-target="list"></ol>
+      <template data-prompt-checks-target="template"><%= render "check" %></template>
+    </section>
+  </div>
+</div>
+
+<% title = capture do %><span data-prompt-checks-target="dialogTitle">Kontrola</span><% end %>
+<% footer = capture do %>
+  <form method="dialog"><button>Zrušiť</button></form>
+  <button type="submit" form="check_fields" class="primary"><%= lucide_icon("save") %> Uložiť</button>
+<% end %>
+<%= render layout: "admin/modal", locals: { id: "check_dialog", title:, wide: true, footer:, data: { prompt_checks_target: "dialog" } } do %>
+  <%= form_with url: "#", id: "check_fields", data: { prompt_checks_target: "form", action: "submit->prompt-checks#save" } do |f| %>
+    <%= f.label :title, "Názov kontroly", for: "check_title" %>
+    <%= f.text_field :title, id: "check_title", required: true %>
+    <p class="hint">Model ním kontrolu vráti, testovacie prípady ho očakávajú.</p>
+
+    <%= f.label :action, "Akcia", for: "check_action" %>
+    <%= f.select :action, [ [ "back: občan musí podnet upraviť", "back" ], [ "confirm: občan potvrdí a pokračuje", "confirm" ] ], {}, id: "check_action" %>
+
+    <%= f.label :rules, "Pravidlá", for: "check_rules" %>
+    <%= f.text_area :rules, id: "check_rules", rows: 3 %>
+    <p class="hint">Podľa nich model rozhodne, či kontrola platí. Jedno na riadok, občan ich nevidí.</p>
+
+    <%= f.label :info, "Info pre občana", for: "check_info" %>
+    <%= f.text_area :info, id: "check_info", rows: 8 %>
+
+    <%= f.label :more_info, "Viac info", for: "check_more_info" %>
+    <%= f.text_field :more_info, id: "check_more_info" %>
+    <p class="hint">Odkaz na stránku s podrobnosťami, napr. /podnet-tykajuci-sa-vraku.</p>
+  <% end %>
+<% end %>

@@ -7,7 +7,7 @@ class Admin::PromptTestRunsController < ApplicationController
     run = Ai::PromptTestRun.start!(
       prompt: @prompt,
       # browsers send textarea newlines as CRLF in form data, the prompt box uses LF
-      content: Ai::PromptCheck.expand(params.require(:prompt).gsub("\r\n", "\n"), Ai::PromptCheck.from_param(params[:checks])),
+      content: params.require(:prompt).gsub("\r\n", "\n"),
       model: params.require(:model)
     )
 

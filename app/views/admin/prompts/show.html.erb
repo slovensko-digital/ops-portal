@@ -20,60 +20,34 @@
 
 <div class="admin-main playground"
      data-controller="prompt-playground"
-     data-prompt-playground-original-value="<%= prompt_version_json(live) %>"
-     <% if @snapshots.any? %>data-prompt-playground-latest-snapshot-value="<%= prompt_version_json(@snapshots.first) %>"<% end %>
+     data-prompt-playground-original-value="<%= live.content %>"
+     data-prompt-playground-latest-snapshot-value="<%= @snapshots.first&.content %>"
      data-prompt-playground-snapshots-url-value="<%= admin_prompt_snapshots_path(@prompt) %>"
      data-prompt-playground-test-runs-url-value="<%= admin_prompt_test_runs_path(@prompt) %>"
-     data-prompt-playground-storage-key-value="admin:prompt-playground:<%= @prompt.name %>">
-  <section class="panel prompt-panel">
+     data-prompt-playground-storage-key-value="admin:prompt-playground:<%= @prompt.name %>"
+     data-action="prompt-checks:confirm->prompt-playground#confirmRequested">
+  <%= tag.section class: "panel prompt-panel", data: ({
+        controller: "prompt-checks",
+        prompt_checks_storage_key_value: "admin:prompt-playground:#{@prompt.name}:view",
+        action: "prompt-playground:replaced->prompt-checks#render"
+      } if @prompt.checks_editor?) do %>
     <div class="prompt-label">
       <%= label_tag :prompt, "Prompt" %>
       <span class="badge" data-prompt-playground-target="changed" hidden>Líši sa od publikovanej verzie</span>
       <span class="hint">Publikovaná verzia: <%= prompt_snapshot_publication(live) %></span>
-    </div>
-    <%= text_area_tag :prompt, live.content, class: "prompt-textarea", spellcheck: false,
-                      data: { prompt_playground_target: "prompt", action: "prompt-playground#save" } %>
-
-    <% if @prompt.checks? %>
-      <p class="flash flash-alert" data-prompt-playground-target="placeholderWarning" hidden>
-        Prompt neobsahuje <%= Ai::PromptCheck::PLACEHOLDER %>, kontroly sa doň nevložia.
-      </p>
-      <section class="checks-editor" aria-labelledby="checks_heading">
-        <div class="checks-header">
-          <h2 id="checks_heading">Kontroly <span class="count" data-prompt-playground-target="checksCount"></span></h2>
-          <button type="button" class="push-right" data-action="prompt-playground#addCheck"><%= lucide_icon("plus") %> Pridať kontrolu</button>
+      <% if @prompt.checks_editor? %>
+        <div class="view-switch" role="group" aria-label="Zobrazenie promptu">
+          <button type="button" aria-pressed="true" data-prompt-checks-target="checksButton" data-action="prompt-checks#showChecks"><%= lucide_icon("list-checks") %> Kontroly</button>
+          <button type="button" aria-pressed="false" data-prompt-checks-target="textButton" data-action="prompt-checks#showText" title="Text promptu, len na čítanie">Text</button>
         </div>
-        <p class="hint">Vložia sa do promptu na miesto <%= Ai::PromptCheck::PLACEHOLDER %>. Ukladajú sa a publikujú spolu s promptom.</p>
-        <ol class="check-list" data-prompt-playground-target="checkList"></ol>
-        <template data-prompt-playground-target="checkTemplate"><%= render "check" %></template>
-      </section>
-
-      <% title = capture do %><span data-prompt-playground-target="checkDialogTitle">Kontrola</span><% end %>
-      <% footer = capture do %>
-        <form method="dialog"><button>Zrušiť</button></form>
-        <button type="submit" form="check_fields" class="primary"><%= lucide_icon("save") %> Uložiť</button>
       <% end %>
-      <%= render layout: "admin/modal", locals: { id: "check_dialog", title:, wide: true, footer:, data: { prompt_playground_target: "checkDialog" } } do %>
-        <%= form_with url: "#", id: "check_fields", data: { prompt_playground_target: "checkForm", action: "submit->prompt-playground#saveCheck" } do |f| %>
-          <%= f.label :title, "Názov kontroly", for: "check_title" %>
-          <%= f.text_field :title, id: "check_title", required: true %>
-          <p class="hint">Model ním kontrolu vráti, testovacie prípady ho očakávajú.</p>
+    </div>
+    <%= text_area_tag :prompt, live.content, class: "prompt-textarea", spellcheck: false, hidden: @prompt.checks_editor?, readonly: @prompt.checks_editor?,
+                      data: { prompt_playground_target: "prompt", prompt_checks_target: ("text" if @prompt.checks_editor?),
+                              action: [ "prompt-playground#save", ("prompt-checks#render" if @prompt.checks_editor?) ].compact.join(" ") } %>
 
-          <%= f.label :action, "Akcia", for: "check_action" %>
-          <%= f.select :action, [ [ "back: občan musí podnet upraviť", "back" ], [ "confirm: občan potvrdí a pokračuje", "confirm" ] ], {}, id: "check_action" %>
-
-          <%= f.label :rules, "Pravidlá", for: "check_rules" %>
-          <%= f.text_area :rules, id: "check_rules", rows: 3 %>
-          <p class="hint">Podľa nich model rozhodne, či kontrola platí. Jedno na riadok, občan ich nevidí.</p>
-
-          <%= f.label :info, "Info pre občana", for: "check_info" %>
-          <%= f.text_area :info, id: "check_info", rows: 8 %>
-
-          <%= f.label :more_info, "Viac info", for: "check_more_info" %>
-          <%= f.text_field :more_info, id: "check_more_info" %>
-          <p class="hint">Odkaz na stránku s podrobnosťami, napr. /podnet-tykajuci-sa-vraku.</p>
-        <% end %>
-      <% end %>
+    <% if @prompt.checks_editor? %>
+      <%= render "checks_view" %>
     <% end %>
 
     <div class="prompt-actions">
@@ -112,11 +86,13 @@
     <% end %>
     <%= render layout: "admin/modal", locals: { id: "publish_dialog", title: "Publikovať prompt?", wide: true, footer:, data: { prompt_playground_target: "publishDialog" } } do %>
       <p>Produkcia začne posielať prompt z poľa hneď po publikovaní.</p>
+      <% if @prompt.checks_editor? %>
+        <ul class="flash flash-alert problems" data-prompt-checks-target="publishProblems" hidden></ul>
+      <% end %>
       <p class="hint">Rozdiel oproti publikovanej verzii: <span class="diff-del">− publikovaná verzia</span> <span class="diff-add">+ prompt v poli</span></p>
       <pre class="diff" data-prompt-playground-target="publishDiff"></pre>
       <%= form_with url: publish_admin_prompt_path(@prompt), id: "publish_form" do |f| %>
         <%= f.hidden_field :content, value: "", data: { prompt_playground_target: "publishContent" } %>
-        <%= f.hidden_field :checks, value: "[]", data: { prompt_playground_target: "publishChecks" } %>
         <%= f.hidden_field :based_on, value: live.id %>
       <% end %>
     <% end %>
@@ -151,7 +127,7 @@
     <%= render layout: "admin/modal", locals: { id: "confirm_dialog", title: "Naozaj?", footer:, data: { prompt_playground_target: "confirmDialog" } } do %>
       <p data-prompt-playground-target="confirmMessage"></p>
     <% end %>
-  </section>
+  <% end %>
 
   <section class="test-cases-column">
     <div class="test-cases-header">
