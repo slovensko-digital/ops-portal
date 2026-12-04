@@ -5,7 +5,8 @@ A preview environment runs on the dev server (`dev.slovensko.digital`, the stagi
 `bin/activate-seeded-municipalities`. A Backoffice's municipality becomes PRO, the others stay BASIC.
 
 Every PR in ops-portal gets one, `p<PR>`, and anybody with write access can start one by hand (see "By hand"). The PR's
-comment, or the summary of the run, has the links, the branches and the commits, and how long the run took.
+comment, or the summary of the run, has the links, the branches and the commits, and how long the run took. The comment
+comes when the first run ends (ready or failed), later runs only edit it: GitHub emails a new comment, not an edit.
 
 | | URL |
 |---|---|
