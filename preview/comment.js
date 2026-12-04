@@ -2,8 +2,9 @@
 // runs it with actions/github-script: it writes the run's summary, and for a PR it updates the one comment it wrote
 // there before.
 // ENV: STATUS (building, ready, failed, removed), PR (0 when none), APPS (the workflow's inputs: name, action, portal,
-// triage, backoffice_malacky, backoffice_trnava), COMMITS (the checked out commits by directory), LOG (the output of
-// bin/preview: the limit, a needed reset, the wildcard certificate's warnings).
+// triage, backoffice_malacky, backoffice_trnava), COMMITS (the checked out commits by directory), STARTED (the run's
+// start, Unix seconds), LOG (the output of bin/preview: the limit, a needed reset, the wildcard certificate's
+// warnings).
 const MARKER = '<!-- preview-environment -->'
 const DOMAIN = 'ops.dev.slovensko.digital'
 
@@ -13,6 +14,15 @@ const STATUSES = {
   failed: '❌ Failed',
   removed: '🗑️ Removed'
 }
+
+// how long the run took, after the status
+const DURATIONS = {
+  ready: 'built in',
+  failed: 'after',
+  removed: 'in'
+}
+
+const duration = (seconds) => (seconds < 60 ? `${seconds}s` : `${Math.floor(seconds / 60)}m ${seconds % 60}s`)
 
 const commitLink = (repo, sha) => `[\`${sha.slice(0, 7)}\`](https://github.com/slovensko-digital/${repo}/commit/${sha})`
 
@@ -35,7 +45,12 @@ module.exports = async ({ github, context, core }) => {
   // a reset, from a PR by its label, otherwise by running the workflow again
   const reset = pr ? 'add the label `preview-reset`' : 'run the workflow "Preview environment" again with the action `reset`'
 
-  const lines = [MARKER, `### Preview environment \`${id}\``, '', `**${STATUSES[status] || status}** · [log](${run})`]
+  const started = Number(process.env.STARTED || 0)
+  const header = [`**${STATUSES[status] || status}**`]
+  if (started && DURATIONS[status]) header.push(`${DURATIONS[status]} ${duration(Math.round(Date.now() / 1000) - started)}`)
+  header.push(`[log](${run})`)
+
+  const lines = [MARKER, `### Preview environment \`${id}\``, '', header.join(' · ')]
   // bin/preview check: PREVIEW_LIMIT_REACHED and the environments there are, p<number> is a PR's
   const limit = log.match(/PREVIEW_LIMIT_REACHED(.*)/)
   // bin/preview check: the host names of the name belong to another app of kamal-proxy (staging, another environment)
@@ -141,8 +156,10 @@ module.exports = async ({ github, context, core }) => {
       'From your ops-portal checkout, with ssh access to `kamal@dev.slovensko.digital`:',
       '',
       '```bash',
-      ...appNames.map((app) => script(app === 'portal' ? `console ${id}` : `console ${id} ${app}`)),
+      ...appNames.map((app) => script(`console ${id} ${app}`)),
       '```',
+      '',
+      'The app is `portal`, `triage`, `malacky` or `trnava`.',
       '',
       '</details>',
       '',
