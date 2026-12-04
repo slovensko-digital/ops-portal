@@ -5,93 +5,239 @@ import { Turbo } from "@hotwired/turbo-rails"
 const MAX_SINGLE_RUNS = 3
 const POLL_INTERVAL = 1000
 const DIFF_CONTEXT = 3
-const AUTO_SNAPSHOT_INTERVAL = 5 * 60 * 1000
+// the draft is saved this long after the last keystroke
+const SAVE_DELAY = 1000
+// other admins' changes of the draft and a newly published version show up this often
+const DRAFT_POLL_INTERVAL = 10 * 1000
 
-// Admin prompt playground: runs the test cases against the edited prompt and the chosen
-// model, one case in a request (Spustiť) or all of them in the background (Spustiť všetky testy),
-// polling for their results. The edited prompt stays in localStorage until it is reset to the published version
-// (the original value) or published.
+// Admin prompt playground: runs the test cases against the draft and the chosen model, one case in a request
+// (Spustiť) or all of them in the background (Spustiť všetky testy), polling for their results.
 //
-// Snapshots: the baseline is the prompt as last saved to or restored from a snapshot. A prompt
-// that differs from both the baseline and the published version has edits a snapshot does not hold yet.
+// The prompt box is the draft of the prompt, one for all admins (Ai::Prompt#save_draft!). It is saved as the
+// admin types, based on the draft version the page has. When another admin saved the draft since, the save is
+// refused and the conflict banner lets the admin keep their edit or take the saved draft; the other one goes to
+// the history. The page polls the draft: another admin's change shows up in the box when this admin has nothing
+// unsaved. The only status is the draft against the published version (original).
+//
+// The history dialog lists the versions of the draft (snapshots), shows the selected one against the draft or
+// the version before it and restores it into the draft. Restoring, discarding the changes, naming a version and
+// publishing are forms: the draft is saved first, the page reloads.
 //
 // generatechecks has a checks view of the text too (prompt-checks), it edits the text in the box.
 export default class extends Controller {
   static targets = [
-    "prompt", "model", "diff", "changed", "summary", "outcome", "runAll", "resetDialog",
-    "snapshotNote", "snapshotDialog", "snapshotLabel", "snapshotDiff", "revertNotice", "restoreButton",
-    "publishDialog", "publishDiff", "publishContent", "publishButton", "diffDialog", "snapshotsDialog",
+    "prompt", "model", "summary", "outcome", "runAll", "saveState", "conflict", "conflictMessage",
+    "changed", "unchanged", "draftAction", "discardButton", "publishedLabel",
+    "diffDialog", "diffTitle", "diffLegend", "diff", "discardDialog", "saveVersionDialog", "versionName", "saveVersionInfo",
+    "publishDialog", "publishEditors", "publishDiff", "publishButton", "basedOn",
+    "historyDialog", "snapshotRow", "snapshotLabel", "snapshotMeta", "compareButton", "snapshotLegend", "snapshotDiff",
+    "restoreSnapshotId", "restoreHint", "restoreButton",
     "confirmDialog", "confirmMessage", "count", "testCase", "testCaseDialog", "testCaseFrame", "testCaseTitle"
   ]
-  static values = { original: String, storageKey: String, latestSnapshot: String, snapshotsUrl: String, testRunsUrl: String }
+  // original: the content of the published version, live: its id. draft: the draft as the server has it
+  // (Admin::PromptSnapshotsHelper#prompt_draft_state), its content included at first.
+  static values = {
+    original: String, live: Object, draft: Object, userId: Number, storageKey: String, draftUrl: String, setAsideUrl: String,
+    testRunsUrl: String
+  }
 
   connect() {
-    const stored = this.#stored()
-    // a prompt stored with its checks apart, before the checks were edited in the text, is not a string
-    if (typeof stored.prompt === "string") this.#show(stored.prompt)
-    if (stored.model && [...this.modelTarget.options].some(option => option.value === stored.model)) {
-      this.modelTarget.value = stored.model
-    }
-    this.baseline = typeof stored.baseline === "string" ? stored.baseline : (this.latestSnapshotValue || this.originalValue)
-    this.#updateChanged()
+    this.draft = this.draftValue
+    if (this.draft.content !== this.promptTarget.value) this.#show(this.draft.content)
+    const { model } = this.#stored()
+    if (model && [...this.modelTarget.options].some(option => option.value === model)) this.modelTarget.value = model
+
+    this.conflict = null // the draft another admin saved, when this admin's save was refused
+    this.saveFailed = false
+    this.contents = new Map() // the content of the versions shown, and of the one before each, by id
+    this.compare = "draft"
+    this.#updateStatus()
     this.singleRuns = 0
     this.slotWaiters = []
-    this.autoSnapshotTimer = setInterval(() => this.autoSnapshot(), AUTO_SNAPSHOT_INTERVAL)
+    this.pollTimer = setInterval(() => this.poll(), DRAFT_POLL_INTERVAL)
+    this.flushOnLeave = () => this.#flushOnLeave()
+    window.addEventListener("pagehide", this.flushOnLeave)
   }
 
   disconnect() {
-    clearInterval(this.autoSnapshotTimer)
+    clearInterval(this.pollTimer)
+    window.removeEventListener("pagehide", this.flushOnLeave)
+    this.#flushOnLeave()
   }
 
-  save() {
-    const prompt = this.#isChanged() ? this.promptTarget.value : null
-    localStorage.setItem(this.storageKeyValue, JSON.stringify({ prompt, model: this.modelTarget.value, baseline: this.baseline }))
-    this.#updateChanged()
+  // The box changed: typed, or written by the checks view.
+  edit() {
+    this.#updateStatus()
     this.renderDiff()
+    if (this.conflict) return
+
+    clearTimeout(this.saveTimer)
+    this.saveTimer = setTimeout(() => this.#saveDraft(), SAVE_DELAY)
   }
 
-  async snapshot(event) {
-    const button = event.currentTarget
-    const created = await this.#takeSnapshot("manual", this.snapshotNoteTarget.value)
-    if (created == null) return
-
-    this.snapshotNoteTarget.value = ""
-    this.#flash(button, created ? "✔ Snapshot uložený" : "Rovnaký ako posledný snapshot")
+  saveModel() {
+    localStorage.setItem(this.storageKeyValue, JSON.stringify({ model: this.modelTarget.value }))
   }
 
-  async autoSnapshot() {
-    if (this.#hasUnsavedEdits()) await this.#takeSnapshot("auto")
+  // Another admin's change of the draft and a newly published version. Also retries a failed save.
+  async poll() {
+    if (document.hidden) return
+
+    try {
+      const query = new URLSearchParams({ version: this.draft.version, published_id: this.liveValue.id })
+      const response = await fetch(`${this.draftUrlValue}?${query}`, { headers: { "Accept": "application/json" } })
+      if (!response.ok) throw new Error(`HTTP ${response.status}`)
+
+      const { draft, published } = await response.json()
+      if (published.id !== this.liveValue.id) this.#published(published)
+      if (draft.version !== this.draft.version && !this.#unsaved() && !this.conflict && !this.saveTimer) {
+        this.draft = draft
+        this.#show(draft.content)
+      } else if (draft.version === this.draft.version) {
+        this.draft = { ...draft, content: this.draft.content }
+      }
+      if (this.saveFailed) this.#saveDraft()
+      this.#updateStatus()
+    } catch (error) {
+      console.error("Draft poll failed", error)
+    }
   }
 
-  async openSnapshot(event) {
-    const response = await fetch(event.currentTarget.dataset.url, { headers: { "Accept": "application/json" } })
-    if (!response.ok) return
+  // --- conflict: another admin saved the draft while this one typed
 
-    this.pendingSnapshot = await response.json()
-    const current = this.promptTarget.value
-    const same = this.pendingSnapshot.content === current
-    this.snapshotLabelTarget.textContent = this.pendingSnapshot.label
-    this.#renderDiffInto(this.snapshotDiffTarget, current, this.pendingSnapshot.content, "Snapshot je rovnaký ako aktuálny prompt.")
-    this.revertNoticeTarget.hidden = same || !this.#hasUnsavedEdits()
-    this.restoreButtonTarget.disabled = same
-    this.snapshotDialogTarget.showModal()
+  // The admin's edit becomes the draft, the other admin's goes to the history.
+  async keepMine() {
+    const theirs = this.conflict
+    this.conflict = null
+    await this.#saveDraft({ version: theirs.version, keepOverwritten: true })
   }
 
-  async restoreSnapshot() {
-    const { content } = this.pendingSnapshot
-    if (this.#hasUnsavedEdits() && await this.#takeSnapshot("revert") == null) return
+  // The other admin's draft stays, the admin's edit goes to the history.
+  async keepTheirs() {
+    const body = new FormData()
+    body.append("content", this.promptTarget.value)
+    body.append("newest_snapshot_id", this.#newestSnapshotId())
+    try {
+      const response = await fetch(this.setAsideUrlValue, { method: "POST", headers: this.#jsonHeaders(), body })
+      if (!response.ok) throw new Error(`HTTP ${response.status}`)
 
-    this.snapshotDialogTarget.close()
-    this.snapshotsDialogTarget.close()
-    this.#show(content)
-    this.baseline = content
-    this.save()
+      this.#renderStreams((await response.json()).streams)
+    } catch (error) {
+      console.error("Setting the edit aside failed", error)
+      return
+    }
+    this.draft = this.conflict
+    this.conflict = null
+    this.#show(this.draft.content)
+    this.#updateStatus()
   }
 
-  async snapshotAndReset() {
-    if (await this.#takeSnapshot("live_reload") == null) return
+  compareConflict() {
+    this.#openDiff("Súbeh v koncepte", `− koncept, ktorý uložil(a) ${this.conflict.by ?? "iný admin"}`, "+ vaše úpravy",
+      this.conflict.content, this.promptTarget.value, "Sú rovnaké.")
+  }
 
-    this.confirmReset()
+  // --- actions on the draft
+
+  discard() {
+    this.discardDialogTarget.showModal()
+  }
+
+  async openSaveVersion() {
+    if (!await this.#saveDraft()) return
+
+    this.versionNameTarget.value = ""
+    this.saveVersionInfoTarget.textContent = "Koncept sa uloží do histórie pod týmto názvom. Vrátite sa k nemu cez Históriu."
+    this.saveVersionDialogTarget.showModal()
+  }
+
+  async openPublish() {
+    if (!await this.#saveDraft()) return
+
+    const changed = this.#isChanged()
+    const others = (this.draft.editors ?? []).filter(editor => editor.id !== this.userIdValue).map(editor => editor.name)
+    this.publishEditorsTarget.hidden = !changed || others.length === 0
+    this.publishEditorsTarget.replaceChildren("Koncept obsahuje aj zmeny, ktoré urobil(a) ",
+      Object.assign(document.createElement("strong"), { textContent: others.join(", ") }), ". Publikujú sa všetky, pozrite si rozdiel.")
+    this.#renderDiffInto(this.publishDiffTarget, this.originalValue, this.promptTarget.value, "Koncept je rovnaký ako publikovaná verzia, nie je čo publikovať.")
+    this.publishButtonTarget.disabled = !changed
+    this.publishDialogTarget.showModal()
+  }
+
+  // The forms on the draft (publish, name a version, restore, discard) send it as saved: the box is saved first,
+  // its version goes along.
+  async submitSaved(event) {
+    const form = event.target
+    if (form.dataset.saved) return
+
+    event.preventDefault()
+    if (!await this.#saveDraft()) return
+
+    form.querySelectorAll("[data-draft-version]").forEach(input => { input.value = this.draft.version })
+    form.dataset.saved = "true"
+    // in the next task: with the draft saved already, this runs while the browser still dispatches the
+    // admin's submit event, and the browser ignores a submit requested then
+    setTimeout(() => form.requestSubmit())
+  }
+
+  // --- history
+
+  // The newest version against the draft.
+  openHistory() {
+    this.compare = "draft"
+    this.selected = null
+    this.historyDialogTarget.showModal()
+    this.snapshotRowTargets[0]?.querySelector("button").click()
+  }
+
+  async selectSnapshot(event) {
+    const row = event.currentTarget.closest("[data-snapshot-id]")
+    const id = Number(row.dataset.snapshotId)
+    this.selectedId = id
+    this.historyDialogTarget.querySelectorAll(".version").forEach(version => version.removeAttribute("aria-current"))
+    event.currentTarget.setAttribute("aria-current", "true")
+    this.snapshotLabelTarget.textContent = row.querySelector("[data-snapshot-label]").textContent
+    this.snapshotMetaTarget.textContent = row.querySelector("[data-snapshot-meta]").textContent.replace(/\s+/g, " ").trim()
+    this.restoreSnapshotIdTarget.value = id
+    this.restoreButtonTarget.disabled = true
+    this.snapshotDiffTarget.replaceChildren()
+
+    const snapshot = await this.#snapshot(row)
+    if (snapshot == null || this.selectedId !== id) return
+
+    this.selected = snapshot
+    this.#renderSnapshot()
+  }
+
+  compareWith({ params: { with: compare } }) {
+    this.compare = compare
+    this.#renderSnapshot()
+  }
+
+  #renderSnapshot() {
+    this.compareButtonTargets.forEach(button => button.setAttribute("aria-pressed", button.dataset.promptPlaygroundWithParam === this.compare))
+    if (!this.selected) return
+
+    const { content, previous_content: previous } = this.selected
+    const draft = this.promptTarget.value
+    const legend = (before, after, what) => {
+      this.snapshotLegendTarget.replaceChildren(Object.assign(document.createElement("span"), { className: "diff-del", textContent: before }), " ",
+        Object.assign(document.createElement("span"), { className: "diff-add", textContent: after }), ` · ${what}`)
+    }
+    if (this.compare === "draft") {
+      legend("− koncept", "+ táto verzia", "čo by zmenilo obnovenie")
+      this.#renderDiffInto(this.snapshotDiffTarget, draft, content, "Táto verzia je rovnaká ako koncept.")
+    } else if (previous == null) {
+      legend("− predošlá verzia", "+ táto verzia", "čo sa v nej zmenilo")
+      this.snapshotDiffTarget.textContent = "Prvá verzia, nie je s čím porovnať."
+    } else {
+      legend("− predošlá verzia", "+ táto verzia", "čo sa v nej zmenilo")
+      this.#renderDiffInto(this.snapshotDiffTarget, previous, content, "Rovnaká ako predošlá verzia.")
+    }
+    const same = content === draft
+    this.restoreHintTarget.textContent = same ? "Koncept je rovnaký ako táto verzia."
+      : "Koncept sa najprv uloží do histórie, potom ho táto verzia nahradí pre všetkých adminov."
+    this.restoreButtonTarget.disabled = same || this.conflict != null
   }
 
   // Copies the prompt as it is in the box, placeholders included.
@@ -105,23 +251,6 @@ export default class extends Controller {
       this.promptTarget.select()
       this.#flash(button, "Kopírovanie zlyhalo, prompt je označený")
     }
-  }
-
-  // Asks first when the edits would be lost
-  reset() {
-    if (this.#isChanged()) {
-      this.resetDialogTarget.showModal()
-    } else {
-      this.confirmReset()
-    }
-  }
-
-  // The form in the dialog publishes the prompt in the box, it reloads the page with the new published version.
-  openPublish() {
-    this.publishContentTarget.value = this.promptTarget.value
-    this.#renderDiffInto(this.publishDiffTarget, this.originalValue, this.promptTarget.value, "Prompt je rovnaký ako publikovaná verzia.")
-    this.publishButtonTarget.disabled = !this.#isChanged()
-    this.publishDialogTarget.showModal()
   }
 
   // The add and edit links load the test case form into the frame in the test case modal.
@@ -171,12 +300,6 @@ export default class extends Controller {
   confirmed() {
     this.confirmDialogTarget.close()
     this.pendingConfirm()
-  }
-
-  confirmReset() {
-    this.resetDialogTarget.close()
-    this.#show(this.originalValue)
-    this.save()
   }
 
   // The checks view asks before it removes a check.
@@ -231,18 +354,24 @@ export default class extends Controller {
   }
 
   openDiff() {
-    this.diffDialogTarget.showModal()
-    this.renderDiff()
+    this.#openDiff("Nepublikované zmeny", "− publikovaná verzia", "+ koncept", this.originalValue, this.promptTarget.value,
+      "Koncept je rovnaký ako publikovaná verzia.")
   }
 
-  openSnapshots() {
-    this.snapshotsDialogTarget.showModal()
-  }
-
+  // The open diff dialog follows the box, unless it shows a conflict.
   renderDiff() {
-    if (!this.diffDialogTarget.open) return
+    if (!this.diffDialogTarget.open || this.diffShown?.title !== "Nepublikované zmeny") return
 
-    this.#renderDiffInto(this.diffTarget, this.originalValue, this.promptTarget.value, "Prompt je rovnaký ako publikovaná verzia.")
+    this.openDiff()
+  }
+
+  #openDiff(title, del, add, before, after, sameText) {
+    this.diffShown = { title }
+    this.diffTitleTarget.textContent = title
+    this.diffLegendTarget.replaceChildren(Object.assign(document.createElement("span"), { className: "diff-del", textContent: del }), " ",
+      Object.assign(document.createElement("span"), { className: "diff-add", textContent: add }))
+    this.#renderDiffInto(this.diffTarget, before, after, sameText)
+    if (!this.diffDialogTarget.open) this.diffDialogTarget.showModal()
   }
 
   #renderDiffInto(target, before, after, sameText) {
@@ -369,37 +498,121 @@ export default class extends Controller {
     return `${new Intl.NumberFormat("sk-SK", { maximumSignificantDigits: 3 }).format(amount)} $`
   }
 
-  // true when a snapshot was created, false when the latest one already holds this prompt,
-  // null when it failed
-  async #takeSnapshot(reason, note = "") {
+  // Saves the box as the draft, after the save in progress. true when the draft holds the box, false when the
+  // save was refused (conflict) or failed. version and keepOverwritten: keeping the edit in a conflict.
+  #saveDraft(options = {}) {
+    clearTimeout(this.saveTimer)
+    this.saveTimer = null
+    this.saving = (this.saving ?? Promise.resolve()).then(() => this.#sendDraft(options))
+    return this.saving
+  }
+
+  async #sendDraft({ version = this.draft.version, keepOverwritten = false } = {}) {
+    if (this.conflict) return false
     const content = this.promptTarget.value
+    if (content === this.draft.content && !keepOverwritten) {
+      this.#updateStatus()
+      return true
+    }
+
+    this.#renderSaveState("saving")
     const body = new FormData()
     body.append("content", content)
-    body.append("reason", reason)
-    body.append("note", note)
-
+    body.append("version", version)
+    if (keepOverwritten) {
+      body.append("keep_overwritten", "1")
+      body.append("newest_snapshot_id", this.#newestSnapshotId())
+    }
     try {
-      const response = await fetch(this.snapshotsUrlValue, {
-        method: "POST",
-        headers: { "Accept": "text/vnd.turbo-stream.html", "X-CSRF-Token": this.#csrfToken() },
-        body
-      })
+      const response = await fetch(this.draftUrlValue, { method: "PATCH", headers: this.#jsonHeaders(), body })
+      if (response.status === 409) {
+        this.conflict = (await response.json()).draft
+        this.#updateStatus()
+        return false
+      }
       if (!response.ok) throw new Error(`HTTP ${response.status}`)
 
-      const created = response.status !== 204
-      if (created) Turbo.renderStreamMessage(await response.text())
-      this.baseline = content
-      this.save()
-      return created
+      const { draft, streams } = await response.json()
+      this.#renderStreams(streams)
+      this.draft = { ...draft, content }
+      this.saveFailed = false
+      this.#updateStatus()
+      if (this.#unsaved()) return this.#sendDraft() // typed on while it was saved
+      return true
     } catch (error) {
-      console.error("Snapshot failed", error)
-      return null
+      console.error("Draft save failed", error)
+      this.saveFailed = true
+      this.#updateStatus()
+      return false
     }
   }
 
-  #hasUnsavedEdits() {
-    const current = this.promptTarget.value
-    return current !== this.baseline && current !== this.originalValue
+  // Leaving the page with an edit not saved yet: saved without waiting for the answer.
+  #flushOnLeave() {
+    if (!this.#unsaved() || this.conflict) return
+
+    const body = new FormData()
+    body.append("_method", "patch")
+    body.append("content", this.promptTarget.value)
+    body.append("version", this.draft.version)
+    fetch(this.draftUrlValue, { method: "POST", headers: this.#jsonHeaders(), body, keepalive: true })
+  }
+
+  // Another admin published a version: the status and the publish form follow it.
+  #published({ id, label, content }) {
+    this.liveValue = { id }
+    this.originalValue = content
+    this.basedOnTarget.value = id
+    this.publishedLabelTarget.textContent = label
+  }
+
+  #unsaved() {
+    return this.promptTarget.value !== this.draft.content
+  }
+
+  #isChanged() {
+    return this.promptTarget.value !== this.originalValue
+  }
+
+  // The draft against the published version, how its save stands, the conflict.
+  #updateStatus() {
+    const changed = this.#isChanged()
+    this.changedTarget.hidden = !changed
+    this.unchangedTarget.hidden = changed
+    this.discardButtonTarget.disabled = !changed
+    this.draftActionTargets.forEach(button => {
+      if (this.conflict) button.disabled = true
+      else if (button !== this.discardButtonTarget && button !== this.restoreButtonTarget) button.disabled = false
+    })
+    this.#renderSaveState()
+    this.#renderConflict()
+    if (this.historyDialogTarget.open) this.#renderSnapshot()
+  }
+
+  #renderSaveState(state = null) {
+    const target = this.saveStateTarget
+    const strong = (text) => Object.assign(document.createElement("strong"), { textContent: text })
+    if (this.conflict) {
+      target.replaceChildren(strong("Neuložené"))
+    } else if (this.saveFailed) {
+      target.replaceChildren(strong("Koncept sa nepodarilo uložiť"), ", skúsi sa znova.")
+    } else if (state === "saving" || this.#unsaved()) {
+      target.replaceChildren("Ukladá sa…")
+    } else if (this.draft.by_id != null && this.draft.by_id !== this.userIdValue) {
+      target.replaceChildren("Koncept naposledy upravil(a) ", strong(this.draft.by ?? ""), ` ${this.draft.at ?? ""}`)
+    } else {
+      target.replaceChildren(this.draft.at ? `✓ Koncept uložený ${this.draft.at}` : "")
+    }
+  }
+
+  #renderConflict() {
+    this.conflictTarget.hidden = this.conflict == null
+    if (this.conflict == null) return
+
+    this.conflictMessageTarget.replaceChildren(
+      Object.assign(document.createElement("strong"), { textContent: this.conflict.by ?? "Iný admin" }),
+      ` uložil(a) koncept ${this.conflict.at ?? ""}, kým ste písali. Vaše úpravy sa zatiaľ neuložili. ` +
+      "Vyberte, ktorý koncept ostane. Ten druhý sa uloží do histórie, nič sa nestratí.")
   }
 
   // Shows the label in place of the button's content for a moment, its icon included.
@@ -409,12 +622,33 @@ export default class extends Controller {
     setTimeout(() => { button.innerHTML = original }, 2000)
   }
 
-  #isChanged() {
-    return this.promptTarget.value !== this.originalValue
+  // The content of the version and of the one before it, fetched once. null when it failed.
+  async #snapshot(row) {
+    const id = Number(row.dataset.snapshotId)
+    if (this.contents.has(id)) return this.contents.get(id)
+
+    try {
+      const response = await fetch(row.dataset.url, { headers: { "Accept": "application/json" } })
+      if (!response.ok) throw new Error(`HTTP ${response.status}`)
+
+      this.contents.set(id, await response.json())
+      return this.contents.get(id)
+    } catch (error) {
+      console.error("Version failed to load", error)
+      return null
+    }
   }
 
-  #updateChanged() {
-    this.changedTarget.hidden = !this.#isChanged()
+  #newestSnapshotId() {
+    return this.snapshotRowTargets[0]?.dataset.snapshotId ?? ""
+  }
+
+  #renderStreams(streams) {
+    if (streams) Turbo.renderStreamMessage(streams)
+  }
+
+  #jsonHeaders() {
+    return { "Accept": "application/json", "X-CSRF-Token": this.#csrfToken() }
   }
 
   #confirm(message, action) {

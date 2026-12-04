@@ -79,11 +79,38 @@
   .modal .diff { max-height: none; }
   .prompt-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 8px; }
   .prompt-actions button { white-space: nowrap; }
-  .prompt-actions .changed { flex-basis: 100%; } /* a line of its own above the buttons */
-  .snapshot-list { margin: 8px 0 0; padding: 0; list-style: none; }
-  .snapshot-empty { color: #666; }
-  .snapshot-list:has(.snapshot) .snapshot-empty { display: none; }
-  .snapshot { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 6px 0; border-bottom: 1px solid #eee; }
+  /* a line of its own above the buttons */
+  .prompt-status { display: flex; flex-basis: 100%; flex-wrap: wrap; align-items: center; gap: 6px; }
+  .badge-button { display: inline-block; border: 0; font: inherit; font-size: 12px; cursor: pointer; }
+  .badge-button:hover { background: #ffe9a3; text-decoration: underline; }
+  .prompt-label .save-state { margin: 0; }
+  /* another admin saved the draft while this one typed */
+  .prompt-panel .flash.conflict { margin: 0 0 8px; }
+  .flash.conflict[hidden] { display: none; }
+  .flash.conflict p { margin: 0 0 8px; line-height: 1.45; }
+  .conflict-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+  .callout { padding: 8px 12px; border: 1px solid #e6d58a; border-radius: 4px; background: #fff8dc; }
+  .callout[hidden] { display: none; }
+  #save_version_form input[type=text] { width: 100%; }
+  /* the history dialog keeps its height whichever version is selected: the list and the diff scroll in it */
+  #history_dialog { height: min(760px, calc(100vh - 64px)); }
+  #history_dialog .modal-body { display: flex; flex: 1; flex-direction: column; overflow: hidden; }
+  .versions { display: grid; flex: 1; grid-template-columns: minmax(240px, 2fr) 3fr; grid-template-rows: minmax(0, 1fr); gap: 16px; min-height: 0; margin-top: 12px; }
+  .version-list { align-self: start; max-height: 100%; overflow-y: auto; margin: 0; padding: 0; list-style: none; border: 1px solid #ddd; border-radius: 4px; }
+  .version-list li + li { border-top: 1px solid #eee; }
+  button.version { display: flex; flex-direction: column; align-items: stretch; gap: 2px; width: 100%; padding: 6px 10px; border: 0; border-radius: 0; text-align: left; }
+  button.version[aria-current=true] { background: #eef5fc; box-shadow: inset 3px 0 #0b5cad; }
+  .version-title { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+  .version-detail { display: flex; flex-direction: column; min-height: 0; }
+  .version-detail[hidden] { display: none; }
+  .version-detail h3 { margin: 0 0 4px; font-size: 15px; }
+  .version-detail .diff { flex: 1; min-height: 0; max-height: none; }
+  .version-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 10px; }
+  .version-actions .hint { flex: 1; margin: 0; }
+  .compare-with { display: flex; align-items: center; gap: 6px; margin: 6px 0 2px; }
+  .compare-with .hint { margin: 0; }
+  .compare-with button { padding: 2px 8px; font-size: 12px; }
+  .compare-with button[aria-pressed=true] { border-color: #0b5cad; background: #0b5cad; color: #fff; }
   .prompt-tabs { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 10px; }
   .prompt-tabs a { padding: 4px 10px; border: 1px solid #ddd; border-radius: 4px; text-decoration: none; }
   .prompt-tabs a[aria-current=page] { border-color: #0b5cad; background: #0b5cad; color: #fff; }

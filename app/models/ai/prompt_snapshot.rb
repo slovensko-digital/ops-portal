@@ -1,6 +1,5 @@
-# A saved version of a prompt edited in the admin prompt playground, to get back to it later.
-# Shared by all admins. The prompt's live version is a snapshot too, see Ai::Prompt#publish!.
-# Only the newest AUTO_KEEP automatic snapshots that were never published are kept.
+# A version of a prompt in the history of its draft, see Ai::Prompt. Shared by all admins, who restore
+# them into the draft in the prompt playground. The prompt's live version is a snapshot too.
 # == Schema Information
 #
 # Table name: ai_prompt_snapshots
@@ -20,19 +19,14 @@ module Ai
   class PromptSnapshot < ApplicationRecord
     self.table_name = "ai_prompt_snapshots"
 
-    AUTO_KEEP = 50
-
     REASONS = {
-      "manual" => "ručne",
-      "live_reload" => "pred načítaním publikovanej verzie",
-      "revert" => "pred obnovením snapshotu",
-      "auto" => "automaticky",
+      "manual" => "uložená verzia",
+      "restore" => "pred obnovením",
+      "discard" => "pred zahodením zmien",
+      "conflict" => "prepísaná pri súbehu",
       "published" => "pri publikovaní",
       "imported" => "import"
     }.freeze
-
-    # the reasons the playground takes snapshots for, the others are set by the server
-    TAKEN_REASONS = %w[manual live_reload revert auto].freeze
 
     belongs_to :author, class_name: "User", optional: true
     belongs_to :published_by, class_name: "User", optional: true
@@ -47,13 +41,12 @@ module Ai
     def self.take(prompt_name:, content:, reason:, note: nil, author: nil)
       return if for_prompt(prompt_name).pick(:content) == content
 
-      snapshot = create!(prompt_name:, content:, reason:, note: note.presence, author:)
-      prune_auto(prompt_name)
-      snapshot
+      create!(prompt_name:, content:, reason:, note: note.presence, author:)
     end
 
-    def self.prune_auto(prompt_name)
-      where(id: for_prompt(prompt_name).where(reason: "auto", published_at: nil).offset(AUTO_KEEP).select(:id)).delete_all
+    # The snapshot of the prompt taken before this one, nil for the first.
+    def previous
+      self.class.for_prompt(prompt_name).where("(created_at, id) < (?, ?)", created_at, id).first
     end
 
     def reason_label

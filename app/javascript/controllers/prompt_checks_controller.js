@@ -43,10 +43,10 @@ export default class extends Controller {
     this.#showView("checks")
   }
 
-  // After every change of the text: an edit in this view, a snapshot restored, the published version loaded,
-  // the edited text read from localStorage. Any of them but the published version is written the way this
-  // view writes it, so the --- lines between the checks are there before it is snapshotted. The published
-  // version is the text box's default value, as the page rendered it.
+  // After every change of the text: an edit in this view, the draft put in the box (on load, after a restore,
+  // another admin's change). Any of them but the published version is written the way this view writes it,
+  // so the --- lines between the checks are there before the draft is saved. The published version is the
+  // text box's default value, as the page rendered it.
   render() {
     const parsed = this.#parse()
     if (!parsed.error && this.textTarget.value !== this.textTarget.defaultValue && this.#compose(parsed) !== this.textTarget.value) {
@@ -198,13 +198,13 @@ export default class extends Controller {
 
   // The intro (its lines), the heading line and the checks, each with the lines it has in the text
   // (source). error: why the view cannot show the checks. The text box is read-only, such a text
-  // comes from a snapshot or a published version saved before.
+  // comes from a version in the history or a published version saved before.
   #parse() {
     const lines = this.textTarget.value.split("\n")
     const heading = lines.findIndex(line => HEADING.test(line))
     const checks = []
     const result = (error) => ({ intro: lines.slice(0, heading), headingLine: lines[heading], checks: error ? [] : checks, error })
-    const restore = "Obnovte iný snapshot alebo načítajte publikovanú verziu."
+    const restore = "Obnovte inú verziu z histórie alebo zahoďte zmeny."
     if (heading === -1) return result(`Prompt nemá nadpis „## Checks dictionary“, pod ktorým sú kontroly. ${restore}`)
 
     const unknown = (index) => result(`Editor kontrol nerozumie riadku ${index + 1} v texte: „${lines[index]}“. ${restore}`)

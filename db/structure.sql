@@ -333,7 +333,12 @@ CREATE TABLE public.ai_prompts (
     name character varying NOT NULL,
     live_snapshot_id bigint NOT NULL,
     created_at timestamp(6) without time zone NOT NULL,
-    updated_at timestamp(6) without time zone NOT NULL
+    updated_at timestamp(6) without time zone NOT NULL,
+    draft_content text NOT NULL,
+    draft_version integer DEFAULT 0 NOT NULL,
+    draft_updated_by_id bigint,
+    draft_updated_at timestamp(6) without time zone,
+    draft_editor_ids bigint[] DEFAULT '{}'::bigint[] NOT NULL
 );
 
 
@@ -3118,6 +3123,13 @@ CREATE INDEX index_ai_prompt_test_results_on_test_run_id ON public.ai_prompt_tes
 
 
 --
+-- Name: index_ai_prompts_on_draft_updated_by_id; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX index_ai_prompts_on_draft_updated_by_id ON public.ai_prompts USING btree (draft_updated_by_id);
+
+
+--
 -- Name: index_ai_prompts_on_live_snapshot_id; Type: INDEX; Schema: public; Owner: -
 --
 
@@ -4558,6 +4570,14 @@ ALTER TABLE ONLY public.issues
 
 
 --
+-- Name: ai_prompts fk_rails_87baac3b93; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.ai_prompts
+    ADD CONSTRAINT fk_rails_87baac3b93 FOREIGN KEY (draft_updated_by_id) REFERENCES public.users(id) ON DELETE SET NULL;
+
+
+--
 -- Name: issues_comments fk_rails_903df1a366; Type: FK CONSTRAINT; Schema: public; Owner: -
 --
 
@@ -4856,6 +4876,7 @@ INSERT INTO "schema_migrations" (version) VALUES
 ('20261204100300'),
 ('20261204100200'),
 ('20261204100100'),
+('20261204100050'),
 ('20261204100000'),
 ('20261126120000'),
 ('20261126110000'),

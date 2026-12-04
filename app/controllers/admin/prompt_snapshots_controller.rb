@@ -1,28 +1,21 @@
-# Snapshots of the prompt edited in the prompt playground, see Admin::PromptsController.
+# The history of the draft of a prompt in the prompt playground, see Admin::PromptsController.
 class Admin::PromptSnapshotsController < ApplicationController
   before_action :set_prompt
 
+  # Uložiť verziu: names the draft in the history. version: the draft version the admin saw.
   def create
-    reason = params.require(:reason)
-    return head :unprocessable_content unless Ai::PromptSnapshot::TAKEN_REASONS.include?(reason)
+    @prompt.save_version!(params.require(:note), by: (current_user if current_user.is_a?(User)), version: params.require(:version).to_i)
 
-    snapshot = Ai::PromptSnapshot.take(
-      prompt_name: @prompt.name,
-      # browsers send textarea newlines as CRLF in form data, the prompt box uses LF
-      content: params.require(:content).gsub("\r\n", "\n"),
-      reason:,
-      note: params[:note],
-      author: (current_user if current_user.is_a?(User))
-    )
-    return head :no_content unless snapshot
-
-    render turbo_stream: turbo_stream.prepend("prompt_snapshots", partial: "admin/prompts/snapshot", locals: { snapshot:, prompt: @prompt })
+    redirect_to admin_prompt_path(@prompt), notice: "Verzia „#{params[:note]}“ je v histórii."
+  rescue Ai::Prompt::DraftConflict
+    redirect_to admin_prompt_path(@prompt), alert: "Verzia nie je uložená: koncept sa medzitým zmenil. Pozrite si ho a uložte verziu znova."
   end
 
+  # With the version before it, to show what changed in it.
   def show
     snapshot = @prompt.snapshots.find(params[:id])
 
-    render json: { content: snapshot.content, label: helpers.prompt_snapshot_label(snapshot) }
+    render json: { id: snapshot.id, content: snapshot.content, previous_content: snapshot.previous&.content }
   end
 
   private

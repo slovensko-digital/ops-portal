@@ -4,11 +4,14 @@ _fixture:
 generatechecks:
   name: generatechecks
   live_snapshot: generatechecks_live
+  draft_content: <%= Rails.root.join("test/fixtures/files/ai_prompts/generatechecks.md").read.to_json %>
 
 generatesuggestions:
   name: generatesuggestions
   live_snapshot: generatesuggestions_live
+  draft_content: suggestions prompt
 
 moderatecomments:
   name: moderatecomments
   live_snapshot: moderatecomments_live
+  draft_content: moderate comments prompt

@@ -1,5 +1,6 @@
 # Moves the AI prompts from the CMS on the forum to the portal: each one becomes a prompt with a
-# published snapshot of its current CMS version. The CMS pages are kept, they are deleted later.
+# published snapshot of its current CMS version, which is its draft too. The CMS pages are kept, they are
+# deleted later.
 #
 # Self-contained (its own record classes, no app models) so it keeps working when the models change.
 # A prompt that already exists is skipped. Where the CMS page is missing (a local database without
@@ -26,7 +27,7 @@ class ImportAiPromptsFromCms < ActiveRecord::Migration[8.1]
       content, note = content_for(name)
       now = Time.current
       snapshot = Snapshot.create!(prompt_name: name, content:, reason: "imported", note:, published_at: now)
-      Prompt.create!(name:, live_snapshot_id: snapshot.id)
+      Prompt.create!(name:, live_snapshot_id: snapshot.id, draft_content: content)
     end
   end
 

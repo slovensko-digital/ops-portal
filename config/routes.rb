@@ -182,6 +182,11 @@ Rails.application.routes.draw do
       resources :prompts, path: "prompt_playground", param: :name, only: [ :index, :show ] do
         post :publish, on: :member
 
+        resource :draft, controller: "prompt_drafts", only: [ :show, :update ] do
+          post :set_aside
+          post :restore
+          post :discard
+        end
         resources :snapshots, controller: "prompt_snapshots", only: [ :create, :show ]
         resources :test_runs, controller: "prompt_test_runs", only: [ :create, :show ]
         resources :test_cases, controller: "prompt_test_cases", except: [ :index, :show ] do

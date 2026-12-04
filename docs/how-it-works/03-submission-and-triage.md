@@ -75,9 +75,10 @@ prompt with the draft's photos.
 The portal sends three prompts to Gemini: `generatechecks` and
 `generatesuggestions` (this wizard) and `moderatecomments`
 ([06](06-comments-likes-routing.md#comment-moderation-ai)). They are stored
-in the portal: each version is a snapshot (`ai_prompt_snapshots`), and the
-prompt (`ai_prompts`) points to the **live** one, which `Ai::Prompt.get` returns
-with `{{ CATEGORIES_TABLE }}` filled in. Until 2026-12 they were pages in the
+in the portal: each prompt (`ai_prompts`) has one **draft**, shared by all
+admins, and a history of versions (`ai_prompt_snapshots`). The prompt points to
+the **live** version, which `Ai::Prompt.get` returns with
+`{{ CATEGORIES_TABLE }}` filled in. Until 2026-12 they were pages in the
 forum's AI category. The `ImportAiPromptsFromCms` migration published each
 page's content as the first live version. The pages are still on the forum
 but nothing reads them.
@@ -87,27 +88,57 @@ rules for the model) are in its text, under `## Checks dictionary`,
 separated by `---` lines. The playground edits that prompt only in its
 **Kontroly** view: the intro above the heading and the list of checks, each
 edited in a modal. Its **Text** view is read-only. The view writes every edit
-into the text, so a check change is snapshotted, tested, diffed and published
-like any other edit of the text. A check keeps its lines in the text unless it
+into the text, so a check change is saved in the draft, tested, diffed and
+published like any other edit of the text. A check keeps its lines in the text unless it
 is edited, and the view puts the `---` line between checks where it is
 missing. The view lists what the wizard would not handle (a check without a
 title, an action other than `back` or `confirm`, a title twice), and the publish
 modal repeats it, but it does not stop publishing. A text whose dictionary has
-a line the view does not understand (from an older snapshot) cannot be edited:
-another snapshot or the published version has to be loaded.
+a line the view does not understand (from an older version) cannot be edited:
+another version has to be restored or the changes discarded.
 
 Admins edit the prompts at `/admin/prompt_playground/<prompt>`:
 
 ```mermaid
 flowchart LR
-  A[Edit the prompt and its checks<br/>kept in the browser] --> B[Run the test cases<br/>with a chosen model]
+  A[Edit the draft and its checks<br/>saved on the server as typed,<br/>shared by all admins] --> B[Run the test cases<br/>with a chosen model]
   B --> A
   B -.all cases.-> J[Ai::RunPromptTestsJob<br/>the page polls the results]
-  A --> C[Snapshot<br/>manual, every 5 min, before a reload or revert]
-  A --> D[Publikovať: diff, note, confirm<br/>refused when another version was published since]
-  D --> E[Snapshot published,<br/>becomes the live version]
+  A --> C[History<br/>named versions, the draft before<br/>a restore, a discard or a conflict]
+  C --> R[Obnoviť do konceptu:<br/>a version becomes the draft]
+  R --> A
+  A --> D[Publikovať: the draft against the live version,<br/>confirm, refused when the draft or<br/>the live version changed since]
+  D --> E[The draft is published,<br/>becomes the live version]
   E --> F[Jobs send it from the next request]
 ```
+
+The prompt box is the draft. The page saves it a second after the last
+keystroke (`Ai::Prompt#save_draft!`, `Admin::PromptDraftsController`), with
+the draft version it is based on. When another admin saved the draft since,
+the save is refused: the page shows who did and lets the admin keep their edit
+or take the saved draft, and the draft not kept goes to the history as
+**prepísaná pri súbehu**. Every 10 seconds the page polls the draft and the
+live version: another admin's change shows up in the box when the admin has
+nothing unsaved, and a version published meanwhile becomes the one the draft
+is compared with. The label above the box says when the draft was saved, or
+which admin changed it last.
+
+The only status is the draft against the live version: **Nepublikované zmeny**
+(opens the diff) or **Rovnaký ako publikovaná verzia**. There is no automatic
+history: a version is added when an admin names the draft (**Uložiť verziu**,
+`Ai::Prompt#save_version!`), before the draft is replaced by a restored
+version or by the live version (**Zahodiť zmeny**, `Ai::Prompt#replace_draft!`),
+when a conflict overwrites a draft, and at publishing. **História** lists the
+30 newest versions, shows the selected one against the draft (what restoring
+it changes) or against the version before it (what changed in it), and
+restores it into the draft. Going back to an older live version is restoring
+it, then publishing.
+
+**Publikovať** publishes the draft (`Ai::Prompt#publish_draft!`): the dialog
+shows its diff against the live version and names the other admins who
+changed it since the last publish (`draft_editor_ids`). The draft becomes a
+new version unless the newest version holds it. The draft stays, and nobody
+has changed it since that publish.
 
 Each prompt has its own kind of test case (`ai_prompt_test_cases`, one
 `Ai::PromptTestCases` class per prompt), sent the way production sends it:
@@ -128,9 +159,9 @@ run every second and shows the new results. A result still missing after
 30 minutes is given up as an error. Runs older than a day are deleted when a
 new one starts.
 
-**Publikovať** sends the id of the live version the page was loaded with. When
-another admin published a version since, the publish is refused, and the page
-shows the edited prompt against the new live version.
+**Publikovať** sends the id of the live version and the draft version the page
+showed. When another admin published a version or changed the draft since, the
+publish is refused, and the page shows the draft against the live version.
 
 Only the prompt text is published: the model stays `Gemini::DEFAULT_MODEL`
 in code.

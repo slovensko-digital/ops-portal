@@ -5,25 +5,21 @@ class Ai::PromptSnapshotTest < ActiveSupport::TestCase
     first = Ai::PromptSnapshot.take(prompt_name: "generatechecks", content: "prompt v1", reason: "manual", note: "", author: users(:one))
 
     assert_equal [ "generatechecks", "manual", nil, users(:one) ], [ first.prompt_name, first.reason, first.note, first.author ]
-    assert_nil Ai::PromptSnapshot.take(prompt_name: "generatechecks", content: "prompt v1", reason: "auto")
+    assert_nil Ai::PromptSnapshot.take(prompt_name: "generatechecks", content: "prompt v1", reason: "restore")
 
-    assert Ai::PromptSnapshot.take(prompt_name: "generatechecks", content: "prompt v2", reason: "auto")
-    assert Ai::PromptSnapshot.take(prompt_name: "generatechecks", content: "prompt v1", reason: "revert")
+    assert Ai::PromptSnapshot.take(prompt_name: "generatechecks", content: "prompt v2", reason: "conflict")
+    assert Ai::PromptSnapshot.take(prompt_name: "generatechecks", content: "prompt v1", reason: "restore")
     assert Ai::PromptSnapshot.take(prompt_name: "moderatecomments", content: "prompt v1", reason: "manual")
   end
 
-  test "keeps only the newest automatic snapshots that were never published" do
-    manual = Ai::PromptSnapshot.take(prompt_name: "generatechecks", content: "manual", reason: "manual")
-    oldest_auto = Ai::PromptSnapshot.take(prompt_name: "generatechecks", content: "auto 0", reason: "auto")
-    published_auto = Ai::PromptSnapshot.take(prompt_name: "generatechecks", content: "auto published", reason: "auto")
-    ai_prompts(:generatechecks).then { it.publish!("auto published", by: users(:one), based_on: it.live_snapshot_id) }
+  test "the previous snapshot is the one of the prompt taken before" do
+    first = Ai::PromptSnapshot.take(prompt_name: "generatechecks", content: "prompt v1", reason: "manual")
+    Ai::PromptSnapshot.take(prompt_name: "moderatecomments", content: "other prompt", reason: "manual")
+    second = Ai::PromptSnapshot.take(prompt_name: "generatechecks", content: "prompt v2", reason: "manual")
 
-    Ai::PromptSnapshot::AUTO_KEEP.times { Ai::PromptSnapshot.take(prompt_name: "generatechecks", content: "auto #{it + 1}", reason: "auto") }
-
-    assert_equal Ai::PromptSnapshot::AUTO_KEEP, Ai::PromptSnapshot.where(reason: "auto", published_at: nil).count
-    assert_not Ai::PromptSnapshot.exists?(oldest_auto.id)
-    assert Ai::PromptSnapshot.exists?(manual.id)
-    assert Ai::PromptSnapshot.exists?(published_auto.id)
+    assert_equal first, second.previous
+    assert_equal ai_prompt_snapshots(:generatechecks_live), first.previous
+    assert_nil ai_prompt_snapshots(:generatechecks_live).previous
   end
 
   test "rejects an unknown reason" do

@@ -16,6 +16,8 @@ class Admin::PromptPlaygroundTest < ApplicationSystemTestCase
   end
 
   teardown do
+    # an edit not saved yet is saved as the page closes, that save would land in the next test
+    assert_no_selector ".save-state", text: "Ukladá sa…"
     ENV["ADMIN_EMAILS"] = @original_admin_emails
     WebMock.reset!
   end
@@ -34,7 +36,7 @@ class Admin::PromptPlaygroundTest < ApplicationSystemTestCase
 
     assert_selector "h1", text: "Testovanie promptu: Kontroly podnetu (generatechecks)"
     assert_field "Úvod", with: "checks prompt\n\n---"
-    assert_no_text "Líši sa od publikovanej verzie"
+    assert_no_text "Nepublikované zmeny"
 
     assert_select "Model", selected: "gemini-2.5-flash (produkcia) · 0,30 $ / 2,50 $ za 1M tokenov"
 
@@ -56,36 +58,46 @@ class Admin::PromptPlaygroundTest < ApplicationSystemTestCase
     assert_equal [ written("edited\nprompt"), "gemini-2.5-pro" ], Ai::PromptTestRun.last.then { [ it.content, it.model ] }
     assert_text "Prešlo 1 z 2 · cena 0,009 $ · ≈ 4,5 $ za 1 000 podnetov"
     within(test_case(:parking)) { assert_text "2 000 + 200 tokenov · 0,0045 $" }
-    assert_text "Líši sa od publikovanej verzie"
+    assert_text "Nepublikované zmeny"
     assert_button "Spustiť všetky testy"
     assert_no_selector ".spinner"
     assert_equal [ written("edited\nprompt") ] * 2, request_bodies.map { it.dig("system_instruction", "parts", 0, "text") }
+    assert_draft_saved
 
     refresh
 
     assert_field "Úvod", with: "edited\nprompt"
     assert_select "Model", selected: "gemini-2.5-pro · 1,25 $ / 10,00 $ za 1M tokenov"
+  end
 
-    click_on "Načítať publikovanú"
+  test "admin discards the changes of the draft, the discarded draft goes to the history" do
+    login_as(@admin)
+    visit_playground
+
+    assert_button "Zahodiť zmeny", disabled: true
+    fill_in "Úvod", with: "edited prompt"
+    click_on "Zahodiť zmeny"
 
     within("dialog[open]") do
-      assert_text "Načítať publikovanú verziu?"
+      assert_text "Zahodiť nepublikované zmeny?"
       click_on "Zrušiť"
     end
 
     assert_no_selector "dialog[open]"
-    assert_field "Úvod", with: "edited\nprompt"
+    assert_field "Úvod", with: "edited prompt"
 
-    click_on "Načítať publikovanú"
-    within("dialog[open]") { click_on "Načítať bez snapshotu" }
+    click_on "Zahodiť zmeny"
+    within("dialog[open]") { click_on "Zahodiť zmeny" }
 
-    assert_no_selector "dialog[open]"
+    assert_text "Koncept je rovnaký ako publikovaná verzia. Zahodený koncept je v histórii."
     assert_field "Úvod", with: "checks prompt\n\n---"
-    assert_no_text "Líši sa od publikovanej verzie"
+    assert_text "Rovnaký ako publikovaná verzia"
+    assert_button "Zahodiť zmeny", disabled: true
+    assert_equal [ written("edited prompt"), "discard", @admin ], Ai::PromptSnapshot.last.then { [ it.content, it.reason, it.author ] }
+    assert_equal @live, ai_prompts(:generatechecks).reload.draft_content
 
-    click_on "Načítať publikovanú"
-
-    assert_no_selector "dialog[open]"
+    click_on "História"
+    within(history_dialog) { within(first("li.snapshot")) { assert_text "pred zahodením zmien · Jozef Mokry" } }
   end
 
   test "admin runs at most three single test cases at a time, the others wait" do
@@ -123,7 +135,7 @@ class Admin::PromptPlaygroundTest < ApplicationSystemTestCase
 
     assert_no_selector ".diff-line"
 
-    click_on "Rozdiel"
+    click_on "Nepublikované zmeny"
 
     within("dialog[open]") do
       assert_selector ".diff-del", text: "- Title: Vrak"
@@ -133,88 +145,117 @@ class Admin::PromptPlaygroundTest < ApplicationSystemTestCase
     assert_no_selector "dialog[open]"
   end
 
-  test "admin saves a snapshot before loading the published prompt" do
+  test "admin names a version of the draft and restores it after trying another prompt" do
     login_as(@admin)
     visit_playground
 
-    fill_in "Úvod", with: "edited prompt"
-    click_on "Načítať publikovanú"
-    within("dialog[open]") { click_on "Uložiť snapshot a načítať" }
-
-    assert_field "Úvod", with: "checks prompt\n\n---"
-    click_on "Snapshoty"
-    within("#prompt_snapshots") { assert_text "pred načítaním publikovanej verzie · Jozef Mokry" }
-    assert_equal [ written("edited prompt"), "live_reload" ], Ai::PromptSnapshot.last.then { [ it.content, it.reason ] }
-  end
-
-  test "admin creates a snapshot and goes back to it after trying another prompt" do
-    login_as(@admin)
-    visit_playground
-
+    assert_text "Rovnaký ako publikovaná verzia"
     fill_in "Úvod", with: "prompt v1"
-    click_on "Snapshoty"
-    within(snapshots_dialog) do
-      fill_in "Poznámka (nepovinné)", with: "pred úpravou vraku"
-      click_on "Vytvoriť snapshot"
+    save_version("pred úpravou vraku")
 
-      within("#prompt_snapshots") { assert_text "pred úpravou vraku" }
-      assert_button "✔ Snapshot uložený"
-      assert_field "Poznámka (nepovinné)", with: ""
-
-      click_on "Vytvoriť snapshot"
-
-      assert_button "Rovnaký ako posledný snapshot"
-      click_on "Zavrieť"
-    end
-    assert_equal 1, Ai::PromptSnapshot.where(reason: "manual").count
+    assert_text "Verzia „pred úpravou vraku“ je v histórii."
+    assert_equal [ written("prompt v1"), "manual", "pred úpravou vraku", @admin ], Ai::PromptSnapshot.last.then { [ it.content, it.reason, it.note, it.author ] }
 
     fill_in "Úvod", with: "prompt v2"
-    click_on "Snapshoty"
-    within(first("#prompt_snapshots li")) { click_on "Porovnať / obnoviť" }
+    assert_draft_saved
+    click_on "História"
 
-    within(snapshot_dialog) do
-      assert_text "pred úpravou vraku"
+    within(history_dialog) do
+      within("li.snapshot .version[aria-current=true]") { assert_text "pred úpravou vraku" }
+      assert_text "čo by zmenilo obnovenie"
       assert_selector ".diff-del", text: "- prompt v2"
       assert_selector ".diff-add", text: "+ prompt v1"
-      assert_text "Aktuálny prompt sa pred obnovením uloží ako snapshot."
-      click_on "Obnoviť tento snapshot"
+
+      click_on "predošlou verziou"
+
+      assert_text "čo sa v nej zmenilo"
+      assert_selector ".diff-del", text: "- checks prompt"
+      assert_selector ".diff-add", text: "+ prompt v1"
+      click_on "Obnoviť do konceptu"
     end
 
-    assert_no_selector "dialog[open]"
+    assert_text "Koncept je teraz verzia"
     assert_field "Úvod", with: "prompt v1"
-    assert_equal [ written("prompt v2"), "revert" ], Ai::PromptSnapshot.last.then { [ it.content, it.reason ] }
+    assert_equal [ written("prompt v2"), "restore", @admin ], Ai::PromptSnapshot.last.then { [ it.content, it.reason, it.author ] }
+    assert_equal written("prompt v1"), ai_prompts(:generatechecks).reload.draft_content
 
-    click_on "Snapshoty"
-    within("#prompt_snapshots") { assert_text "pred obnovením snapshotu" }
-    within(first("#prompt_snapshots li")) { click_on "Porovnať / obnoviť" }
-
-    within(snapshot_dialog) do
-      assert_no_text "Aktuálny prompt sa pred obnovením uloží ako snapshot."
-      click_on "Zavrieť"
+    click_on "História"
+    within(history_dialog) do
+      within("li.snapshot .version[aria-current=true]") { assert_text "pred obnovením · Jozef Mokry" }
+      assert_text "čo by zmenilo obnovenie"
     end
-    within(snapshots_dialog) { click_on "Zavrieť" }
-    assert_no_selector "dialog[open]"
-    assert_field "Úvod", with: "prompt v1"
+    select_version("pred úpravou vraku")
+    within(history_dialog) do
+      assert_text "Koncept je rovnaký ako táto verzia."
+      assert_button "Obnoviť do konceptu", disabled: true
+    end
   end
 
-  test "an edited prompt is saved as a snapshot automatically once" do
+  test "admin sees the changes another admin makes in the draft and a version they publish" do
     login_as(@admin)
     visit_playground
+    prompt = ai_prompts(:generatechecks)
 
-    auto_snapshot
-    assert_equal 0, Ai::PromptSnapshot.where(reason: "auto").count
+    prompt.save_draft!(written("their prompt"), by: users(:two), version: 0)
+    poll_draft
 
-    fill_in "Úvod", with: "edited prompt"
-    auto_snapshot
+    assert_field "Úvod", with: "their prompt"
+    assert_selector ".save-state", text: "Koncept naposledy upravil(a) Brian Queen"
+    click_on "Publikovať…"
+    within("dialog[open]") do
+      assert_text "Koncept obsahuje aj zmeny, ktoré urobil(a) Brian Queen."
+      click_on "Zrušiť"
+    end
 
-    click_on "Snapshoty"
-    within("#prompt_snapshots") { assert_text "automaticky" }
-    assert_equal [ written("edited prompt"), "auto" ], Ai::PromptSnapshot.last.then { [ it.content, it.reason ] }
+    prompt.publish_draft!(by: users(:two), based_on: prompt.live_snapshot_id, version: 1)
+    poll_draft
 
-    auto_snapshot
-    sleep 0.5
+    assert_text "Rovnaký ako publikovaná verzia"
+    assert_text "Publikovaná verzia: #{I18n.l(Time.current, format: "%-d. %-m. %Y")}"
+    assert_text "Brian Queen"
+  end
 
-    assert_equal 1, Ai::PromptSnapshot.where(reason: "auto").count
+  test "admin keeps their edit when another admin saved the draft meanwhile, the other draft goes to the history" do
+    login_as(@admin)
+    visit_playground
+    ai_prompts(:generatechecks).save_draft!(written("their prompt"), by: users(:two), version: 0)
+
+    fill_in "Úvod", with: "my prompt"
+
+    within(".conflict") do
+      assert_text "Brian Queen uložil(a) koncept"
+      click_on "Porovnať"
+    end
+    within("dialog[open]") do
+      assert_selector ".diff-del", text: "- their prompt"
+      assert_selector ".diff-add", text: "+ my prompt"
+      click_on "Zavrieť"
+    end
+    assert_button "Publikovať…", disabled: true
+
+    click_on "Ponechať moje úpravy"
+
+    assert_no_selector ".conflict"
+    assert_draft_saved
+    assert_equal written("my prompt"), ai_prompts(:generatechecks).reload.draft_content
+    assert_equal [ written("their prompt"), "conflict", users(:two) ], Ai::PromptSnapshot.last.then { [ it.content, it.reason, it.author ] }
+    click_on "História"
+    within(history_dialog) { within(first("li.snapshot")) { assert_text "prepísaná pri súbehu · Brian Queen" } }
+  end
+
+  test "admin takes the draft another admin saved meanwhile, their own edit goes to the history" do
+    login_as(@admin)
+    visit_playground
+    ai_prompts(:generatechecks).save_draft!(written("their prompt"), by: users(:two), version: 0)
+
+    fill_in "Úvod", with: "my prompt"
+    within(".conflict") { click_on "Prevziať uložený koncept" }
+
+    assert_no_selector ".conflict"
+    assert_field "Úvod", with: "their prompt"
+    assert_selector ".save-state", text: "Koncept naposledy upravil(a) Brian Queen"
+    assert_equal written("their prompt"), ai_prompts(:generatechecks).reload.draft_content
+    assert_equal [ written("my prompt"), "conflict", @admin ], Ai::PromptSnapshot.last.then { [ it.content, it.reason, it.author ] }
   end
 
   test "admin copies the edited prompt" do
@@ -302,7 +343,7 @@ class Admin::PromptPlaygroundTest < ApplicationSystemTestCase
     assert_text "Publikovaná verzia: #{I18n.l(ai_prompt_snapshots(:generatechecks_live).published_at, format: "%-d. %-m. %Y %H:%M")}"
     click_on "Publikovať…"
     within("dialog[open]") do
-      assert_text "Prompt je rovnaký ako publikovaná verzia."
+      assert_text "Koncept je rovnaký ako publikovaná verzia, nie je čo publikovať."
       assert_button "Publikovať", disabled: true
       click_on "Zrušiť"
     end
@@ -318,18 +359,19 @@ class Admin::PromptPlaygroundTest < ApplicationSystemTestCase
       assert_selector ".diff-add", text: "+ Title: Zlé parkovanie"
       # the checks are separated by ---, the one the text did not have is added
       assert_selector ".diff-add", exact_text: "+ ---"
-      fill_in "Poznámka (nepovinné)", with: "premenované parkovanie"
+      fill_in "Čo sa zmenilo (nepovinné)", with: "premenované parkovanie"
       click_on "Publikovať"
     end
 
-    assert_text "Prompt je publikovaný, produkcia ho posiela od teraz."
+    assert_text "Koncept je publikovaný, produkcia ho posiela od teraz."
     assert_field "Úvod", with: "edited checks prompt\n\n---"
     assert_check "Zlé parkovanie", "back"
-    assert_no_text "Líši sa od publikovanej verzie"
+    assert_no_text "Nepublikované zmeny"
     assert_text "Publikovaná verzia: #{I18n.l(Time.current, format: "%-d. %-m. %Y")}"
     assert_text "Jozef Mokry · premenované parkovanie"
-    click_on "Snapshoty"
-    within(first("#prompt_snapshots li")) do
+    assert_text "Rovnaký ako publikovaná verzia"
+    click_on "História"
+    within(first("#prompt_snapshots li.snapshot")) do
       assert_text "Publikovaná"
       assert_text "pri publikovaní · Jozef Mokry"
     end
@@ -360,7 +402,7 @@ class Admin::PromptPlaygroundTest < ApplicationSystemTestCase
 
     # saved as it was, the check keeps its lines in the text as they are
     edit_check("Vrak") { assert_field "Info pre občana", with: "Odstránenie vraku môže trvať dlhšie." }
-    assert_no_text "Líši sa od publikovanej verzie"
+    assert_no_text "Nepublikované zmeny"
 
     edit_check("Vrak") do
       fill_in "Pravidlá", with: "Podnet nahlasuje vrak vozidla.\nAj bez evidenčného čísla."
@@ -368,7 +410,7 @@ class Admin::PromptPlaygroundTest < ApplicationSystemTestCase
     end
     assert_check "Vrak", "back"
     within(check_row("Vrak")) { assert_text "Podnet nahlasuje vrak vozidla. · Aj bez evidenčného čísla." }
-    assert_text "Líši sa od publikovanej verzie"
+    assert_text "Nepublikované zmeny"
 
     click_on "Pridať kontrolu"
     within("dialog[open]") do
@@ -400,6 +442,7 @@ class Admin::PromptPlaygroundTest < ApplicationSystemTestCase
     click_on "Text"
     assert_field "Prompt", with: edited, readonly: true
     assert_no_field "Úvod"
+    assert_draft_saved
 
     refresh
 
@@ -422,47 +465,42 @@ class Admin::PromptPlaygroundTest < ApplicationSystemTestCase
     assert_field "Prompt", with: "checks prompt\n\n---\n## Checks dictionary\n\n#{vrak}"
   end
 
-  test "admin goes back to the checks of a snapshot" do
+  test "admin goes back to the checks of a version in the history" do
     login_as(@admin)
     visit_playground
 
     edit_check("Vrak") { fill_in "Názov kontroly", with: "Autovrak" }
-    click_on "Snapshoty"
-    within(snapshots_dialog) do
-      click_on "Vytvoriť snapshot"
-      within("#prompt_snapshots") { assert_text "ručne · Jozef Mokry" }
-      click_on "Zavrieť"
-    end
+    save_version("autovrak")
     assert_includes Ai::PromptSnapshot.last.content, "Title: Autovrak"
 
     within(check_row("Parkovanie")) { click_on "Odstrániť" }
     within("dialog[open]") { click_on "Zmazať" }
-    click_on "Snapshoty"
-    within(first("#prompt_snapshots li")) { click_on "Porovnať / obnoviť" }
-    within(snapshot_dialog) do
+    click_on "História"
+    within(history_dialog) do
+      within("li.snapshot .version[aria-current=true]") { assert_text "autovrak" }
       assert_selector ".diff-add", text: "+ Title: Parkovanie"
-      click_on "Obnoviť tento snapshot"
+      click_on "Obnoviť do konceptu"
     end
 
-    assert_no_selector "dialog[open]"
+    assert_text "Koncept je teraz verzia"
     assert_selector ".checks-header .count", text: "2"
     assert_check "Parkovanie", "back"
     assert_check "Autovrak", "confirm"
   end
 
-  test "a snapshot the admin goes back to gets the --- lines between its checks, the published version is left as it is" do
+  test "a version the admin restores gets the --- lines between its checks, the published version is left as it is" do
     Ai::PromptSnapshot.take(prompt_name: "generatechecks", content: @live.sub("checks prompt", "older prompt"), reason: "manual", note: "bez oddeľovačov")
     login_as(@admin)
     visit_playground
 
-    assert_no_text "Líši sa od publikovanej verzie"
+    assert_no_text "Nepublikované zmeny"
 
-    click_on "Snapshoty"
-    within(first("#prompt_snapshots li")) { click_on "Porovnať / obnoviť" }
-    within(snapshot_dialog) { click_on "Obnoviť tento snapshot" }
+    click_on "História"
+    select_version("bez oddeľovačov")
+    within(history_dialog) { click_on "Obnoviť do konceptu" }
 
     assert_field "Úvod", with: "older prompt\n\n---"
-    click_on "Rozdiel"
+    click_on "Nepublikované zmeny"
     within("dialog[open]") do
       assert_selector ".diff-add", text: "+ older prompt"
       assert_selector ".diff-add", exact_text: "+ ---"
@@ -471,11 +509,11 @@ class Admin::PromptPlaygroundTest < ApplicationSystemTestCase
     click_on "Text"
     assert_field "Prompt", with: written("older prompt\n\n---")
 
-    click_on "Načítať publikovanú"
-    within("dialog[open]") { click_on "Načítať bez snapshotu" }
+    click_on "Zahodiť zmeny"
+    within("dialog[open]") { click_on "Zahodiť zmeny" }
 
     assert_field "Prompt", with: @live
-    assert_no_text "Líši sa od publikovanej verzie"
+    assert_no_text "Nepublikované zmeny"
   end
 
   test "admin sees what the wizard would not handle and that a text the checks view does not understand cannot be edited" do
@@ -494,14 +532,14 @@ class Admin::PromptPlaygroundTest < ApplicationSystemTestCase
     publish_checks_prompt(@live.sub("Rules:\n- Podnet nahlasuje vrak", "Severity: high\nRules:\n- Podnet nahlasuje vrak"))
     visit_playground
 
-    assert_text "Editor kontrol nerozumie riadku 19 v texte: „Severity: high“. Obnovte iný snapshot alebo načítajte publikovanú verziu."
+    assert_text "Editor kontrol nerozumie riadku 19 v texte: „Severity: high“. Obnovte inú verziu z histórie alebo zahoďte zmeny."
     assert_no_field "Úvod"
     assert_no_button "Pridať kontrolu"
 
     publish_checks_prompt("checks prompt without the dictionary")
     visit_playground
 
-    assert_text "Prompt nemá nadpis „## Checks dictionary“, pod ktorým sú kontroly. Obnovte iný snapshot alebo načítajte publikovanú verziu."
+    assert_text "Prompt nemá nadpis „## Checks dictionary“, pod ktorým sú kontroly. Obnovte inú verziu z histórie alebo zahoďte zmeny."
   end
 
   test "only the checks prompt has the checks view" do
@@ -517,16 +555,16 @@ class Admin::PromptPlaygroundTest < ApplicationSystemTestCase
     login_as(@admin)
     visit_playground
     fill_in "Úvod", with: "my prompt"
+    assert_draft_saved
     prompt = ai_prompts(:generatechecks)
     prompt.publish!("other admin's prompt", by: users(:two), based_on: prompt.live_snapshot_id)
 
     click_on "Publikovať…"
     within("dialog[open]") { click_on "Publikovať" }
 
-    assert_text "Prompt nie je publikovaný: medzitým niekto publikoval inú verziu."
+    assert_text "Koncept nie je publikovaný: medzitým niekto publikoval inú verziu."
     assert_field "Úvod", with: "my prompt"
-    assert_text "Líši sa od publikovanej verzie"
-    click_on "Rozdiel"
+    click_on "Nepublikované zmeny"
     within("dialog[open]") do
       assert_selector ".diff-del", text: "- other admin's prompt"
       assert_selector ".diff-add", text: "+ my prompt"
@@ -630,15 +668,28 @@ class Admin::PromptPlaygroundTest < ApplicationSystemTestCase
 
   private
 
-  # runs what the controller does every 5 minutes
-  def auto_snapshot
+  # runs what the page does every 10 seconds
+  def poll_draft
     execute_script <<~JS
       const element = document.querySelector("[data-controller=prompt-playground]")
-      Stimulus.getControllerForElementAndIdentifier(element, "prompt-playground").autoSnapshot()
+      Stimulus.getControllerForElementAndIdentifier(element, "prompt-playground").poll()
     JS
   end
 
-  # The edited prompt is kept in localStorage, start every test from the published version
+  def assert_draft_saved
+    assert_selector ".save-state", text: "✓ Koncept uložený"
+  end
+
+  def save_version(name)
+    click_on "Uložiť verziu…"
+    within("dialog[open]") do
+      fill_in "Názov verzie", with: name
+      click_on "Uložiť verziu"
+    end
+    assert_text "Verzia „#{name}“ je v histórii."
+  end
+
+  # The model and the view are kept in localStorage, start every test without them
   def visit_playground(prompt_name = "generatechecks")
     visit admin_prompt_path(prompt_name)
     execute_script "localStorage.clear()"
@@ -651,7 +702,9 @@ class Admin::PromptPlaygroundTest < ApplicationSystemTestCase
   end
 
   def publish_checks_prompt(content)
-    ai_prompts(:generatechecks).reload.then { it.publish!(content, by: users(:two), based_on: it.live_snapshot_id) }
+    prompt = ai_prompts(:generatechecks).reload
+    prompt.save_draft!(content, by: users(:two), version: prompt.draft_version)
+    prompt.publish_draft!(by: users(:two), based_on: prompt.live_snapshot_id, version: prompt.draft_version)
   end
 
   def check_row(title)
@@ -672,12 +725,13 @@ class Admin::PromptPlaygroundTest < ApplicationSystemTestCase
     assert_no_selector "dialog[open]"
   end
 
-  def snapshots_dialog
-    find("dialog[open]", text: "Snapshoty promptu")
+  def history_dialog
+    find("dialog#history_dialog[open]")
   end
 
-  def snapshot_dialog
-    find("dialog[open]", text: "Rozdiel oproti aktuálnemu promptu")
+  # Selects the newest version with the text in the history dialog.
+  def select_version(text)
+    within(history_dialog) { find("li.snapshot", text:, match: :first).find("button").click }
   end
 
   def test_case(name_or_record)
