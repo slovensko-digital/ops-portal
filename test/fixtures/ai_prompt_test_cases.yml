@@ -1,0 +1,42 @@
+_fixture:
+  model_class: Ai::PromptTestCase
+
+parking:
+  prompt: generatechecks
+  type: Ai::PromptTestCases::IssueChecks
+  name: Zle zaparkované auto
+  input:
+    title: Auto na chodníku
+    description: Pred domom už týždeň parkuje auto na chodníku.
+    address: Banská Bystrica, Hlavná 1
+  expected: ["Parkovanie"]
+
+pothole:
+  prompt: generatechecks
+  type: Ai::PromptTestCases::IssueChecks
+  name: Výtlk na ceste
+  input:
+    title: Výtlk na Hlavnej
+    description: Na ceste je hlboký výtlk.
+    address: Banská Bystrica, Hlavná 2
+  expected: []
+
+fair_criticism:
+  prompt: moderatecomments
+  type: Ai::PromptTestCases::CommentModeration
+  name: Oprávnená kritika
+  input:
+    issue_title: Výtlk na Hlavnej
+    issue_description: Na ceste je hlboký výtlk.
+    comment_text: Starosta to sľubuje opraviť už tri roky a nič sa nedeje.
+  expected: []
+
+insult:
+  prompt: moderatecomments
+  type: Ai::PromptTestCases::CommentModeration
+  name: Urážka starostu
+  input:
+    issue_title: Výtlk na Hlavnej
+    issue_description: Na ceste je hlboký výtlk.
+    comment_text: Starosta je neschopný idiot.
+  expected: ["insulting"]

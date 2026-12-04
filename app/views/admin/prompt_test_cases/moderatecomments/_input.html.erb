@@ -1,0 +1,6 @@
+<dt>Podnet</dt>
+<dd><%= [ test_case.issue_title, test_case.issue_description ].compact_blank.join("\n").presence || "–" %></dd>
+<dt>Komentár</dt>
+<dd><%= test_case.comment_text %></dd>
+<dt>Očakávané</dt>
+<dd><%= test_case.ok? ? "v poriadku" : "nevhodný: #{moderation_criteria_labels(test_case.expected)}" %></dd>

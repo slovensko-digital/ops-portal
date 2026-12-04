@@ -1,0 +1,36 @@
+<%= f.label :title, "Názov podnetu" %>
+<%= f.text_field :title %>
+
+<%= f.label :description, "Popis podnetu" %>
+<%= f.text_area :description, rows: 5 %>
+
+<%= f.label :address, "Adresa" %>
+<%= f.text_field :address %>
+<p class="hint">Napr. „Banská Bystrica, Hlavná 1“, tak ako ju posiela formulár podnetu.</p>
+
+<%# sent when nothing is picked, so the case can expect no check %>
+<%= f.hidden_field :expected, multiple: true, value: "", id: nil %>
+<%= label_tag :expected_search, "Očakávané kontroly" %>
+<%= tag.div class: "check-picker", data: {
+      controller: "expected-checks-picker",
+      expected_checks_picker_selected_value: test_case.expected,
+      expected_checks_picker_name_value: f.field_name(:expected, multiple: true),
+      expected_checks_picker_prompt_checks_outlet: "[data-controller~='prompt-checks']",
+      action: "click@window->expected-checks-picker#closeOnOutsideClick resize@window->expected-checks-picker#place"
+    } do %>
+  <div class="check-picker-field" data-expected-checks-picker-target="field" data-action="click->expected-checks-picker#focusSearch">
+    <span class="check-picker-pills" data-expected-checks-picker-target="pills"></span>
+    <%= text_field_tag :expected_search, nil, autocomplete: "off", role: "combobox", placeholder: "Vyhľadajte kontrolu…",
+                       aria: { autocomplete: "list", expanded: false, controls: "expected_options" },
+                       data: { expected_checks_picker_target: "search",
+                               action: "focus->expected-checks-picker#open input->expected-checks-picker#filter keydown->expected-checks-picker#key" } %>
+  </div>
+  <div data-expected-checks-picker-target="inputs"></div>
+  <ul id="expected_options" class="check-picker-list" role="listbox" aria-label="Kontroly v koncepte" popover="manual"
+      data-expected-checks-picker-target="options"></ul>
+  <p class="hint" data-expected-checks-picker-target="hint"></p>
+
+  <template data-expected-checks-picker-target="pillTemplate">
+    <button type="button" class="check-pill"><span data-pill-title></span><span class="check-pill-note" hidden>nie je v koncepte</span><%= lucide_icon("x", size: 12) %></button>
+  </template>
+<% end %>

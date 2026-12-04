@@ -10,10 +10,7 @@ class Issues::Draft::GenerateSuggestionsJob < ApplicationJob
   private
 
   def generate_suggestions(draft)
-    Gemini.generate(
-      messages: [ "" ] + draft.photos,
-      system_prompt: Ai::Prompt.get("generatesuggestions")
-    )
+    Ai::DraftSuggestions.generate(photos: draft.photos)
   rescue Gemini::Error
     []
   end

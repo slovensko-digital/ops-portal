@@ -1,0 +1,20 @@
+_fixture:
+  model_class: Ai::PromptVersion
+
+generatechecks_live:
+  prompt: generatechecks
+  kind: imported
+  created_at: <%= 1.week.ago.to_fs(:db) %>
+  content: <%= Rails.root.join("test/fixtures/files/ai_prompts/generatechecks.md").read.to_json %>
+
+generatesuggestions_live:
+  prompt: generatesuggestions
+  kind: imported
+  created_at: <%= 1.week.ago.to_fs(:db) %>
+  content: suggestions prompt
+
+moderatecomments_live:
+  prompt: moderatecomments
+  kind: imported
+  created_at: <%= 1.week.ago.to_fs(:db) %>
+  content: moderate comments prompt

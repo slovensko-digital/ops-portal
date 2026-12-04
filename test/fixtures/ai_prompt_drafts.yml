@@ -1,0 +1,14 @@
+_fixture:
+  model_class: Ai::PromptDraft
+
+generatechecks:
+  prompt: generatechecks
+  content: <%= Rails.root.join("test/fixtures/files/ai_prompts/generatechecks.md").read.to_json %>
+
+generatesuggestions:
+  prompt: generatesuggestions
+  content: suggestions prompt
+
+moderatecomments:
+  prompt: moderatecomments
+  content: moderate comments prompt

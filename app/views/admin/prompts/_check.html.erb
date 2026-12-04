@@ -1,0 +1,16 @@
+<%# One check in the checks view of the playground, the template prompt-checks fills with each check. %>
+<li class="check">
+  <div class="check-header">
+    <span class="check-title" data-check-title></span>
+    <span class="badge check-action" data-check-action></span>
+    <span class="usage-pill" title="Testovacie prípady, ktoré ju očakávajú" data-check-usage hidden></span>
+    <button type="button" class="icon-button push-right" title="Upraviť" aria-label="Upraviť" data-action="prompt-checks#edit"><%= lucide_icon("pencil") %></button>
+    <button type="button" class="icon-button danger" title="Odstrániť" aria-label="Odstrániť" data-action="prompt-checks#remove"><%= lucide_icon("trash-2") %></button>
+  </div>
+  <div class="hint check-rules" data-check-rules></div>
+  <%# its More Info, marked when the CMS has no such page %>
+  <div class="hint check-link" data-check-link>
+    <%= lucide_icon("link") %> <a target="_blank" rel="noopener" data-check-link-page></a>
+    <strong class="missing-text" data-check-link-missing hidden>stránka sa v CMS nenašla</strong>
+  </div>
+</li>

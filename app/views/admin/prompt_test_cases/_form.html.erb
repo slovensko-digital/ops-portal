@@ -1,0 +1,18 @@
+<%# Shown in the test case modal on the playground page, its Uložiť button is in the modal's footer. %>
+<% url = test_case.persisted? ? admin_prompt_test_case_path(test_case.prompt, test_case) : admin_prompt_test_cases_path(test_case.prompt) %>
+<% title = test_case.persisted? ? "Upraviť: #{test_case.name_was}" : "Nový testovací prípad" %>
+
+<%= form_with model: test_case, url:, scope: :ai_prompt_test_case, id: "test_case_fields", data: { modal_title: title } do |f| %>
+  <% if test_case.errors.any? %>
+    <ul class="errors">
+      <% test_case.errors.full_messages.each do |message| %>
+        <li><%= message %></li>
+      <% end %>
+    </ul>
+  <% end %>
+
+  <%= f.label :name, "Názov testovacieho prípadu" %>
+  <%= f.text_field :name %>
+
+  <%= render "admin/prompt_test_cases/#{test_case.prompt.name}/fields", f:, test_case: %>
+<% end %>

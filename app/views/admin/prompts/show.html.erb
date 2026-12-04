@@ -1,0 +1,236 @@
+<% content_for :title, "Testovanie promptu: #{@prompt.label}" %>
+<% content_for :head, render("playground_styles") %>
+<% live = @prompt.live_publication %>
+
+<header class="admin-header">
+  <h1>Testovanie promptu: <%= @prompt.label %> (<%= @prompt.name %>)</h1>
+  <nav class="prompt-tabs" aria-label="Prompty">
+    <% @prompts.each do |prompt| %>
+      <%= link_to prompt.label, admin_prompt_path(prompt), aria: { current: ("page" if prompt == @prompt) } %>
+    <% end %>
+  </nav>
+</header>
+
+<% if notice %>
+  <p class="flash" role="status"><%= notice %></p>
+<% end %>
+<% if alert %>
+  <p class="flash flash-alert" role="alert"><%= alert %></p>
+<% end %>
+<% if @prompt.checks_editor? %>
+  <%# shown by prompt-checks, the checks are marked in the checks view %>
+  <p id="missing_pages_warning" class="flash flash-alert" role="status" hidden>Niektoré kontroly odkazujú na stránku, ktorá sa v CMS nenašla. Sú označené v zozname kontrol.</p>
+<% end %>
+
+<div class="admin-main playground"
+     data-controller="prompt-playground"
+     data-prompt-playground-published-content-value="<%= live.version.content %>"
+     data-prompt-playground-published-version-id-value="<%= live.version_id %>"
+     data-prompt-playground-draft-value="<%= prompt_draft_state(@prompt.draft).to_json %>"
+     data-prompt-playground-user-id-value="<%= current_user.id if current_user.is_a?(User) %>"
+     data-prompt-playground-draft-url-value="<%= admin_prompt_draft_path(@prompt) %>"
+     data-prompt-playground-set-aside-url-value="<%= set_aside_admin_prompt_draft_path(@prompt) %>"
+     data-prompt-playground-storage-key-value="admin:prompt-playground:<%= @prompt.name %>"
+     data-action="prompt-checks:confirm->prompt-playground#confirmRequested">
+  <%= tag.section class: "panel prompt-panel", data: {
+        controller: [ "prompt-views", ("prompt-checks" if @prompt.checks_editor?) ].compact.join(" "),
+        prompt_views_storage_key_value: "admin:prompt-playground:#{@prompt.name}:view",
+        prompt_views_default_value: @prompt.checks_editor? ? "checks" : "text",
+        action: [ "prompt-playground:replaced->prompt-views#render", ("prompt-playground:replaced->prompt-checks#render" if @prompt.checks_editor?) ].compact.join(" "),
+        **(@prompt.checks_editor? ? {
+          prompt_checks_rename_expected_url_value: rename_expected_admin_prompt_test_cases_path(@prompt),
+          prompt_checks_pages_value: @cms_pages.to_json,
+          prompt_checks_missing_pages_warning_value: "missing_pages_warning",
+          prompt_checks_expected_checks_outlet: "[data-controller~='expected-checks']"
+        } : {})
+      } do %>
+    <div class="prompt-label">
+      <%= label_tag :prompt, "Prompt" %>
+      <span class="hint save-state" role="status" data-prompt-playground-target="saveState"></span>
+      <div class="view-switch" role="group" aria-label="Zobrazenie promptu">
+        <% if @prompt.checks_editor? %>
+          <button type="button" aria-pressed="true" data-prompt-views-target="button" data-prompt-views-view-param="checks" data-action="prompt-views#show"><%= lucide_icon("list-checks") %> Kontroly</button>
+        <% end %>
+        <%= tag.button "Text", type: "button", aria: { pressed: !@prompt.checks_editor? }, title: ("Text promptu, len na čítanie" if @prompt.checks_editor?),
+                               data: { prompt_views_target: "button", prompt_views_view_param: "text", action: "prompt-views#show" } %>
+        <button type="button" aria-pressed="false" data-prompt-views-target="button" data-prompt-views-view-param="markdown" data-action="prompt-views#show" title="Text promptu ako markdown, len na čítanie">Markdown</button>
+      </div>
+    </div>
+    <%# another admin saved the draft while this one typed, see prompt-playground #renderConflict %>
+    <div class="flash flash-alert conflict" role="alert" data-prompt-playground-target="conflict" hidden>
+      <p data-prompt-playground-target="conflictMessage"></p>
+      <div class="conflict-actions">
+        <button type="button" data-action="prompt-playground#compareConflict"><%= lucide_icon("file-diff") %> Porovnať</button>
+        <button type="button" data-action="prompt-playground#keepTheirs">Prevziať uložený koncept</button>
+        <button type="button" class="primary" data-action="prompt-playground#keepMine">Ponechať moje úpravy</button>
+      </div>
+    </div>
+    <%# the published version, the draft is put in by prompt-playground: the checks view leaves the published version as it is %>
+    <%= text_area_tag :prompt, live.version.content, class: "prompt-textarea", spellcheck: false, hidden: @prompt.checks_editor?, readonly: @prompt.checks_editor?,
+                      data: { controller: "autogrow", prompt_playground_target: "prompt", prompt_views_target: "text view", view: "text",
+                              prompt_checks_target: ("text" if @prompt.checks_editor?),
+                              action: [ "prompt-playground#edit", ("prompt-checks#render" if @prompt.checks_editor?), "prompt-views#render", "autogrow#fit",
+                                        "prompt-playground:replaced->autogrow#fit" ].compact.join(" ") } %>
+
+    <% if @prompt.checks_editor? %>
+      <%= render "checks_view" %>
+    <% end %>
+    <%# the text rendered as markdown, to see that it reads as intended, see prompt-views #render %>
+    <div class="markdown-view" data-prompt-views-target="markdown view" data-view="markdown" hidden></div>
+
+    <div class="prompt-actions">
+      <%# the draft against the published version, see prompt-playground #updateStatus %>
+      <div class="prompt-status">
+        <button type="button" class="badge badge-button" title="Rozdiel oproti publikovanej verzii" data-prompt-playground-target="changed" data-action="prompt-playground#openDiff" hidden>Nepublikované zmeny</button>
+        <span class="badge badge-live" data-prompt-playground-target="unchanged" hidden>Rovnaký ako publikovaná verzia</span>
+      </div>
+      <button type="button" title="Vrátiť koncept na publikovanú verziu" data-prompt-playground-target="draftAction discardButton" data-action="prompt-playground#discard"><%= lucide_icon("rotate-ccw") %> Zahodiť zmeny</button>
+      <button type="button" data-action="prompt-playground#openHistory"><%= lucide_icon("history") %> História</button>
+      <button type="button" data-action="prompt-playground#copy"><%= lucide_icon("copy") %> Kopírovať</button>
+      <button type="button" data-prompt-playground-target="draftAction" data-action="prompt-playground#openSaveVersion"><%= lucide_icon("save") %> Uložiť verziu…</button>
+      <button type="button" class="primary push-right" data-prompt-playground-target="draftAction" data-action="prompt-playground#openPublish"><%= lucide_icon("upload") %> Publikovať…</button>
+    </div>
+    <p class="hint">
+      Publikovaná verzia: <span data-prompt-playground-target="publishedLabel"><%= prompt_publication_label(live) %></span>. Produkcia ju posiela, kým nepublikujete koncept.
+      Koncept je jeden pre všetkých adminov a ukladá sa počas písania.
+      <% if live.version.content.include?("{{ CATEGORIES_TABLE }}") %>
+        {{ CATEGORIES_TABLE }} sa pri spustení testov nahradí tabuľkou kategórií, ako v produkcii.
+      <% end %>
+    </p>
+
+    <% footer = capture do %>
+      <form method="dialog"><button autofocus>Zrušiť</button></form>
+      <button type="submit" form="discard_form" class="danger"><%= lucide_icon("rotate-ccw") %> Zahodiť zmeny</button>
+    <% end %>
+    <%= render layout: "admin/modal", locals: { id: "discard_dialog", title: "Zahodiť nepublikované zmeny?", footer:, data: { prompt_playground_target: "discardDialog" } } do %>
+      <p>Koncept sa vráti na publikovanú verziu, pre všetkých adminov. Aktuálny koncept sa najprv uloží do histórie, takže sa k nemu môžete vrátiť.</p>
+      <%= form_with url: discard_admin_prompt_draft_path(@prompt), id: "discard_form", data: { action: "submit->prompt-playground#submitSaved" } do %><% end %>
+    <% end %>
+
+    <%= render layout: "admin/modal", locals: { id: "diff_dialog", title: tag.span("Nepublikované zmeny", data: { prompt_playground_target: "diffTitle" }), wide: true, data: { prompt_playground_target: "diffDialog" } } do %>
+      <p class="hint" data-prompt-playground-target="diffLegend"></p>
+      <pre class="diff" data-prompt-playground-target="diff"></pre>
+    <% end %>
+
+    <% footer = capture do %>
+      <form method="dialog"><button>Zrušiť</button></form>
+      <button type="submit" form="save_version_form" class="primary"><%= lucide_icon("save") %> Uložiť verziu</button>
+    <% end %>
+    <%= render layout: "admin/modal", locals: { id: "save_version_dialog", title: "Uložiť verziu", footer:, data: { prompt_playground_target: "saveVersionDialog" } } do %>
+      <%= form_with url: admin_prompt_versions_path(@prompt), id: "save_version_form", data: { action: "submit->prompt-playground#submitSaved" } do |f| %>
+        <%= f.label :name, "Názov verzie" %>
+        <%= f.text_field :name, required: true, placeholder: "napr. kratšie kritériá", data: { prompt_playground_target: "versionName" } %>
+        <%= f.hidden_field :lock_version, value: "", data: { draft_lock_version: true } %>
+      <% end %>
+      <p class="hint" data-prompt-playground-target="saveVersionInfo"></p>
+    <% end %>
+
+    <% footer = capture do %>
+      <input type="text" name="note" form="publish_form" placeholder="Čo sa zmenilo (nepovinné)" aria-label="Poznámka k publikovaniu">
+      <form method="dialog"><button>Zrušiť</button></form>
+      <button type="submit" form="publish_form" class="primary" data-prompt-playground-target="publishButton"><%= lucide_icon("upload") %> Publikovať</button>
+    <% end %>
+    <%= render layout: "admin/modal", locals: { id: "publish_dialog", title: "Publikovať koncept?", wide: true, footer:, data: { prompt_playground_target: "publishDialog" } } do %>
+      <p>Produkcia začne posielať koncept hneď po publikovaní. Koncept ostane, ďalej ho môžete upravovať.</p>
+      <p class="callout" data-prompt-playground-target="publishEditors" hidden></p>
+      <% if @prompt.checks_editor? %>
+        <ul class="flash flash-alert problems" data-prompt-checks-target="publishProblems" hidden></ul>
+        <div class="callout" data-prompt-checks-target="publishWarning" hidden></div>
+      <% end %>
+      <p class="hint">Rozdiel oproti publikovanej verzii: <span class="diff-del">− publikovaná verzia</span> <span class="diff-add">+ koncept</span></p>
+      <pre class="diff" data-prompt-playground-target="publishDiff"></pre>
+      <%= form_with url: publish_admin_prompt_path(@prompt), id: "publish_form", data: { action: "submit->prompt-playground#submitSaved" } do |f| %>
+        <%= f.hidden_field :published_version_id, value: live.version_id, data: { prompt_playground_target: "publishedVersionField" } %>
+        <%= f.hidden_field :lock_version, value: "", data: { draft_lock_version: true } %>
+      <% end %>
+    <% end %>
+
+    <%= render layout: "admin/modal", locals: { id: "history_dialog", title: "História konceptu", wide: true, data: { prompt_playground_target: "historyDialog" } } do %>
+      <p class="hint">
+        Verzie uložené s názvom, koncept pred obnovením inej verzie, pred zahodením zmien a pri súbehu, a publikované verzie.
+        Vidia ich všetci admini. Zobrazuje sa <%= Admin::PromptsController::VERSIONS_SHOWN %> najnovších.
+      </p>
+      <div class="versions">
+        <ol id="prompt_versions" class="version-list">
+          <%= render partial: "version", collection: @versions, locals: { prompt: @prompt } %>
+        </ol>
+
+        <section class="version-detail" aria-labelledby="version_detail_title">
+          <h3 id="version_detail_title" data-prompt-playground-target="versionLabel"></h3>
+          <p class="hint" data-prompt-playground-target="versionMeta"></p>
+          <div class="compare-with" role="group" aria-label="Porovnať s">
+            <span class="hint">Porovnať s:</span>
+            <button type="button" aria-pressed="true" data-prompt-playground-target="compareButton" data-prompt-playground-with-param="draft" data-action="prompt-playground#compareWith">konceptom</button>
+            <button type="button" aria-pressed="false" data-prompt-playground-target="compareButton" data-prompt-playground-with-param="previous" data-action="prompt-playground#compareWith">predošlou verziou</button>
+          </div>
+          <p class="hint" data-prompt-playground-target="versionLegend"></p>
+          <pre class="diff" data-prompt-playground-target="versionDiff"></pre>
+          <%= form_with url: restore_admin_prompt_draft_path(@prompt), class: "version-actions", data: { action: "submit->prompt-playground#submitSaved" } do |f| %>
+            <%= f.hidden_field :version_id, value: "", data: { prompt_playground_target: "restoreVersionId" } %>
+            <span class="hint" data-prompt-playground-target="restoreHint"></span>
+            <button type="submit" class="primary push-right" data-prompt-playground-target="draftAction restoreButton"><%= lucide_icon("rotate-ccw") %> Obnoviť do konceptu</button>
+          <% end %>
+        </section>
+      </div>
+    <% end %>
+
+    <% footer = capture do %>
+      <form method="dialog"><button autofocus>Zrušiť</button></form>
+      <button type="button" class="primary danger" data-action="prompt-playground#confirmed"><%= lucide_icon("trash-2") %> Zmazať</button>
+    <% end %>
+    <%= render layout: "admin/modal", locals: { id: "confirm_dialog", title: "Naozaj?", footer:, data: { prompt_playground_target: "confirmDialog" } } do %>
+      <p data-prompt-playground-target="confirmMessage"></p>
+    <% end %>
+  <% end %>
+
+  <% if @prompt.testable? %>
+    <section class="test-cases-column">
+      <div class="test-cases-header">
+        <div class="test-cases-title">
+          <h2>Testovacie prípady <span class="count" data-prompt-playground-target="count"><%= @test_cases.size %></span></h2>
+          <%= link_to new_admin_prompt_test_case_path(@prompt), class: "button push-right", data: { turbo_frame: "test_case_form" } do %>
+            <%= lucide_icon("plus") %> Pridať testovací prípad
+          <% end %>
+          <button type="button" class="primary" data-prompt-playground-target="runAll" data-action="prompt-playground#runAll"><%= lucide_icon("list-checks") %> Spustiť všetky testy</button>
+        </div>
+        <div class="toolbar">
+          <label>
+            Model
+            <%= select_tag :model, gemini_model_options(@models),
+                           data: { prompt_playground_target: "model", action: "prompt-playground#saveModel" } %>
+          </label>
+          <details class="info-note">
+            <summary title="O cenách" aria-label="O cenách"><%= lucide_icon("info") %></summary>
+            <p class="hint">Ceny sú za 1M tokenov vstupu / výstupu (výstup vrátane premýšľania) podľa <%= link_to "cenníka Gemini API", "https://ai.google.dev/gemini-api/docs/pricing", target: "_blank", rel: "noopener" %>, uložené v config/gemini_prices.yml.</p>
+          </details>
+        </div>
+        <p class="summary" data-prompt-playground-target="summary"></p>
+        <p class="hint"><%= prompt_test_case_rule(@prompt) %></p>
+      </div>
+
+      <div id="test_cases" class="test-cases">
+        <%= render partial: "admin/prompt_test_cases/test_case", collection: @test_cases %>
+      </div>
+
+      <% title = capture do %><span data-prompt-playground-target="testCaseTitle">Testovací prípad</span><% end %>
+      <% footer = capture do %>
+        <form method="dialog"><button>Zrušiť</button></form>
+        <button type="submit" form="test_case_fields" class="primary"><%= lucide_icon("save") %> Uložiť</button>
+      <% end %>
+      <%= render layout: "admin/modal", locals: { id: "test_case_dialog", title:, wide: true, footer:,
+                                                  data: { prompt_playground_target: "testCaseDialog", action: "close->prompt-playground#clearTestCaseForm" } } do %>
+        <%= turbo_frame_tag "test_case_form", data: { prompt_playground_target: "testCaseFrame",
+                                                      action: "turbo:frame-load->prompt-playground#openTestCaseForm turbo:submit-end->prompt-playground#testCaseSaved" } %>
+      <% end %>
+    </section>
+  <% else %>
+    <section class="test-cases-column">
+      <div class="test-cases-header">
+        <div class="test-cases-title">
+          <h2>Testovacie prípady</h2>
+        </div>
+        <p class="hint">Testovacie prípady pre tento prompt zatiaľ nie sú podporované.</p>
+      </div>
+    </section>
+  <% end %>
+</div>

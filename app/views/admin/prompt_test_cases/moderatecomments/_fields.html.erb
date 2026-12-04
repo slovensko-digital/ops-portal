@@ -1,0 +1,25 @@
+<%= f.label :issue_title, "Názov podnetu" %>
+<%= f.text_field :issue_title %>
+
+<%= f.label :issue_description, "Popis podnetu" %>
+<%= f.text_area :issue_description, rows: 3 %>
+
+<%= f.label :comment_text, "Text komentára" %>
+<%= f.text_area :comment_text, rows: 4 %>
+
+<fieldset class="verdict">
+  <legend>Očakávané hodnotenie</legend>
+  <%= f.label :verdict_ok, class: "inline" do %>
+    <%= f.radio_button :verdict, "ok" %> Komentár je v poriadku
+  <% end %>
+  <p class="hint">Test prejde, ak žiadne kritérium nemá skóre nad <%= number_with_delimiter(Ai::CommentModeration::FLAGGED_SCORE) %> a komentár by sa neskryl.</p>
+  <%= f.label :verdict_flagged, class: "inline" do %>
+    <%= f.radio_button :verdict, "flagged" %> Komentár je nevhodný
+  <% end %>
+  <p class="hint">Test prejde, ak zaškrtnuté kritériá majú skóre nad <%= number_with_delimiter(Ai::CommentModeration::FLAGGED_SCORE) %>. Ďalšie kritériá môžu byť označené tiež.</p>
+  <div class="check-titles">
+    <%= f.collection_check_boxes :expected, Ai::CommentModeration::CRITERIA, :first, :last do |b| %>
+      <%= b.label { b.check_box + b.text } %>
+    <% end %>
+  </div>
+</fieldset>
