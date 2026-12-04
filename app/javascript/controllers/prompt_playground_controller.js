@@ -16,7 +16,7 @@ export default class extends Controller {
     "prompt", "model", "diff", "changed", "summary", "outcome", "runAll", "resetDialog",
     "snapshotNote", "snapshotDialog", "snapshotLabel", "snapshotDiff", "revertNotice", "restoreButton",
     "publishDialog", "publishDiff", "publishContent", "publishButton", "diffDialog", "snapshotsDialog",
-    "confirmDialog", "confirmMessage"
+    "confirmDialog", "confirmMessage", "count", "testCase", "testCaseDialog", "testCaseFrame", "testCaseTitle"
   ]
   static values = { original: String, storageKey: String, latestSnapshot: String, snapshotsUrl: String }
 
@@ -114,6 +114,38 @@ export default class extends Controller {
     this.#renderDiffInto(this.publishDiffTarget, this.originalValue, prompt, "Prompt je rovnaký ako publikovaná verzia.")
     this.publishButtonTarget.disabled = !this.#isChanged()
     this.publishDialogTarget.showModal()
+  }
+
+  // The add and edit links load the test case form into the frame in the test case modal.
+  openTestCaseForm() {
+    const form = this.testCaseFrameTarget.querySelector("form")
+    if (!form) return
+
+    this.testCaseTitleTarget.textContent = form.dataset.modalTitle
+    if (!this.testCaseDialogTarget.open) this.testCaseDialogTarget.showModal()
+  }
+
+  // A saved case comes back as a turbo stream, a form with errors is rendered again in the frame.
+  testCaseSaved(event) {
+    if (event.detail.success) this.testCaseDialogTarget.close()
+  }
+
+  // Emptied so the next link loads the form again, even the same one.
+  clearTestCaseForm() {
+    this.testCaseFrameTarget.removeAttribute("src")
+    this.testCaseFrameTarget.replaceChildren()
+  }
+
+  testCaseTargetConnected() {
+    this.#updateCount()
+  }
+
+  testCaseTargetDisconnected() {
+    this.#updateCount()
+  }
+
+  #updateCount() {
+    if (this.hasCountTarget) this.countTarget.textContent = this.testCaseTargets.length
   }
 
   // Asks in the confirm modal before a form with data-confirm is submitted.

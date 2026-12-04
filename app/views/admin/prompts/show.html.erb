@@ -107,7 +107,10 @@
   <section class="test-cases-column">
     <div class="test-cases-header">
       <div class="test-cases-title">
-        <h2>Testovacie prípady</h2>
+        <h2>Testovacie prípady <span class="count" data-prompt-playground-target="count"><%= @test_cases.size %></span></h2>
+        <%= link_to new_admin_prompt_test_case_path(@prompt), class: "button push-right", data: { turbo_frame: "test_case_form" } do %>
+          <%= lucide_icon("plus") %> Pridať testovací prípad
+        <% end %>
         <button type="button" class="primary" data-prompt-playground-target="runAll" data-action="prompt-playground#runAll"><%= lucide_icon("list-checks") %> Spustiť všetky testy</button>
       </div>
       <div class="toolbar">
@@ -129,8 +132,15 @@
       <%= render partial: "admin/prompt_test_cases/test_case", collection: @test_cases %>
     </div>
 
-    <%= turbo_frame_tag "new_test_case" do %>
-      <%= render "admin/prompt_test_cases/new_link", prompt_name: @prompt.name %>
+    <% title = capture do %><span data-prompt-playground-target="testCaseTitle">Testovací prípad</span><% end %>
+    <% footer = capture do %>
+      <form method="dialog"><button>Zrušiť</button></form>
+      <button type="submit" form="test_case_fields" class="primary"><%= lucide_icon("save") %> Uložiť</button>
+    <% end %>
+    <%= render layout: "admin/modal", locals: { id: "test_case_dialog", title:, wide: true, footer:,
+                                                data: { prompt_playground_target: "testCaseDialog", action: "close->prompt-playground#clearTestCaseForm" } } do %>
+      <%= turbo_frame_tag "test_case_form", data: { prompt_playground_target: "testCaseFrame",
+                                                    action: "turbo:frame-load->prompt-playground#openTestCaseForm turbo:submit-end->prompt-playground#testCaseSaved" } %>
     <% end %>
   </section>
 </div>

@@ -11,10 +11,7 @@ class Admin::PromptTestCasesController < ApplicationController
     @test_case = @prompt.test_case_class.new(test_case_params)
 
     if @test_case.save
-      render turbo_stream: [
-        turbo_stream.append("test_cases", partial: "test_case", locals: { test_case: @test_case }),
-        turbo_stream.update("new_test_case", partial: "new_link", locals: { prompt_name: @prompt.name })
-      ]
+      render turbo_stream: turbo_stream.append("test_cases", partial: "test_case", locals: { test_case: @test_case })
     else
       render :new, status: :unprocessable_content
     end

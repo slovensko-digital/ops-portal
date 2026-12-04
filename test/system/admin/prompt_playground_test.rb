@@ -204,33 +204,49 @@ class Admin::PromptPlaygroundTest < ApplicationSystemTestCase
     login_as(@admin)
     visit_playground
 
+    assert_selector ".test-cases-title .count", text: "2"
+
     click_on "Pridať testovací prípad"
-    click_on "Uložiť"
+    within("dialog[open]") do
+      assert_selector "h2", text: "Nový testovací prípad"
+      click_on "Uložiť"
 
-    assert_text "Názov testovacieho prípadu je povinná položka"
+      assert_text "Názov testovacieho prípadu je povinná položka"
 
-    fill_in "Názov testovacieho prípadu", with: "Vrak pri garážach"
-    fill_in "Názov podnetu", with: "Opustené auto"
-    fill_in "Popis podnetu", with: "Pri garážach stojí vrak bez ŠPZ."
-    fill_in "Adresa", with: "Trenčín, Hviezdoslavova 5"
-    check "Vrak"
-    fill_in "Ďalšie očakávané kontroly", with: "Nová kontrola"
-    click_on "Uložiť"
+      fill_in "Názov testovacieho prípadu", with: "Vrak pri garážach"
+      fill_in "Názov podnetu", with: "Opustené auto"
+      fill_in "Popis podnetu", with: "Pri garážach stojí vrak bez ŠPZ."
+      fill_in "Adresa", with: "Trenčín, Hviezdoslavova 5"
+      check "Vrak"
+      fill_in "Ďalšie očakávané kontroly", with: "Nová kontrola"
+      click_on "Uložiť"
+    end
 
+    assert_no_selector "dialog[open]"
     assert_selector "article h3", text: "Vrak pri garážach"
-    assert_link "Pridať testovací prípad"
+    assert_selector ".test-cases-title .count", text: "3"
     test_case = Ai::PromptTestCase.find_by!(name: "Vrak pri garážach")
     assert_equal({ "title" => "Opustené auto", "description" => "Pri garážach stojí vrak bez ŠPZ.", "address" => "Trenčín, Hviezdoslavova 5" }, test_case.input)
     assert_equal [ "Vrak", "Nová kontrola" ], test_case.expected
 
-    within(test_case(test_case)) do
-      click_on "Upraviť"
+    within(test_case(:parking)) { click_on "Upraviť" }
+    within("dialog[open]") do
+      assert_selector "h2", text: "Upraviť: #{ai_prompt_test_cases(:parking).name}"
+      assert_checked_field "Parkovanie"
+      click_on "Zrušiť"
+    end
+
+    within(test_case(test_case)) { click_on "Upraviť" }
+    within("dialog[open]") do
+      assert_selector "h2", text: "Upraviť: Vrak pri garážach"
+      assert_no_checked_field "Parkovanie"
       assert_checked_field "Nová kontrola"
       uncheck "Vrak"
       click_on "Uložiť"
-
-      assert_selector "dd", exact_text: "Nová kontrola"
     end
+
+    assert_no_selector "dialog[open]"
+    within(test_case(test_case)) { assert_selector "dd", exact_text: "Nová kontrola" }
     assert_equal [ "Nová kontrola" ], test_case.reload.expected
 
     within(test_case(test_case)) { click_on "Zmazať" }
@@ -244,6 +260,7 @@ class Admin::PromptPlaygroundTest < ApplicationSystemTestCase
     within("dialog[open]") { click_on "Zmazať" }
 
     assert_no_selector "article h3", text: "Vrak pri garážach"
+    assert_selector ".test-cases-title .count", text: "2"
     assert_not Ai::PromptTestCase.exists?(test_case.id)
   end
 
@@ -303,15 +320,17 @@ class Admin::PromptPlaygroundTest < ApplicationSystemTestCase
     visit_playground("moderatecomments")
 
     click_on "Pridať testovací prípad"
-    fill_in "Názov testovacieho prípadu", with: "Poďakovanie"
-    fill_in "Text komentára", with: "Ďakujeme za rýchlu opravu."
-    choose "Komentár je nevhodný"
-    click_on "Uložiť"
+    within("dialog[open]") do
+      fill_in "Názov testovacieho prípadu", with: "Poďakovanie"
+      fill_in "Text komentára", with: "Ďakujeme za rýchlu opravu."
+      choose "Komentár je nevhodný"
+      click_on "Uložiť"
 
-    assert_text "Očakávané kritériá musí obsahovať aspoň jedno kritérium"
+      assert_text "Očakávané kritériá musí obsahovať aspoň jedno kritérium"
 
-    choose "Komentár je v poriadku"
-    click_on "Uložiť"
+      choose "Komentár je v poriadku"
+      click_on "Uložiť"
+    end
 
     assert_selector "article h3", text: "Poďakovanie"
     test_case = Ai::PromptTestCase.find_by!(name: "Poďakovanie")
@@ -337,14 +356,16 @@ class Admin::PromptPlaygroundTest < ApplicationSystemTestCase
     visit_playground("generatesuggestions")
 
     click_on "Pridať testovací prípad"
-    fill_in "Názov testovacieho prípadu", with: "Strom"
-    click_on "Uložiť"
+    within("dialog[open]") do
+      fill_in "Názov testovacieho prípadu", with: "Strom"
+      click_on "Uložiť"
 
-    assert_text "Fotky sú povinné. Nahrajte aspoň jednu."
+      assert_text "Fotky sú povinné. Nahrajte aspoň jednu."
 
-    attach_file "Fotky", file_fixture("graffiti-with-geo.jpg")
-    check "Strom"
-    click_on "Uložiť"
+      attach_file "Fotky", file_fixture("graffiti-with-geo.jpg")
+      check "Strom"
+      click_on "Uložiť"
+    end
 
     assert_selector "article h3", text: "Strom"
     test_case = Ai::PromptTestCase.find_by!(name: "Strom")
