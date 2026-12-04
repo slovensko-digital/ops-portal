@@ -30,7 +30,6 @@
      data-prompt-playground-user-id-value="<%= current_user.id if current_user.is_a?(User) %>"
      data-prompt-playground-draft-url-value="<%= admin_prompt_draft_path(@prompt) %>"
      data-prompt-playground-set-aside-url-value="<%= set_aside_admin_prompt_draft_path(@prompt) %>"
-     data-prompt-playground-test-runs-url-value="<%= admin_prompt_test_runs_path(@prompt) if @prompt.testable? %>"
      data-prompt-playground-storage-key-value="admin:prompt-playground:<%= @prompt.name %>"
      data-action="prompt-checks:confirm->prompt-playground#confirmRequested">
   <%= tag.section class: "panel prompt-panel", data: {

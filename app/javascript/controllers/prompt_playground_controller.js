@@ -1,17 +1,16 @@
 import { Controller } from "@hotwired/stimulus"
 import { Turbo } from "@hotwired/turbo-rails"
 
-// single runs wait in the request, the limit leaves the server threads for the others
-const MAX_SINGLE_RUNS = 3
-const POLL_INTERVAL = 1000
+// a case runs in the request, waiting for Gemini: the limit leaves the server threads for the others
+const MAX_RUNS = 3
 const DIFF_CONTEXT = 3
 // the draft is saved this long after the last keystroke
 const SAVE_DELAY = 1000
 // other admins' changes of the draft and a newly published version show up this often
 const DRAFT_POLL_INTERVAL = 10 * 1000
 
-// Admin prompt playground: runs the test cases against the draft and the chosen model, one case in a request
-// (Spustiť) or all of them in the background (Spustiť všetky testy), polling for their results.
+// Admin prompt playground: runs the test cases against the draft and the chosen model, one case in a request,
+// one of them (Spustiť) or all of them (Spustiť všetky testy), at most MAX_RUNS at a time.
 //
 // The prompt box is the draft of the prompt, one for all admins (Ai::Prompt#save_draft!). It is saved as the
 // admin types, based on the draft version the page has. When another admin saved the draft since, the save is
@@ -37,8 +36,7 @@ export default class extends Controller {
   // original: the content of the published version, live: its id. draft: the draft as the server has it
   // (Admin::PromptSnapshotsHelper#prompt_draft_state), its content included at first.
   static values = {
-    original: String, live: Object, draft: Object, userId: Number, storageKey: String, draftUrl: String, setAsideUrl: String,
-    testRunsUrl: String
+    original: String, live: Object, draft: Object, userId: Number, storageKey: String, draftUrl: String, setAsideUrl: String
   }
 
   connect() {
@@ -53,7 +51,7 @@ export default class extends Controller {
     this.contents = new Map() // the content of the versions shown, and of the one before each, by id
     this.compare = "draft"
     this.#updateStatus()
-    this.singleRuns = 0
+    this.runs = 0
     this.slotWaiters = []
     this.pollTimer = setInterval(() => this.poll(), DRAFT_POLL_INTERVAL)
     this.flushOnLeave = () => this.#flushOnLeave()
@@ -308,39 +306,14 @@ export default class extends Controller {
     this.#confirm(message, onConfirm)
   }
 
-  // Waits for a free slot when MAX_SINGLE_RUNS cases already run.
-  async runOne(event) {
-    const testCase = event.target.closest("[data-run-url]")
-    const restore = this.#busy(testCase.querySelector("[data-run-button]"))
-    this.#showResult(testCase, "result-waiting", "Čaká, kým dobehnú spustené testy…")
-
-    await this.#acquireRunSlot()
-    try {
-      await this.#run(testCase)
-    } finally {
-      this.#releaseRunSlot()
-      restore()
-    }
+  runOne(event) {
+    this.#runQueued(event.target.closest("[data-run-url]"))
   }
 
   async runAll() {
-    const testCases = this.testCaseTargets
     const restore = this.#busy(this.runAllTarget, "Vyhodnocujú sa testy…")
-    testCases.forEach(testCase => this.#showRunning(testCase))
-
     try {
-      const response = await fetch(this.testRunsUrlValue, {
-        method: "POST",
-        headers: { "Accept": "application/json", "X-CSRF-Token": this.#csrfToken() },
-        body: this.#runBody()
-      })
-      if (!response.ok) throw new Error(`HTTP ${response.status}`)
-
-      await this.#pollRun((await response.json()).url)
-    } catch (error) {
-      testCases
-        .filter(testCase => !testCase.querySelector("[data-result] [data-status]"))
-        .forEach(testCase => this.#showError(testCase, error.message))
+      await Promise.all(this.testCaseTargets.map(testCase => this.#runQueued(testCase)))
     } finally {
       restore()
     }
@@ -407,30 +380,30 @@ export default class extends Controller {
     }
   }
 
-  // Renders the results of the run as they come, until all of them are there.
-  async #pollRun(url) {
-    const delivered = []
-    for (;;) {
-      await new Promise(resolve => setTimeout(resolve, POLL_INTERVAL))
+  // Waits for a free slot when MAX_RUNS cases already run. A case already running or waiting is left as it is.
+  async #runQueued(testCase) {
+    const button = testCase.querySelector("[data-run-button]")
+    if (button.disabled) return
 
-      const query = new URLSearchParams({ delivered: delivered.join(",") })
-      const response = await fetch(`${url}?${query}`, { headers: { "Accept": "application/json" } })
-      if (!response.ok) throw new Error(`HTTP ${response.status}`)
+    const restore = this.#busy(button)
+    this.#showResult(testCase, "result-waiting", "Čaká, kým dobehnú spustené testy…")
 
-      const run = await response.json()
-      delivered.push(...run.delivered)
-      if (run.streams) Turbo.renderStreamMessage(run.streams)
-      if (run.finished) return
+    await this.#acquireRunSlot()
+    try {
+      await this.#run(testCase)
+    } finally {
+      this.#releaseRunSlot()
+      restore()
     }
   }
 
   async #acquireRunSlot() {
-    while (this.singleRuns >= MAX_SINGLE_RUNS) await new Promise(resolve => this.slotWaiters.push(resolve))
-    this.singleRuns++
+    while (this.runs >= MAX_RUNS) await new Promise(resolve => this.slotWaiters.push(resolve))
+    this.runs++
   }
 
   #releaseRunSlot() {
-    this.singleRuns--
+    this.runs--
     this.slotWaiters.shift()?.()
   }
 

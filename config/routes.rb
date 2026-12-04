@@ -188,7 +188,6 @@ Rails.application.routes.draw do
           post :discard
         end
         resources :snapshots, controller: "prompt_snapshots", only: [ :create, :show ]
-        resources :test_runs, controller: "prompt_test_runs", only: [ :create, :show ]
         resources :test_cases, controller: "prompt_test_cases", except: [ :index, :show ] do
           post :run, on: :member
           post :rename_expected, on: :collection

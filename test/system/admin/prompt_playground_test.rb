@@ -42,20 +42,16 @@ class Admin::PromptPlaygroundTest < ApplicationSystemTestCase
 
     fill_in "Úvod", with: "edited\nprompt"
     select "gemini-2.5-pro · 1,25 $ / 10,00 $ za 1M tokenov", from: "Model"
-    # the job runs while the run is created, the page then gets its results by polling
-    perform_enqueued_jobs(only: Ai::RunPromptTestsJob) do
-      click_on "Spustiť všetky testy"
+    click_on "Spustiť všetky testy"
 
-      assert_button "Vyhodnocujú sa testy…", disabled: true
-      within(test_case(:parking)) { assert_selector ".result-running .spinner" }
+    assert_button "Vyhodnocujú sa testy…", disabled: true
+    within(test_case(:parking)) { assert_selector ".result-running .spinner" }
 
-      within(test_case(:parking)) { assert_text "✔ Prešiel" }
-      within(test_case(:pothole)) do
-        assert_text "✘ Neprešiel"
-        assert_text "Navyše: Parkovanie"
-      end
+    within(test_case(:parking)) { assert_text "✔ Prešiel" }
+    within(test_case(:pothole)) do
+      assert_text "✘ Neprešiel"
+      assert_text "Navyše: Parkovanie"
     end
-    assert_equal [ written("edited\nprompt"), "gemini-2.5-pro" ], Ai::PromptTestRun.last.then { [ it.content, it.model ] }
     assert_text "Prešlo 1 z 2 · cena 0,009 $ · ≈ 4,5 $ za 1 000 podnetov"
     within(test_case(:parking)) { assert_text "2 000 + 200 tokenov · 0,0045 $" }
     assert_text "Nepublikované zmeny"
@@ -840,17 +836,15 @@ class Admin::PromptPlaygroundTest < ApplicationSystemTestCase
     assert_equal [ { "comment_text" => "Ďakujeme za rýchlu opravu.", "issue_title" => "", "issue_description" => "" }, [] ], [ test_case.input, test_case.expected ]
     within(test_case(test_case)) { assert_selector "dd", text: "v poriadku" }
 
-    perform_enqueued_jobs(only: Ai::RunPromptTestsJob) do
-      click_on "Spustiť všetky testy"
+    click_on "Spustiť všetky testy"
 
-      within(test_case(:insult)) do
-        assert_text "✔ Prešiel"
-        assert_selector ".flagged", text: "urážlivý: 0,9"
-        assert_text "komentár by sa skryl"
-      end
-      within(test_case(test_case)) { assert_text "✘ Neprešiel" }
-      assert_text "Prešlo 1 z 3"
+    within(test_case(:insult)) do
+      assert_text "✔ Prešiel"
+      assert_selector ".flagged", text: "urážlivý: 0,9"
+      assert_text "komentár by sa skryl"
     end
+    within(test_case(test_case)) { assert_text "✘ Neprešiel" }
+    assert_text "Prešlo 1 z 3"
   end
 
   test "the playground is not available to users who are not admins" do

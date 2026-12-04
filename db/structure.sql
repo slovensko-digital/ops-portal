@@ -255,77 +255,6 @@ ALTER SEQUENCE public.ai_prompt_test_cases_id_seq OWNED BY public.ai_prompt_test
 
 
 --
--- Name: ai_prompt_test_results; Type: TABLE; Schema: public; Owner: -
---
-
-CREATE TABLE public.ai_prompt_test_results (
-    id bigint NOT NULL,
-    test_run_id bigint NOT NULL,
-    test_case_id bigint NOT NULL,
-    output jsonb,
-    error text,
-    duration double precision,
-    input_tokens integer,
-    output_tokens integer,
-    finished_at timestamp(6) without time zone,
-    created_at timestamp(6) without time zone NOT NULL,
-    updated_at timestamp(6) without time zone NOT NULL
-);
-
-
---
--- Name: ai_prompt_test_results_id_seq; Type: SEQUENCE; Schema: public; Owner: -
---
-
-CREATE SEQUENCE public.ai_prompt_test_results_id_seq
-    START WITH 1
-    INCREMENT BY 1
-    NO MINVALUE
-    NO MAXVALUE
-    CACHE 1;
-
-
---
--- Name: ai_prompt_test_results_id_seq; Type: SEQUENCE OWNED BY; Schema: public; Owner: -
---
-
-ALTER SEQUENCE public.ai_prompt_test_results_id_seq OWNED BY public.ai_prompt_test_results.id;
-
-
---
--- Name: ai_prompt_test_runs; Type: TABLE; Schema: public; Owner: -
---
-
-CREATE TABLE public.ai_prompt_test_runs (
-    id bigint NOT NULL,
-    prompt_id bigint NOT NULL,
-    content text NOT NULL,
-    model character varying NOT NULL,
-    created_at timestamp(6) without time zone NOT NULL,
-    updated_at timestamp(6) without time zone NOT NULL
-);
-
-
---
--- Name: ai_prompt_test_runs_id_seq; Type: SEQUENCE; Schema: public; Owner: -
---
-
-CREATE SEQUENCE public.ai_prompt_test_runs_id_seq
-    START WITH 1
-    INCREMENT BY 1
-    NO MINVALUE
-    NO MAXVALUE
-    CACHE 1;
-
-
---
--- Name: ai_prompt_test_runs_id_seq; Type: SEQUENCE OWNED BY; Schema: public; Owner: -
---
-
-ALTER SEQUENCE public.ai_prompt_test_runs_id_seq OWNED BY public.ai_prompt_test_runs.id;
-
-
---
 -- Name: ai_prompts; Type: TABLE; Schema: public; Owner: -
 --
 
@@ -2232,20 +2161,6 @@ ALTER TABLE ONLY public.ai_prompt_test_cases ALTER COLUMN id SET DEFAULT nextval
 
 
 --
--- Name: ai_prompt_test_results id; Type: DEFAULT; Schema: public; Owner: -
---
-
-ALTER TABLE ONLY public.ai_prompt_test_results ALTER COLUMN id SET DEFAULT nextval('public.ai_prompt_test_results_id_seq'::regclass);
-
-
---
--- Name: ai_prompt_test_runs id; Type: DEFAULT; Schema: public; Owner: -
---
-
-ALTER TABLE ONLY public.ai_prompt_test_runs ALTER COLUMN id SET DEFAULT nextval('public.ai_prompt_test_runs_id_seq'::regclass);
-
-
---
 -- Name: ai_prompts id; Type: DEFAULT; Schema: public; Owner: -
 --
 
@@ -2591,22 +2506,6 @@ ALTER TABLE ONLY public.ai_prompt_snapshots
 
 ALTER TABLE ONLY public.ai_prompt_test_cases
     ADD CONSTRAINT ai_prompt_test_cases_pkey PRIMARY KEY (id);
-
-
---
--- Name: ai_prompt_test_results ai_prompt_test_results_pkey; Type: CONSTRAINT; Schema: public; Owner: -
---
-
-ALTER TABLE ONLY public.ai_prompt_test_results
-    ADD CONSTRAINT ai_prompt_test_results_pkey PRIMARY KEY (id);
-
-
---
--- Name: ai_prompt_test_runs ai_prompt_test_runs_pkey; Type: CONSTRAINT; Schema: public; Owner: -
---
-
-ALTER TABLE ONLY public.ai_prompt_test_runs
-    ADD CONSTRAINT ai_prompt_test_runs_pkey PRIMARY KEY (id);
 
 
 --
@@ -3113,27 +3012,6 @@ CREATE INDEX index_ai_prompt_snapshots_on_published_by_id ON public.ai_prompt_sn
 --
 
 CREATE INDEX index_ai_prompt_test_cases_on_prompt_id ON public.ai_prompt_test_cases USING btree (prompt_id);
-
-
---
--- Name: index_ai_prompt_test_results_on_test_case_id; Type: INDEX; Schema: public; Owner: -
---
-
-CREATE INDEX index_ai_prompt_test_results_on_test_case_id ON public.ai_prompt_test_results USING btree (test_case_id);
-
-
---
--- Name: index_ai_prompt_test_results_on_test_run_id; Type: INDEX; Schema: public; Owner: -
---
-
-CREATE INDEX index_ai_prompt_test_results_on_test_run_id ON public.ai_prompt_test_results USING btree (test_run_id);
-
-
---
--- Name: index_ai_prompt_test_runs_on_prompt_id; Type: INDEX; Schema: public; Owner: -
---
-
-CREATE INDEX index_ai_prompt_test_runs_on_prompt_id ON public.ai_prompt_test_runs USING btree (prompt_id);
 
 
 --
@@ -4329,14 +4207,6 @@ ALTER TABLE ONLY public.issues_responsible_subject_changes
 
 
 --
--- Name: ai_prompt_test_runs fk_rails_4168e4fea6; Type: FK CONSTRAINT; Schema: public; Owner: -
---
-
-ALTER TABLE ONLY public.ai_prompt_test_runs
-    ADD CONSTRAINT fk_rails_4168e4fea6 FOREIGN KEY (prompt_id) REFERENCES public.ai_prompts(id) ON DELETE CASCADE;
-
-
---
 -- Name: issues fk_rails_44771000d0; Type: FK CONSTRAINT; Schema: public; Owner: -
 --
 
@@ -4505,27 +4375,11 @@ ALTER TABLE ONLY public.municipality_boundaries
 
 
 --
--- Name: ai_prompt_test_results fk_rails_6dcb914dc4; Type: FK CONSTRAINT; Schema: public; Owner: -
---
-
-ALTER TABLE ONLY public.ai_prompt_test_results
-    ADD CONSTRAINT fk_rails_6dcb914dc4 FOREIGN KEY (test_case_id) REFERENCES public.ai_prompt_test_cases(id) ON DELETE CASCADE;
-
-
---
 -- Name: issues fk_rails_6e8f6d948e; Type: FK CONSTRAINT; Schema: public; Owner: -
 --
 
 ALTER TABLE ONLY public.issues
     ADD CONSTRAINT fk_rails_6e8f6d948e FOREIGN KEY (archived_state_id) REFERENCES public.issues_states(id);
-
-
---
--- Name: ai_prompt_test_results fk_rails_6f5206923e; Type: FK CONSTRAINT; Schema: public; Owner: -
---
-
-ALTER TABLE ONLY public.ai_prompt_test_results
-    ADD CONSTRAINT fk_rails_6f5206923e FOREIGN KEY (test_run_id) REFERENCES public.ai_prompt_test_runs(id) ON DELETE CASCADE;
 
 
 --

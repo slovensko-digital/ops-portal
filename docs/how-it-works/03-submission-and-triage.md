@@ -114,7 +114,6 @@ it shown as text) to see that it reads as intended.
 flowchart LR
   A[Edit the draft and its checks<br/>saved on the server as typed,<br/>shared by all admins] --> B[Run the test cases<br/>with a chosen model]
   B --> A
-  B -.all cases.-> J[Ai::RunPromptTestsJob<br/>the page polls the results]
   A --> C[History<br/>named versions, the draft before<br/>a restore, a discard or a conflict]
   C --> R[Obnoviť do konceptu:<br/>a version becomes the draft]
   R --> A
@@ -178,15 +177,13 @@ the check modal offers to rename it in them too (ticked by default,
 away and have no versions, so discarding the draft afterwards turns them red.
 A draft the checks view cannot read marks nothing.
 
-**Spustiť** on a case runs it in the request; a page runs at most 3 at a
+**Spustiť** on a case runs it in the request
+(`Admin::PromptTestCasesController#run`) and shows its result; **Spustiť
+všetky testy** does the same for every case. A page runs at most 3 cases at a
 time, the others wait, so the playground leaves the web server's threads to
-the portal. **Spustiť všetky testy** runs every case in the background: it
-creates a run (`ai_prompt_test_runs`) with an unfinished result per case
-(`ai_prompt_test_results`) and enqueues `Ai::RunPromptTestsJob`. The job runs
-4 cases at a time and saves each result as it finishes. The page polls the
-run every second and shows the new results. A result still missing after
-30 minutes is given up as an error. Runs older than a day are deleted when a
-new one starts.
+the portal. Results are not stored: a reload or a closed tab loses them. A
+case waits for Gemini at most `Ai::PromptTestCase::RUN_TIMEOUT` (120 s),
+below the proxy's `response_timeout` in `config/deploy.yml`.
 
 **Publikovať** sends the id of the live version and the draft version the page
 showed. When another admin published a version or changed the draft since, the
