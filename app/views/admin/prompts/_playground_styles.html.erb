@@ -1,0 +1,76 @@
+<%# The prompt playground, admin/prompts/show. The admin layout has the styles shared by every admin page. %>
+<style>
+  .prompt-panel { display: flex; flex-direction: column; }
+  /* Wide screens: the playground fills the window and only its two columns scroll, each on its own.
+     The prompt box takes the height the left column has left. */
+  @media (min-width: 1101px) {
+    body:has(.playground) { display: flex; flex-direction: column; height: 100vh; overflow: hidden; }
+    .playground { flex: 1; min-height: 0; align-items: stretch; }
+    .playground > section { min-height: 0; overflow-y: auto; }
+    .playground .prompt-textarea { flex: 1; min-height: 240px; resize: none; }
+  }
+  .test-cases-header { position: sticky; top: 0; z-index: 2; padding-bottom: 8px; background: #f6f6f6; }
+  .test-cases-title { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin: 4px 0 10px; }
+  .test-cases-title h2 { display: flex; align-items: center; gap: 8px; margin: 0; }
+  #test_case_fields label:first-of-type { margin-top: 0; }
+  .test-cases-header .summary { margin: 0 0 4px; }
+  .test-cases-header .summary:empty { display: none; }
+  .info-note { position: relative; }
+  .info-note summary { display: flex; padding: 4px; color: #666; cursor: pointer; list-style: none; }
+  .info-note summary::-webkit-details-marker { display: none; }
+  .info-note p { position: absolute; z-index: 3; top: 100%; right: 0; width: 320px; margin: 4px 0 0; padding: 8px 10px; border: 1px solid #ddd; border-radius: 4px; background: #fff; box-shadow: 0 4px 12px rgba(0, 0, 0, .1); }
+  .toolbar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; margin-bottom: 10px; }
+  .toolbar label { display: inline-flex; align-items: center; gap: 6px; margin: 0; }
+  .summary { font-weight: 600; }
+  .prompt-label { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 0 0 4px; }
+  .prompt-label button { white-space: nowrap; }
+  .prompt-label label { flex: 1; margin: 0; }
+  .prompt-textarea { height: 60vh; font-family: ui-monospace, monospace; font-size: 12px; line-height: 1.45; }
+  .diff { max-height: 60vh; overflow: auto; margin: 8px 0 0; padding: 8px; border: 1px solid #ddd; border-radius: 4px; background: #fafafa; font-size: 12px; line-height: 1.45; white-space: pre-wrap; }
+  .diff-line { display: block; }
+  .diff-add { background: #e6ffec; }
+  .diff-del { background: #ffebe9; }
+  .diff-gap { color: #888; }
+  .test-cases { display: flex; flex-direction: column; gap: 12px; margin-bottom: 12px; }
+  .test-case { padding: 12px; border: 1px solid #ddd; border-left: 4px solid #ddd; border-radius: 6px; background: #fff; }
+  .test-case:has([data-status=pass]) { border-left-color: #1a7f37; }
+  .test-case:has([data-status=fail]), .test-case:has([data-status=error]) { border-left-color: #cf222e; }
+  .test-case-header { display: flex; align-items: center; gap: 8px; }
+  .test-case-header h3 { flex: 1; margin: 0; font-size: 15px; }
+  .test-case-header form { display: inline; }
+  .test-case dl { display: grid; grid-template-columns: max-content 1fr; gap: 4px 12px; margin: 8px 0; }
+  .test-case dt { color: #666; }
+  .test-case dd { margin: 0; white-space: pre-wrap; }
+  .result { margin-top: 8px; padding: 8px; border-radius: 4px; background: #f6f8fa; }
+  .result ul { margin: 4px 0; padding-left: 20px; }
+  .result pre { font-size: 12px; white-space: pre-wrap; overflow-wrap: anywhere; }
+  .result-running { display: flex; align-items: center; gap: 8px; color: #555; }
+  .result-pass .result-status { color: #1a7f37; }
+  .result-fail .result-status, .result-error .result-status { color: #cf222e; }
+  .result-meta { color: #666; font-weight: normal; }
+  .check-titles { display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: 2px 12px; }
+  .check-titles label { display: flex; align-items: flex-start; gap: 6px; margin: 0; font-weight: normal; }
+  .modal .diff { max-height: none; }
+  .prompt-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 8px; }
+  .prompt-actions button { white-space: nowrap; }
+  .snapshot-list { margin: 8px 0 0; padding: 0; list-style: none; }
+  .snapshot-empty { color: #666; }
+  .snapshot-list:has(.snapshot) .snapshot-empty { display: none; }
+  .snapshot { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 6px 0; border-bottom: 1px solid #eee; }
+  .prompt-tabs { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 10px; }
+  .prompt-tabs a { padding: 4px 10px; border: 1px solid #ddd; border-radius: 4px; text-decoration: none; }
+  .prompt-tabs a[aria-current=page] { border-color: #0b5cad; background: #0b5cad; color: #fff; }
+  fieldset.verdict { margin: 10px 0 0; padding: 8px 12px; border: 1px solid #ddd; border-radius: 4px; }
+  fieldset.verdict legend { font-weight: 600; }
+  fieldset.verdict:has(input[value=ok]:checked) .check-titles { display: none; }
+  .scores { display: flex; flex-wrap: wrap; gap: 4px 16px; margin: 4px 0; padding: 0; list-style: none; }
+  .scores .flagged { color: #cf222e; font-weight: 600; }
+  .photos { display: flex; flex-wrap: wrap; gap: 6px; margin: 4px 0; }
+  .photos img { max-height: 96px; border-radius: 4px; }
+  .category-tree { columns: 2 220px; column-gap: 16px; padding: 4px 8px; border: 1px solid #ddd; border-radius: 4px; }
+  .category-group { break-inside: avoid; padding-bottom: 4px; }
+  .category-tree label { display: flex; align-items: flex-start; gap: 6px; margin: 0; font-weight: normal; }
+  .category-tree label.category { margin-top: 6px; font-weight: 600; }
+  .category-tree label.subcategory { padding-left: 22px; }
+  .suggestions { margin: 4px 0; padding-left: 20px; }
+</style>

@@ -1,4 +1,5 @@
 <% content_for :title, "Testovanie promptu: #{@prompt.label}" %>
+<% content_for :head, render("playground_styles") %>
 <% live = @prompt.live_snapshot %>
 
 <header class="admin-header">
