@@ -17,6 +17,8 @@ class Admin::PromptsController < ApplicationController
     @models = available_models
     @test_cases = @prompt.test_cases
     @snapshots = @prompt.snapshots.includes(:author, :published_by).limit(SNAPSHOTS_SHOWN)
+    # the pages a check of generatechecks may link to as More Info, the picker offers those about a kind of issue
+    @cms_pages = Cms::Page.in_root.order(:title).pluck(:title, :slug).map { |title, slug| { title:, path: "/#{slug}" } } if @prompt.checks_editor?
   end
 
   # Publishes the draft. based_on: the live version the page showed, version: the draft version it showed.

@@ -45,6 +45,13 @@
   .check-action.back { background: #ffebe9; color: #cf222e; }
   .check-rules { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
   .check-rules:empty { display: none; }
+  .check-link { display: flex; align-items: center; gap: 4px; }
+  .check-link[hidden], .check-link [hidden] { display: none; }
+  .page-picker { display: flex; align-items: center; gap: 12px; }
+  .page-picker select { flex: 1; min-width: 0; }
+  .page-picker a { display: inline-flex; align-items: center; gap: 4px; white-space: nowrap; }
+  .page-picker a[hidden] { display: none; }
+  #check_fields .flash { margin: 6px 0 0; }
   #check_fields label:first-of-type { margin-top: 0; }
   /* the actions stay in view under the long prompt */
   .prompt-panel .prompt-actions { position: sticky; bottom: -16px; z-index: 1; margin: 0; padding: 8px 0 16px; border-top: 1px solid #eee; background: #fff; }

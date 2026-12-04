@@ -96,7 +96,11 @@ paragraph), where it is missing. It writes the published version that way too:
 one written otherwise becomes a change of the draft as the page loads, to be
 published. The view lists what the wizard would not handle (a check without a
 title, an action other than `back` or `confirm`, a title twice), and the publish
-modal repeats it, but it does not stop publishing. A text whose dictionary has
+modal repeats it, but it does not stop publishing. **More Info** links a check
+to a published page of the CMS root category (`/<slug>`, the CMS may change it):
+the check modal picks it from those titled **Podnet…** and opens it in a new
+tab, to see it is the right one. A check linking a page the CMS does not have is
+marked, and a warning above the page says some are. A text whose dictionary has
 a line the view does not understand (from an older version) cannot be edited:
 another version has to be restored or the changes discarded.
 

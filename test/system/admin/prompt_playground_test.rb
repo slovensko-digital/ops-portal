@@ -638,6 +638,57 @@ class Admin::PromptPlaygroundTest < ApplicationSystemTestCase
     within(".markdown-view") { assert_selector "p", exact_text: "Action: confirm" }
   end
 
+  test "admin links a check to a CMS page, opens it to see it is the right one, and sees the links the CMS has no page for" do
+    parking = "/podnet-tykajuci-sa-nespravneho-parkovania"
+    login_as(@admin)
+    # Parkovanie links a page not about a kind of issue, Vrak a page the CMS no longer has
+    publish_checks_prompt(@live.sub("More Info: #{parking}", "More Info: /kontakt")
+                               .sub("Action: confirm", "More Info: /podnet-tykajuci-sa-vraku\n\nAction: confirm"))
+    visit_playground
+
+    within(check_row("Parkovanie")) do
+      assert_link "/kontakt", href: "/kontakt"
+      assert_no_text "stránka sa v CMS nenašla"
+    end
+    # found, the picker keeps it
+    within(check_row("Parkovanie")) { click_on "Upraviť" }
+    within("dialog[open]") do
+      assert_select "Viac info", selected: "Kontakt (/kontakt)"
+      assert_no_text "Stránka sa v CMS nenašla"
+      click_on "Zrušiť"
+    end
+
+    within(check_row("Vrak")) do
+      assert_link "/podnet-tykajuci-sa-vraku"
+      assert_text "stránka sa v CMS nenašla"
+    end
+    assert_selector ".flash", text: "Niektoré kontroly odkazujú na stránku, ktorá sa v CMS nenašla. Sú označené v zozname kontrol."
+    assert_no_selector ".problems li"
+
+    within(check_row("Vrak")) { click_on "Upraviť" }
+    within("dialog[open]") do
+      # the published pages of the CMS root category about a kind of issue, the link the CMS has no page for kept
+      assert_select "Viac info", selected: "/podnet-tykajuci-sa-vraku (stránka sa nenašla)",
+                                 options: [ "bez odkazu", "/podnet-tykajuci-sa-vraku (stránka sa nenašla)",
+                                            "Podnet týkajúci sa nesprávneho parkovania (#{parking})" ]
+      assert_text "Stránka sa v CMS nenašla, možno sa zmenila jej adresa."
+
+      select "Podnet týkajúci sa nesprávneho parkovania (#{parking})", from: "Viac info"
+      assert_no_text "Stránka sa v CMS nenašla"
+      cms_page = window_opened_by { click_on "Otvoriť stránku" }
+      within_window(cms_page) { assert_text "Nesprávne parkovanie nahláste obecnej polícii." }
+      cms_page.close
+      click_on "Uložiť"
+    end
+
+    within(check_row("Vrak")) { assert_link parking }
+    assert_no_text "Niektoré kontroly odkazujú na stránku"
+    assert_draft_saved
+    content = ai_prompts(:generatechecks).reload.draft_content
+    assert_equal [ "More Info: /kontakt", "More Info: #{parking}" ], content.lines(chomp: true).grep(/^More Info:/)
+    assert_includes content, "Title: Vrak\n\nInfo:\n```\nOdstránenie vraku môže trvať dlhšie.\n```\n\nMore Info: #{parking}\n\nAction: confirm"
+  end
+
   test "admin sees what the wizard would not handle and that a text the checks view does not understand cannot be edited" do
     login_as(@admin)
     publish_checks_prompt(@live.sub("Action: confirm", "Action: maybe"))

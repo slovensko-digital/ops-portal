@@ -17,6 +17,11 @@ const SEPARATOR = /^---[ \t]*$/
 // in them when its title changes, and warns about them before publishing. The test case form picks checks
 // from this view (expected-checks-picker, checks).
 //
+// More Info links a check to a page of the CMS root category (pages, title and path). The dialog picks it
+// from those about a kind of issue (titled Podnet…) and opens it, to see it is the right one. The CMS may change the path of a page: a link it has no
+// page for is marked on the check and warned about above the page (missingPagesWarning, the id of the
+// warning, it is with the page's flash messages), the dialog keeps it until another is picked.
+//
 // Writing the text, a check keeps the lines it has in it unless it was edited, so the diff
 // shows just what changed, and the checks are separated by a --- line, added where missing.
 // Its fields are separated by a blank line, added where missing too: markdown would join the
@@ -35,9 +40,10 @@ const SEPARATOR = /^---[ \t]*$/
 export default class extends Controller {
   static targets = [
     "text", "editor", "intro", "list", "template", "count", "error", "problems",
-    "publishProblems", "publishWarning", "dialog", "dialogTitle", "form", "renameExpected", "renameExpectedBox", "renameExpectedLabel"
+    "publishProblems", "publishWarning", "dialog", "dialogTitle", "form", "renameExpected", "renameExpectedBox", "renameExpectedLabel",
+    "pageLink", "pageMissing"
   ]
-  static values = { renameExpectedUrl: String }
+  static values = { renameExpectedUrl: String, pages: Array, missingPagesWarning: String }
   static outlets = ["expected-checks"]
 
   connect() {
@@ -86,6 +92,14 @@ export default class extends Controller {
     this.renameExpectedTarget.hidden = expecting.length === 0 || title === "" || title === this.editedTitle
     this.renameExpectedLabelTarget.textContent = `Premenovať aj ${inTestCases(expecting.length)}`
     this.renameExpectedLabelTarget.title = expecting.map(testCase => testCase.nameValue).join(" · ")
+  }
+
+  // The page picked in the check dialog: the link to open it, the warning when the CMS has no such page.
+  pageChanged() {
+    const link = this.formTarget.elements.more_info.value
+    this.pageLinkTarget.hidden = link === ""
+    this.pageLinkTarget.href = link
+    this.pageMissingTarget.hidden = link === "" || this.#pageFound(link)
   }
 
   updateIntro() {
@@ -158,6 +172,11 @@ export default class extends Controller {
     this.listTarget.replaceChildren(...parsed.checks.map((check, index) => this.#item(check, index)))
     this.countTarget.textContent = parsed.checks.length
 
+    document.getElementById(this.missingPagesWarningValue).hidden = !parsed.checks.some(check => {
+      const link = check.more_info.trim()
+      return link !== "" && !this.#pageFound(link)
+    })
+
     const problems = this.#problems(parsed)
     for (const target of [this.problemsTarget, this.publishProblemsTarget]) {
       target.replaceChildren(...problems.map(problem => Object.assign(document.createElement("li"), { textContent: problem })))
@@ -221,6 +240,13 @@ export default class extends Controller {
     action.textContent = check.action
     action.classList.toggle("back", check.action === "back")
     item.querySelector("[data-check-rules]").textContent = this.#rules(check.rules).join(" · ")
+
+    const link = check.more_info.trim()
+    const page = item.querySelector("[data-check-link-page]")
+    item.querySelector("[data-check-link]").hidden = link === ""
+    page.textContent = link
+    page.href = link
+    item.querySelector("[data-check-link-missing]").hidden = link === "" || this.#pageFound(link)
     return item
   }
 
@@ -236,8 +262,32 @@ export default class extends Controller {
     ]
   }
 
+  #pageFound(link) {
+    return this.#page(link) != null
+  }
+
+  #page(link) {
+    return this.pagesValue.find(page => page.path === link)
+  }
+
+  // The pages of the picker, with the check's link when it is not one of them (another page, or one the CMS
+  // has no page for), so saving keeps it.
+  #fillPages(link) {
+    const select = this.formTarget.elements.more_info
+    select.querySelector("option[data-kept]")?.remove()
+    if (![...select.options].some(option => option.value === link)) {
+      const page = this.#page(link)
+      const option = new Option(page ? `${page.title} (${link})` : `${link} (stránka sa nenašla)`, link)
+      option.dataset.kept = ""
+      select.add(option, 1)
+    }
+    select.value = link
+    this.pageChanged()
+  }
+
   #openDialog(title, check) {
     for (const field of FIELDS) this.formTarget.elements[field].value = check[field] ?? ""
+    this.#fillPages(check.more_info?.trim() ?? "")
     this.editedTitle = check.title ?? null
     this.renameExpectedTarget.hidden = true
     this.renameExpectedBoxTarget.checked = true

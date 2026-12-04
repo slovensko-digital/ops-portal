@@ -8,4 +8,9 @@
     <button type="button" class="icon-button danger" title="Odstrániť" aria-label="Odstrániť" data-action="prompt-checks#remove"><%= lucide_icon("trash-2") %></button>
   </div>
   <div class="hint check-rules" data-check-rules></div>
+  <%# its More Info, marked when the CMS has no such page %>
+  <div class="hint check-link" data-check-link>
+    <%= lucide_icon("link") %> <a target="_blank" rel="noopener" data-check-link-page></a>
+    <strong class="missing-text" data-check-link-missing hidden>stránka sa v CMS nenašla</strong>
+  </div>
 </li>

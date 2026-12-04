@@ -50,7 +50,13 @@
     <%= f.text_area :info, id: "check_info", rows: 8 %>
 
     <%= f.label :more_info, "Viac info", for: "check_more_info" %>
-    <%= f.text_field :more_info, id: "check_more_info" %>
-    <p class="hint">Odkaz na stránku s podrobnosťami, napr. /podnet-tykajuci-sa-vraku.</p>
+    <%# the pages about a kind of issue, prompt-checks #fillPages adds the check's link when it is another one, to keep it %>
+    <div class="page-picker">
+      <%= f.select :more_info, [ [ "bez odkazu", "" ] ] + @cms_pages.select { it[:title].start_with?("Podnet") }.map { [ "#{it[:title]} (#{it[:path]})", it[:path] ] }, {},
+                   id: "check_more_info", data: { action: "prompt-checks#pageChanged" } %>
+      <a target="_blank" rel="noopener" data-prompt-checks-target="pageLink" hidden><%= lucide_icon("external-link") %> Otvoriť stránku</a>
+    </div>
+    <p class="flash flash-alert" data-prompt-checks-target="pageMissing" hidden>Stránka sa v CMS nenašla, možno sa zmenila jej adresa. Vyberte inú.</p>
+    <p class="hint">Stránka z CMS s podrobnosťami, zobrazí sa občanovi. Otvorte ju a overte, že je to tá správna.</p>
   <% end %>
 <% end %>

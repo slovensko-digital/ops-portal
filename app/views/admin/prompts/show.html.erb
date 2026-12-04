@@ -17,6 +17,10 @@
 <% if alert %>
   <p class="flash flash-alert" role="alert"><%= alert %></p>
 <% end %>
+<% if @prompt.checks_editor? %>
+  <%# shown by prompt-checks, the checks are marked in the checks view %>
+  <p id="missing_pages_warning" class="flash flash-alert" role="status" hidden>Niektoré kontroly odkazujú na stránku, ktorá sa v CMS nenašla. Sú označené v zozname kontrol.</p>
+<% end %>
 
 <div class="admin-main playground"
      data-controller="prompt-playground"
@@ -36,6 +40,8 @@
         action: [ "prompt-playground:replaced->prompt-views#render", ("prompt-playground:replaced->prompt-checks#render" if @prompt.checks_editor?) ].compact.join(" "),
         **(@prompt.checks_editor? ? {
           prompt_checks_rename_expected_url_value: rename_expected_admin_prompt_test_cases_path(@prompt),
+          prompt_checks_pages_value: @cms_pages.to_json,
+          prompt_checks_missing_pages_warning_value: "missing_pages_warning",
           prompt_checks_expected_checks_outlet: "[data-controller~='expected-checks']"
         } : {})
       } do %>
