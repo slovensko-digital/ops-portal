@@ -1,6 +1,13 @@
 require "application_system_test_case"
 
 class Profiles::VerificationsTest < ApplicationSystemTestCase
+  SMS_ENV = {
+    "AWS_ACCESS_KEY_ID" => "key",
+    "AWS_SECRET_ACCESS_KEY" => "secret",
+    "AWS_REGION" => "eu-central-1",
+    "AWS_PINPOINT_PROTECT_CONFIGURATION_ID" => "protect-test"
+  }.freeze
+
   test "logged in user can request verification code with phone number" do
     user = users(:non_full_access)
     login_as(user)
@@ -36,5 +43,36 @@ class Profiles::VerificationsTest < ApplicationSystemTestCase
     # Check that phone_verification_code_attempts was reset to 0
     assert_equal 0, user.phone_verification_code_attempts,
       "Code attempts should be reset to 0 (record_phone_verification_attempt was called)"
+  end
+
+  test "phone verification form warns that no SMS will come when SMS is not configured" do
+    login_as(users(:non_full_access))
+
+    with_env(SMS_ENV.merge("AWS_PINPOINT_PROTECT_CONFIGURATION_ID" => nil)) do
+      visit new_profile_verification_path
+
+      assert_text "V tomto prostredí sa SMS neposielajú."
+    end
+  end
+
+  test "phone verification form has no SMS warning when SMS is configured" do
+    login_as(users(:non_full_access))
+
+    with_env(SMS_ENV) do
+      visit new_profile_verification_path
+
+      assert_selector "h1", text: "Overenie totožnosti"
+      assert_no_text "V tomto prostredí sa SMS neposielajú."
+    end
+  end
+
+  private
+
+  def with_env(vars)
+    old = vars.keys.index_with { |key| ENV[key] }
+    vars.each { |key, value| ENV[key] = value }
+    yield
+  ensure
+    old.each { |key, value| ENV[key] = value }
   end
 end

@@ -10,6 +10,12 @@
       <p><strong>Telefónne číslo sa použije len na toto overenie.</strong></p>
     </div>
 
+    <% if !SmsEnvironment.configured? %>
+      <div class="identity-warning prose">
+        <p><strong>V tomto prostredí sa SMS neposielajú.</strong> Bezpečnostný kód vám nepríde.</p>
+      </div>
+    <% end %>
+
     <div class="form-items-con">
       <div class="form-item-wrapper">
         <%= f.label :phone_verification_number, "Telefónne číslo*" %>
