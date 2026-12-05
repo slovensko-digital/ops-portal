@@ -1,8 +1,7 @@
 <div class="sms-warning prose">
   <p><strong>V tomto prostredí sa SMS neposielajú.</strong></p>
   <p><%= message %></p>
-  <% console_command = rails_console_command %>
-  <% if console_command %>
+  <% rails_console_command do |console_command| %>
     <p><%= console_message %></p>
     <pre><code><%= console_command %>
 

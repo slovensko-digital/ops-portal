@@ -1,9 +1,9 @@
 module ProfilesHelper
   def rails_console_command
     if Rails.env.development?
-      "bin/rails console"
+      yield "bin/rails console"
     elsif ENV["PREVIEW_ID"].present?
-      "bin/preview console #{ENV["PREVIEW_ID"]} portal"
+      yield "bin/preview console #{ENV["PREVIEW_ID"]} portal"
     end
   end
 
