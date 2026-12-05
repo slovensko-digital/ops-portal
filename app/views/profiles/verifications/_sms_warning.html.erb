@@ -3,7 +3,7 @@
     <p><strong>V tomto prostredí sa SMS neposielajú.</strong></p>
     <p><%= message %></p>
     <p><%= console_message %></p>
-    <pre><code><%= rails_console_command %>
+    <pre><code><%= Rails.env.preview? ? "bin/preview console #{ENV["PREVIEW_ID"]} portal" : "bin/rails console" %>
 
 User.find(<%= user.id %>).phone_verification_code</code></pre>
   </div>
