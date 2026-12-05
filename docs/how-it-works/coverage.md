@@ -15,7 +15,7 @@ and the Ruby patches are all untested. `test/integration/` is empty.
 | Flow | Doc | Tests | Status | Biggest gap |
 |---|---|---|---|---|
 | Register / login / OAuth / magic link / ban | [08](08-onboarding.md) | `system/authorization_test.rb`, `controllers/rodauth_controller_test.rb` | 🟡 | password reset, login change, close account |
-| Phone verification | [08](08-onboarding.md) | `system/profiles/verifications_test.rb`, controller test, `jobs/profiles/send_verification_code_job_test.rb`, `lib/rails_console_test.rb` | 🟡 | `check_code` success/fail |
+| Phone verification | [08](08-onboarding.md) | `system/profiles/verifications_test.rb`, controller test, `jobs/profiles/send_verification_code_job_test.rb`, `helpers/profiles_helper_test.rb` | 🟡 | `check_code` success/fail |
 | Submission wizard | [03](03-submission-and-triage.md) | `system/issues/drafts_test.rb` (3), `models/issues/draft_test.rb`, `jobs/issues/draft/*` (Gemini) | 🟡 | `drafts_controller.rb` 61% lines; duplicates step; question flow; Nominatim job (empty test file); no assert that `SyncIssueToTriageJob` is enqueued |
 | Edit while waiting | [03](03-submission-and-triage.md#3-author-edits-while-waiting) | — | ❌ | whole flow |
 | Triage preview link | [03](03-submission-and-triage.md#portal-preview-link) | `system/issue_preview_test.rb`, `controllers/issues_controller_test.rb`, `lib/issue_preview_signer_test.rb` | ✅ | Triage sidebar workflow (no Triage tests) |

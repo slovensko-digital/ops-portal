@@ -21,7 +21,7 @@ class Profiles::SendVerificationCodeJob < ApplicationJob
   # Locally and in a preview without SMS configured the job only creates the code,
   # the user reads it in the Rails console.
   def self.sms_skipped?
-    missing_env.any? && RailsConsole.command.present?
+    missing_env.any? && (Rails.env.development? || Rails.env.preview?)
   end
 
   def perform(user, phone_number)

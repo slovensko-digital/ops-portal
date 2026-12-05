@@ -1,4 +1,8 @@
 module ProfilesHelper
+  def rails_console_command
+    Rails.env.preview? ? "bin/preview console #{ENV["PREVIEW_ID"]} portal" : "bin/rails console"
+  end
+
   def preferred_localities_text(user)
     names = user.municipalities.pluck(:name) +
       user.municipality_districts.includes(:municipality).map { |district| "#{district.municipality.name} - #{district.name}" }
