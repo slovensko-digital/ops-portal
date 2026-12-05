@@ -1,0 +1,10 @@
+<% if Profiles::SendVerificationCodeJob.sms_skipped? %>
+  <div class="sms-warning prose">
+    <p><strong>V tomto prostredí sa SMS neposielajú.</strong></p>
+    <p><%= message %></p>
+    <p><%= console_message %></p>
+    <pre><code><%= Preview.enabled? ? "bin/preview console #{Preview.id} portal" : "bin/rails console" %>
+
+User.find(<%= user.id %>).phone_verification_code</code></pre>
+  </div>
+<% end %>
