@@ -181,7 +181,7 @@ is the epic [ops#1350](https://github.com/slovensko-digital/ops/issues/1350).
 
 | Event | Where it starts | Effect |
 |---|---|---|
-| Citizen registers (password / Google / Facebook) | Portal (Rodauth) | `User::Citizen`; email verify; onboarding; SMS phone verification (AWS) for full access. Without `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY`, `AWS_REGION` and `AWS_PINPOINT_PROTECT_CONFIGURATION_ID` (`SmsEnvironment`, usually a preview or a local setup) the job only generates the code, the phone and code forms say the code is created but no SMS will come and, locally or in a preview, how to read the code in the Rails console |
+| Citizen registers (password / Google / Facebook) | Portal (Rodauth) | `User::Citizen`; email verify; onboarding; SMS phone verification (AWS) for full access. Without `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY`, `AWS_REGION` and `AWS_PINPOINT_PROTECT_CONFIGURATION_ID` (`SendVerificationCodeJob.sms_configured?`, usually a preview or a local setup) the job only generates the code, the phone and code forms say the code is created but no SMS will come and, locally or in a preview, how to read the code in the Rails console |
 | Citizen's first issue | Portal → Triage | customer `ops-user-<id>`, role Portal User, `origin=portal` |
 | Citizen renames | Portal | `SyncUserUpdateToTriageJob` + `SyncUserUpdateToBackofficeJob` (all active tenants) |
 | Citizen closes account | Portal | `User#anonymize!` changes `firstname`, which fires the rename sync: the Triage customer becomes "Anonym …" with an empty last name (`zammad_api_client.rb:523-530`). Their articles in Triage (including the original description) stay |

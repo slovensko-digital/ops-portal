@@ -10,7 +10,7 @@
       <p><strong>Telefónne číslo sa použije len na toto overenie.</strong></p>
     </div>
 
-    <% if !SmsEnvironment.configured? %>
+    <% if !Profiles::SendVerificationCodeJob.sms_configured? %>
       <%= render "sms_warning", user: @user,
         message: "Po zadaní telefónneho čísla sa bezpečnostný kód vytvorí, ale SMS s ním vám nepríde.",
         console_message: "Kód následne získate cez Rails Console." %>

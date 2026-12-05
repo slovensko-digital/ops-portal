@@ -7,7 +7,7 @@
     <%= f.hidden_field :phone_verified, value: true %>
     <div class="form-other-con">
       <div class="form-description">Zadajte bezpečnostný kód z SMS správy, ktorý vám bol doručený na váš telefón.</div>
-      <% if !SmsEnvironment.configured? %>
+      <% if !Profiles::SendVerificationCodeJob.sms_configured? %>
         <%= render "sms_warning", user: @user,
           message: "Bezpečnostný kód sa vytvoril, ale SMS s ním vám nepríde.",
           console_message: "Kód získate cez Rails Console." %>

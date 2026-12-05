@@ -1,7 +1,7 @@
 require "test_helper"
 
 class Profiles::SendVerificationCodeJobTest < ActiveJob::TestCase
-  SMS_ENV = SmsEnvironment::REQUIRED_ENV.index_with { "value" }.merge("AWS_REGION" => "eu-central-1").freeze
+  SMS_ENV = Profiles::SendVerificationCodeJob::REQUIRED_ENV.index_with { "value" }.merge("AWS_REGION" => "eu-central-1").freeze
 
   setup do
     @user = users(:non_full_access)
@@ -30,6 +30,24 @@ class Profiles::SendVerificationCodeJobTest < ActiveJob::TestCase
     end
 
     assert_match(/\A\d{5}\z/, @user.reload.phone_verification_code)
+  end
+
+  test "SMS is configured when every required variable is set" do
+    with_env(SMS_ENV) do
+      assert Profiles::SendVerificationCodeJob.sms_configured?
+    end
+  end
+
+  test "SMS is not configured when a required variable is unset" do
+    with_env(SMS_ENV.merge("AWS_SECRET_ACCESS_KEY" => nil)) do
+      assert_not Profiles::SendVerificationCodeJob.sms_configured?
+    end
+  end
+
+  test "SMS is not configured when a required variable is blank" do
+    with_env(SMS_ENV.merge("AWS_REGION" => "")) do
+      assert_not Profiles::SendVerificationCodeJob.sms_configured?
+    end
   end
 
   private
