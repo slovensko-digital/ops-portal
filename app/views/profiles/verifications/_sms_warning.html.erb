@@ -1,10 +1,10 @@
-<div class="sms-warning prose">
-  <p><strong>V tomto prostredí sa SMS neposielajú.</strong></p>
-  <p><%= message %></p>
-  <% rails_console_command do |console_command| %>
+<% if Profiles::SendVerificationCodeJob.sms_skipped? %>
+  <div class="sms-warning prose">
+    <p><strong>V tomto prostredí sa SMS neposielajú.</strong></p>
+    <p><%= message %></p>
     <p><%= console_message %></p>
-    <pre><code><%= console_command %>
+    <pre><code><%= RailsConsole.command %>
 
 User.find(<%= user.id %>).phone_verification_code</code></pre>
-  <% end %>
-</div>
+  </div>
+<% end %>

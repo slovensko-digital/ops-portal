@@ -1,6 +1,8 @@
 require "application_system_test_case"
 
 class Profiles::VerificationsTest < ApplicationSystemTestCase
+  NO_SMS_ENV = Profiles::SendVerificationCodeJob::REQUIRED_ENV.index_with(nil).freeze
+
   test "logged in user can request verification code with phone number" do
     user = users(:non_full_access)
     login_as(user)
@@ -38,22 +40,26 @@ class Profiles::VerificationsTest < ApplicationSystemTestCase
       "Code attempts should be reset to 0 (record_phone_verification_attempt was called)"
   end
 
-  test "phone verification and code screens warn that no SMS is sent when SMS is not configured" do
-    login_as(users(:non_full_access))
+  test "phone verification and code screens show how to read the code in a preview without SMS configured" do
+    user = users(:non_full_access)
+    login_as(user)
 
-    Profiles::SendVerificationCodeJob.stub(:sms_configured?, false) do
+    with_env(NO_SMS_ENV.merge("PREVIEW_ID" => "p123")) do
       visit new_profile_verification_path
       assert_text "V tomto prostredí sa SMS neposielajú."
+      assert_text "bin/preview console p123 portal"
+      assert_text "User.find(#{user.id}).phone_verification_code"
 
       visit code_profile_verification_path
       assert_text "V tomto prostredí sa SMS neposielajú."
+      assert_text "bin/preview console p123 portal"
     end
   end
 
-  test "phone verification and code screens have no SMS warning when SMS is configured" do
+  test "phone verification and code screens have no SMS warning outside development and a preview" do
     login_as(users(:non_full_access))
 
-    Profiles::SendVerificationCodeJob.stub(:sms_configured?, true) do
+    with_env(NO_SMS_ENV.merge("PREVIEW_ID" => nil)) do
       visit new_profile_verification_path
       assert_selector "h1", text: "Overenie totožnosti"
       assert_no_text "V tomto prostredí sa SMS neposielajú."
