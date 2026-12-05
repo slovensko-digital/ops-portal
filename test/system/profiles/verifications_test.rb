@@ -18,7 +18,7 @@ class Profiles::VerificationsTest < ApplicationSystemTestCase
 
     fill_in "Telefónne číslo*", with: "+421123456789"
 
-    click_button "Vyžiadať bezpečnostný kód"
+    click_button "Vyžiadať overovací kód"
 
     assert_current_path code_profile_verification_path
 
