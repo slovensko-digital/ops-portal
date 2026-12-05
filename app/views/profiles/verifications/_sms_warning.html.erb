@@ -3,7 +3,7 @@
   <p><%= message %></p>
   <% console_command = rails_console_command %>
   <% if console_command %>
-    <p>Kód následne získate cez Rails Console.</p>
+    <p><%= console_message %></p>
     <pre><code><%= console_command %>
 
 User.find(<%= user.id %>).phone_verification_code</code></pre>

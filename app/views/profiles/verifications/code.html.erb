@@ -8,7 +8,9 @@
     <div class="form-other-con">
       <div class="form-description">Zadajte bezpečnostný kód z SMS správy, ktorý vám bol doručený na váš telefón.</div>
       <% if !SmsEnvironment.configured? %>
-        <%= render "sms_warning", user: @user, message: "Bezpečnostný kód sa vytvoril, ale SMS s ním vám nepríde." %>
+        <%= render "sms_warning", user: @user,
+          message: "Bezpečnostný kód sa vytvoril, ale SMS s ním vám nepríde.",
+          console_message: "Kód získate cez Rails Console." %>
       <% end %>
       <div class="form-items-con">
         <div class="form-item-wrapper">

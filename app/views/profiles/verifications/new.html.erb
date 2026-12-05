@@ -12,7 +12,8 @@
 
     <% if !SmsEnvironment.configured? %>
       <%= render "sms_warning", user: @user,
-        message: "Po zadaní telefónneho čísla sa bezpečnostný kód vytvorí, ale SMS s ním vám nepríde." %>
+        message: "Po zadaní telefónneho čísla sa bezpečnostný kód vytvorí, ale SMS s ním vám nepríde.",
+        console_message: "Kód následne získate cez Rails Console." %>
     <% end %>
 
     <div class="form-items-con">

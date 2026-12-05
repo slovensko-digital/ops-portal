@@ -78,6 +78,7 @@ class Profiles::VerificationsTest < ApplicationSystemTestCase
       assert_selector "h1", text: "Zadajte kód"
       assert_text "V tomto prostredí sa SMS neposielajú."
       assert_text "Bezpečnostný kód sa vytvoril, ale SMS s ním vám nepríde."
+      assert_text "Kód získate cez Rails Console."
       assert_selector "pre", text: "User.find(#{user.id}).phone_verification_code"
     end
   end
