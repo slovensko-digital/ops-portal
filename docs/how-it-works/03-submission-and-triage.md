@@ -110,8 +110,8 @@ published. The view lists what the wizard would not handle (a check without a
 title, an action other than `back` or `confirm`, a title twice), and the publish
 modal repeats it, but it does not stop publishing. **More Info** links a check
 to a published page of the CMS root category (`/<slug>`, the CMS may change it):
-the check modal picks any of them and opens it in a new
-tab, to see it is the right one. A check linking a page the CMS does not have is
+the check modal searches all of them by title or path and opens the picked one
+in a new tab, to see it is the right one. A check linking a page the CMS does not have is
 marked, and a warning above the page says some are. A text whose dictionary has
 a line the view does not understand (from an older version) cannot be edited:
 another version has to be restored or the changes discarded.

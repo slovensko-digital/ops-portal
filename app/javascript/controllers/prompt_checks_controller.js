@@ -18,7 +18,7 @@ const SEPARATOR = /^---[ \t]*$/
 // from this view (expected-checks-picker, checks).
 //
 // More Info links a check to a page of the CMS root category (pages, title and path). The dialog picks it
-// from any of them and opens it, to see it is the right one. The CMS may change the path of a page: a link it has no
+// from any of them with a search (page-picker, the outlet) and opens it, to see it is the right one. The CMS may change the path of a page: a link it has no
 // page for is marked on the check and warned about above the page (missingPagesWarning, the id of the
 // warning, it is with the page's flash messages), the dialog keeps it until another is picked.
 //
@@ -44,7 +44,7 @@ export default class extends Controller {
     "pageLink", "pageMissing"
   ]
   static values = { renameExpectedUrl: String, pages: Array, missingPagesWarning: String }
-  static outlets = ["expected-checks"]
+  static outlets = ["expected-checks", "page-picker"]
 
   connect() {
     this.render()
@@ -270,24 +270,10 @@ export default class extends Controller {
     return this.pagesValue.find(page => page.path === link)
   }
 
-  // The pages of the picker, with the check's link when it is not one of them (one the CMS has no page for),
-  // so saving keeps it.
-  #fillPages(link) {
-    const select = this.formTarget.elements.more_info
-    select.querySelector("option[data-kept]")?.remove()
-    if (![...select.options].some(option => option.value === link)) {
-      const page = this.#page(link)
-      const option = new Option(page ? `${page.title} (${link})` : `${link} (stránka sa nenašla)`, link)
-      option.dataset.kept = ""
-      select.add(option, 1)
-    }
-    select.value = link
-    this.pageChanged()
-  }
-
   #openDialog(title, check) {
     for (const field of FIELDS) this.formTarget.elements[field].value = check[field] ?? ""
-    this.#fillPages(check.more_info?.trim() ?? "")
+    this.pagePickerOutlet.load(check.more_info?.trim() ?? "")
+    this.pageChanged()
     this.editedTitle = check.title ?? null
     this.renameExpectedTarget.hidden = true
     this.renameExpectedBoxTarget.checked = true

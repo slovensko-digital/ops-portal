@@ -649,7 +649,7 @@ class Admin::PromptPlaygroundTest < ApplicationSystemTestCase
     # found, any page of the CMS can be picked
     within(check_row("Parkovanie")) { click_on "Upraviť" }
     within("dialog[open]") do
-      assert_select "Viac info", selected: "Kontakt (/kontakt)"
+      assert_field "Viac info", with: "Kontakt (/kontakt)"
       assert_no_text "Stránka sa v CMS nenašla"
       click_on "Zrušiť"
     end
@@ -663,13 +663,24 @@ class Admin::PromptPlaygroundTest < ApplicationSystemTestCase
 
     within(check_row("Vrak")) { click_on "Upraviť" }
     within("dialog[open]") do
-      # the published pages of the CMS root category, the link the CMS has no page for kept
-      assert_select "Viac info", selected: "/podnet-tykajuci-sa-vraku (stránka sa nenašla)",
-                                 options: [ "bez odkazu", "/podnet-tykajuci-sa-vraku (stránka sa nenašla)",
-                                            "Kontakt (/kontakt)", "Podnet týkajúci sa nesprávneho parkovania (#{parking})" ]
+      assert_field "Viac info", with: "/podnet-tykajuci-sa-vraku (stránka sa nenašla)"
       assert_text "Stránka sa v CMS nenašla, možno sa zmenila jej adresa."
 
-      select "Podnet týkajúci sa nesprávneho parkovania (#{parking})", from: "Viac info"
+      # the published pages of the CMS root category, the link the CMS has no page for kept
+      find_field("Viac info").click
+      assert_equal [ "bez odkazu", "stránka sa nenašla /podnet-tykajuci-sa-vraku", "Kontakt /kontakt",
+                     "Podnet týkajúci sa nesprávneho parkovania #{parking}" ],
+                   all("#page_options [role=option]").map { it.text.squish }
+      # a search by title, without diacritics; Escape closes the list, the modal and the page stay
+      fill_in "Viac info", with: "nespravne"
+      assert_selector "#page_options [role=option]", count: 1
+      find_field("Viac info").send_keys(:escape)
+      assert_no_selector "#page_options:popover-open"
+      assert_field "Viac info", with: "/podnet-tykajuci-sa-vraku (stránka sa nenašla)"
+
+      fill_in "Viac info", with: "parkovania"
+      find_field("Viac info").send_keys(:enter)
+      assert_field "Viac info", with: "Podnet týkajúci sa nesprávneho parkovania (#{parking})"
       assert_no_text "Stránka sa v CMS nenašla"
       cms_page = window_opened_by { click_on "Otvoriť stránku" }
       within_window(cms_page) { assert_text "Nesprávne parkovanie nahláste obecnej polícii." }

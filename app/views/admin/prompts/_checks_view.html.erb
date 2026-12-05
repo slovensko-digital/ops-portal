@@ -50,10 +50,22 @@
     <%= f.text_area :info, id: "check_info", rows: 8 %>
 
     <%= f.label :more_info, "Viac info", for: "check_more_info" %>
-    <%# the pages of the CMS, prompt-checks #fillPages adds the check's link when the CMS has no page for it, to keep it %>
+    <%# the pages of the CMS, a search like the expected checks of a test case (page-picker) %>
     <div class="page-picker">
-      <%= f.select :more_info, [ [ "bez odkazu", "" ] ] + @cms_pages.map { [ "#{it[:title]} (#{it[:path]})", it[:path] ] }, {},
-                   id: "check_more_info", data: { action: "prompt-checks#pageChanged" } %>
+      <%= tag.div class: "check-picker", id: "check_page_picker", data: {
+            controller: "page-picker", page_picker_pages_value: @cms_pages.to_json,
+            action: "page-picker:change->prompt-checks#pageChanged resize@window->page-picker#place"
+          } do %>
+        <%= f.hidden_field :more_info, id: nil, data: { page_picker_target: "value" } %>
+        <div class="check-picker-field" data-page-picker-target="field">
+          <%= text_field_tag nil, nil, id: "check_more_info", autocomplete: "off", role: "combobox",
+                             aria: { autocomplete: "list", expanded: false, controls: "page_options" },
+                             data: { page_picker_target: "search",
+                                     action: "focus->page-picker#open click->page-picker#open input->page-picker#filter keydown->page-picker#key blur->page-picker#close" } %>
+        </div>
+        <ul id="page_options" class="check-picker-list" role="listbox" aria-label="Stránky z CMS" popover="manual"
+            data-page-picker-target="options" data-action="mousedown->page-picker#keepFocus"></ul>
+      <% end %>
       <a target="_blank" rel="noopener" data-prompt-checks-target="pageLink" hidden><%= lucide_icon("external-link") %> Otvoriť stránku</a>
     </div>
     <p class="flash flash-alert" data-prompt-checks-target="pageMissing" hidden>Stránka sa v CMS nenašla, možno sa zmenila jej adresa. Vyberte inú.</p>

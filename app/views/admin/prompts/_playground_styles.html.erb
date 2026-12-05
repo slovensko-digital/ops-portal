@@ -50,7 +50,11 @@
   .check-link { display: flex; align-items: center; gap: 4px; }
   .check-link[hidden], .check-link [hidden] { display: none; }
   .page-picker { display: flex; align-items: center; gap: 12px; }
-  .page-picker select { flex: 1; min-width: 0; }
+  .page-picker .check-picker { flex: 1; min-width: 0; }
+  .page-picker .check-picker-field { anchor-name: --page-picker; }
+  .page-picker-path { color: #666; font-size: 12px; }
+  #page_options [aria-selected=true] .check-picker-title { font-weight: 600; }
+  #page_options .missing .check-picker-title { color: #cf222e; }
   .page-picker a { display: inline-flex; align-items: center; gap: 4px; white-space: nowrap; }
   .page-picker a[hidden] { display: none; }
   #check_fields .flash { margin: 6px 0 0; }
@@ -171,6 +175,7 @@
   .check-picker-list { position: fixed; inset: auto; max-height: 240px; overflow-y: auto; margin: 0; padding: 4px 0; list-style: none; border: 1px solid #ddd; border-radius: 4px; background: #fff; box-shadow: 0 4px 12px rgba(0, 0, 0, .15); }
   @supports (anchor-name: --a) {
     .check-picker-list { position-anchor: --expected-checks; top: anchor(bottom); left: anchor(left); width: anchor-size(width); margin-top: 2px; position-try-fallbacks: flip-block; }
+    #page_options { position-anchor: --page-picker; }
   }
   .check-picker-option { display: flex; align-items: center; gap: 8px; padding: 4px 10px; cursor: pointer; }
   .check-picker-option:hover, .check-picker-option.active { background: #eef5fc; }
