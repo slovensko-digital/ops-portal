@@ -12,14 +12,14 @@
 
     <% if !SmsEnvironment.configured? %>
       <div class="identity-warning prose">
-        <p><strong>V tomto prostredí sa SMS neposielajú.</strong> Po zadaní telefónneho čísla sa bezpečnostný kód
-        vytvorí, ale SMS s ním vám nepríde.</p>
+        <p><strong>V tomto prostredí sa SMS neposielajú.</strong></p>
+        <p>Po zadaní telefónneho čísla sa bezpečnostný kód vytvorí, ale SMS s ním vám nepríde.</p>
         <% console_command = rails_console_command %>
         <% if console_command %>
-          <p>Kód potom zistíte v Rails konzole. Spustite ju príkazom
-          <code><%= console_command %></code>
-          a zadajte v nej
-          <code>User.find(<%= @user.id %>).phone_verification_code</code></p>
+          <p>Kód následne získate cez Rails Console.</p>
+          <pre><code><%= console_command %>
+
+User.find(<%= @user.id %>).phone_verification_code</code></pre>
         <% end %>
       </div>
     <% end %>

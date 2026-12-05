@@ -62,9 +62,9 @@ class Profiles::VerificationsTest < ApplicationSystemTestCase
     with_env(SMS_ENV.merge("AWS_ACCESS_KEY_ID" => nil, "PREVIEW_ID" => "p123")) do
       visit new_profile_verification_path
 
-      assert_text "Kód potom zistíte v Rails konzole."
-      assert_selector "code", text: "bin/preview console p123 portal"
-      assert_selector "code", text: "User.find(#{user.id}).phone_verification_code"
+      assert_text "Kód následne získate cez Rails Console."
+      assert_selector "pre", text: "bin/preview console p123 portal"
+      assert_selector "pre", text: "User.find(#{user.id}).phone_verification_code"
     end
   end
 

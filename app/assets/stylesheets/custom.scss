@@ -483,13 +483,12 @@ section.identity .identity-warning {
     padding: 16px 20px;
 }
 
-section.identity .identity-warning code {
+section.identity .identity-warning pre {
     background-color: rgba(255, 255, 255, 0.6);
     border-radius: 6px;
-    display: block;
     font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
     font-size: 13px;
-    margin: 6px 0;
     overflow-wrap: anywhere;
-    padding: 6px 10px;
+    padding: 8px 10px;
+    white-space: pre-wrap;
 }
