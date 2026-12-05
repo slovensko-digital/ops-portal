@@ -19,7 +19,7 @@ class Profiles::SendVerificationCodeJob < ApplicationJob
   end
 
   def self.sms_skipped?
-    !sms_configured? && (Rails.env.development? || Rails.env.preview?)
+    !sms_configured? && (Rails.env.development? || Preview.enabled?)
   end
 
   def perform(user, phone_number)
