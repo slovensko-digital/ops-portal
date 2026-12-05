@@ -11,6 +11,7 @@ require "minitest/autorun"
 require "webmock/minitest"
 require_relative "support/municipality_boundary_test_helper"
 require_relative "support/test_timings"
+require_relative "test_helpers/env_helper"
 
 Minitest.load_plugins
 WebMock.disable_net_connect!(allow_localhost: true)
@@ -18,6 +19,7 @@ WebMock.disable_net_connect!(allow_localhost: true)
 module ActiveSupport
   class TestCase
     include MunicipalityBoundaryTestHelper
+    include EnvHelper
 
     # PostGIS does not handle process forking well and can cause segfaults
     # in the pg gem when running tests in parallel. Disable parallelization

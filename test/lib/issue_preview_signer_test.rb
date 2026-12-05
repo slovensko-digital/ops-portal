@@ -32,14 +32,4 @@ class IssuePreviewSignerTest < ActiveSupport::TestCase
       assert_not IssuePreviewSigner.valid?(issue, token)
     end
   end
-
-  private
-
-  def with_env(vars)
-    original = vars.keys.index_with { |k| ENV[k] }
-    vars.each { |k, v| ENV[k] = v }
-    yield
-  ensure
-    original.each { |k, v| ENV[k] = v }
-  end
 end
