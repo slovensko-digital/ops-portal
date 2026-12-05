@@ -166,6 +166,8 @@ bin/preview reconnect                      # the environments answer 502 after k
 
 `logs` and `console` need the app. It runs the script of your checkout on the server, the environment keeps running what its workflow copied there.
 
+A preview sends no SMS. The phone verification forms tell how to read the code in the portal's `console`.
+
 ## On your computer
 
 The same stack starts on your own Docker (`PREVIEW_PROXY=none`, otherwise `bin/preview` goes to the server), without
