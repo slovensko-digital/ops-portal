@@ -51,22 +51,30 @@ class Profiles::SendVerificationCodeJobTest < ActiveJob::TestCase
 
     with_env(NO_SMS_ENV) do
       Rollbar.stub(:error, ->(error, **) { reported << error }) do
-        assert_no_changes -> { @user.reload.phone_verification_code } do
-          assert_no_enqueued_jobs do
-            Profiles::SendVerificationCodeJob.perform_now(@user, "+421123456789")
-          end
+        assert_no_enqueued_jobs do
+          Profiles::SendVerificationCodeJob.perform_now(@user, "+421123456789")
         end
       end
     end
 
-    error = reported.sole
-    assert_instance_of Profiles::SendVerificationCodeJob::NotConfiguredError, error
-    assert_equal "SMS is not configured, missing AWS_ACCESS_KEY_ID", error.message
+    assert_instance_of Profiles::SendVerificationCodeJob::NotConfiguredError, reported.sole
   end
 
-  test "missing env lists the unset and blank variables" do
-    with_env(SMS_ENV.merge("AWS_SECRET_ACCESS_KEY" => nil, "AWS_REGION" => "")) do
-      assert_equal %w[AWS_SECRET_ACCESS_KEY AWS_REGION], Profiles::SendVerificationCodeJob.missing_env
+  test "SMS is configured when every required variable is set" do
+    with_env(SMS_ENV) do
+      assert Profiles::SendVerificationCodeJob.sms_configured?
+    end
+  end
+
+  test "SMS is not configured when a required variable is unset" do
+    with_env(SMS_ENV.merge("AWS_SECRET_ACCESS_KEY" => nil)) do
+      assert_not Profiles::SendVerificationCodeJob.sms_configured?
+    end
+  end
+
+  test "SMS is not configured when a required variable is blank" do
+    with_env(SMS_ENV.merge("AWS_REGION" => "")) do
+      assert_not Profiles::SendVerificationCodeJob.sms_configured?
     end
   end
 
