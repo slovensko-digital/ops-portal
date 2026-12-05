@@ -18,8 +18,6 @@ class Profiles::SendVerificationCodeJob < ApplicationJob
     REQUIRED_ENV.all? { |name| ENV[name].present? }
   end
 
-  # Locally and in a preview without SMS configured the job only creates the code,
-  # the user reads it in the Rails console.
   def self.sms_skipped?
     !sms_configured? && (Rails.env.development? || Rails.env.preview?)
   end

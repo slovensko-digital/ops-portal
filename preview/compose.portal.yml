@@ -20,7 +20,7 @@ x-portal: &portal
     - env
   environment: &portal-environment
     RAILS_ENV: production
-    # Rails.env.preview?; the phone verification form shows the bin/preview command that reads the code, SMS is not sent from a preview
+    # makes Rails.env.preview? true
     PREVIEW_ID: ${PREVIEW_ID:?}
     # db:prepare in portal-web creates the database and seeds the sample data, as bin/ops does locally
     SEED_SAMPLE_DATA: 1
