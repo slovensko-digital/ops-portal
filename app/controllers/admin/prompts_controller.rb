@@ -19,7 +19,7 @@ class Admin::PromptsController < ApplicationController
     @models = available_models if @prompt.testable?
     @test_cases = @prompt.test_cases
     @versions = @prompt.versions.includes(:author, last_publication: :published_by).limit(VERSIONS_SHOWN)
-    # the pages a check of generatechecks may link to as More Info, the picker offers those about a kind of issue
+    # the pages a check of generatechecks may link to as More Info
     @cms_pages = Cms::Page.in_root.order(:title).pluck(:title, :slug).map { |title, slug| { title:, path: "/#{slug}" } } if @prompt.checks_editor?
   end
 

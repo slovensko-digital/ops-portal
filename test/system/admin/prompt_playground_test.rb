@@ -646,7 +646,7 @@ class Admin::PromptPlaygroundTest < ApplicationSystemTestCase
       assert_link "/kontakt", href: "/kontakt"
       assert_no_text "stránka sa v CMS nenašla"
     end
-    # found, the picker keeps it
+    # found, any page of the CMS can be picked
     within(check_row("Parkovanie")) { click_on "Upraviť" }
     within("dialog[open]") do
       assert_select "Viac info", selected: "Kontakt (/kontakt)"
@@ -663,10 +663,10 @@ class Admin::PromptPlaygroundTest < ApplicationSystemTestCase
 
     within(check_row("Vrak")) { click_on "Upraviť" }
     within("dialog[open]") do
-      # the published pages of the CMS root category about a kind of issue, the link the CMS has no page for kept
+      # the published pages of the CMS root category, the link the CMS has no page for kept
       assert_select "Viac info", selected: "/podnet-tykajuci-sa-vraku (stránka sa nenašla)",
                                  options: [ "bez odkazu", "/podnet-tykajuci-sa-vraku (stránka sa nenašla)",
-                                            "Podnet týkajúci sa nesprávneho parkovania (#{parking})" ]
+                                            "Kontakt (/kontakt)", "Podnet týkajúci sa nesprávneho parkovania (#{parking})" ]
       assert_text "Stránka sa v CMS nenašla, možno sa zmenila jej adresa."
 
       select "Podnet týkajúci sa nesprávneho parkovania (#{parking})", from: "Viac info"

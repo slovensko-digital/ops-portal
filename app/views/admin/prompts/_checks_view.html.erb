@@ -50,9 +50,9 @@
     <%= f.text_area :info, id: "check_info", rows: 8 %>
 
     <%= f.label :more_info, "Viac info", for: "check_more_info" %>
-    <%# the pages about a kind of issue, prompt-checks #fillPages adds the check's link when it is another one, to keep it %>
+    <%# the pages of the CMS, prompt-checks #fillPages adds the check's link when the CMS has no page for it, to keep it %>
     <div class="page-picker">
-      <%= f.select :more_info, [ [ "bez odkazu", "" ] ] + @cms_pages.select { it[:title].start_with?("Podnet") }.map { [ "#{it[:title]} (#{it[:path]})", it[:path] ] }, {},
+      <%= f.select :more_info, [ [ "bez odkazu", "" ] ] + @cms_pages.map { [ "#{it[:title]} (#{it[:path]})", it[:path] ] }, {},
                    id: "check_more_info", data: { action: "prompt-checks#pageChanged" } %>
       <a target="_blank" rel="noopener" data-prompt-checks-target="pageLink" hidden><%= lucide_icon("external-link") %> Otvoriť stránku</a>
     </div>

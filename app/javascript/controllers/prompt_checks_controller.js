@@ -18,7 +18,7 @@ const SEPARATOR = /^---[ \t]*$/
 // from this view (expected-checks-picker, checks).
 //
 // More Info links a check to a page of the CMS root category (pages, title and path). The dialog picks it
-// from those about a kind of issue (titled Podnet…) and opens it, to see it is the right one. The CMS may change the path of a page: a link it has no
+// from any of them and opens it, to see it is the right one. The CMS may change the path of a page: a link it has no
 // page for is marked on the check and warned about above the page (missingPagesWarning, the id of the
 // warning, it is with the page's flash messages), the dialog keeps it until another is picked.
 //
@@ -270,8 +270,8 @@ export default class extends Controller {
     return this.pagesValue.find(page => page.path === link)
   }
 
-  // The pages of the picker, with the check's link when it is not one of them (another page, or one the CMS
-  // has no page for), so saving keeps it.
+  // The pages of the picker, with the check's link when it is not one of them (one the CMS has no page for),
+  // so saving keeps it.
   #fillPages(link) {
     const select = this.formTarget.elements.more_info
     select.querySelector("option[data-kept]")?.remove()
