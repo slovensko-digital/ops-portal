@@ -1,0 +1,11 @@
+<div class="sms-warning prose">
+  <p><strong>V tomto prostredí sa SMS neposielajú.</strong></p>
+  <p><%= message %></p>
+  <% console_command = rails_console_command %>
+  <% if console_command %>
+    <p>Kód následne získate cez Rails Console.</p>
+    <pre><code><%= console_command %>
+
+User.find(<%= user.id %>).phone_verification_code</code></pre>
+  <% end %>
+</div>

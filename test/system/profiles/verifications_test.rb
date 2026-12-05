@@ -68,6 +68,20 @@ class Profiles::VerificationsTest < ApplicationSystemTestCase
     end
   end
 
+  test "code form in a preview tells how to read the code in the rails console when SMS is not configured" do
+    user = users(:non_full_access)
+    login_as(user)
+
+    with_env(SMS_ENV.merge("AWS_ACCESS_KEY_ID" => nil, "PREVIEW_ID" => "p123")) do
+      visit code_profile_verification_path
+
+      assert_selector "h1", text: "Zadajte kód"
+      assert_text "V tomto prostredí sa SMS neposielajú."
+      assert_text "Bezpečnostný kód sa vytvoril, ale SMS s ním vám nepríde."
+      assert_selector "pre", text: "User.find(#{user.id}).phone_verification_code"
+    end
+  end
+
   test "phone verification form has no SMS warning when SMS is configured" do
     login_as(users(:non_full_access))
 

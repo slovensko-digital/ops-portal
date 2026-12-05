@@ -477,13 +477,13 @@ turbo-frame[autoscroll] > :first-child {
   pointer-events: none;
 }
 
-section.identity .identity-warning {
+.sms-warning {
     background-color: #ffd2e6;
     border-radius: 15px;
     padding: 16px 20px;
 }
 
-section.identity .identity-warning pre {
+.sms-warning pre {
     background-color: rgba(255, 255, 255, 0.6);
     border-radius: 6px;
     font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
