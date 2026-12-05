@@ -14,10 +14,12 @@
   #test_case_fields label:first-of-type { margin-top: 0; }
   .test-cases-header .summary { margin: 0 0 4px; }
   .test-cases-header .summary:empty { display: none; }
-  .info-note { position: relative; }
-  .info-note summary { display: flex; padding: 4px; color: #666; cursor: pointer; list-style: none; }
-  .info-note summary::-webkit-details-marker { display: none; }
-  .info-note p { position: absolute; z-index: 3; top: 100%; right: 0; width: 320px; margin: 4px 0 0; padding: 8px 10px; border: 1px solid #ddd; border-radius: 4px; background: #fff; box-shadow: 0 4px 12px rgba(0, 0, 0, .1); }
+  /* a native popover: closes on a click elsewhere or Esc; anchored under the icon, centered without anchor positioning */
+  button.info-note { display: flex; padding: 4px; border: 0; background: none; color: #666; cursor: pointer; anchor-name: --price-info; }
+  .info-note-popover { width: 320px; margin: 0; padding: 8px 10px; border: 1px solid #ddd; border-radius: 4px; background: #fff; box-shadow: 0 4px 12px rgba(0, 0, 0, .1); }
+  @supports (anchor-name: --a) {
+    .info-note-popover { position-anchor: --price-info; inset: auto; top: anchor(bottom); right: anchor(right); margin-top: 4px; position-try-fallbacks: flip-block, flip-inline; }
+  }
   .toolbar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; margin-bottom: 10px; }
   .toolbar label { display: inline-flex; align-items: center; gap: 6px; margin: 0; }
   .summary { font-weight: 600; }

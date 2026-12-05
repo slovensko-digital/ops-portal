@@ -199,10 +199,8 @@
             <%= select_tag :model, gemini_model_options(@models),
                            data: { prompt_playground_target: "model", action: "prompt-playground#saveModel" } %>
           </label>
-          <details class="info-note">
-            <summary title="O cenách" aria-label="O cenách"><%= lucide_icon("info") %></summary>
-            <p class="hint">Ceny sú za 1M tokenov vstupu / výstupu (výstup vrátane premýšľania) podľa <%= link_to "cenníka Gemini API", "https://ai.google.dev/gemini-api/docs/pricing", target: "_blank", rel: "noopener" %>, uložené v config/gemini_prices.yml.</p>
-          </details>
+          <button type="button" class="info-note" popovertarget="price_info" title="O cenách" aria-label="O cenách"><%= lucide_icon("info") %></button>
+          <p id="price_info" class="hint info-note-popover" popover>Ceny sú za 1M tokenov vstupu / výstupu (výstup vrátane premýšľania) podľa <%= link_to "cenníka Gemini API", "https://ai.google.dev/gemini-api/docs/pricing", target: "_blank", rel: "noopener" %>, uložené v config/gemini_prices.yml.</p>
         </div>
         <p class="summary" data-prompt-playground-target="summary"></p>
         <p class="hint"><%= prompt_test_case_rule(@prompt) %></p>
