@@ -18,7 +18,7 @@ class Profiles::VerificationsTest < ApplicationSystemTestCase
 
     fill_in "Telefónne číslo*", with: "+421123456789"
 
-    click_button "Vyžiadať bezpečnostný kód"
+    click_button "Vyžiadať overovací kód"
 
     assert_current_path code_profile_verification_path
 
@@ -53,6 +53,21 @@ class Profiles::VerificationsTest < ApplicationSystemTestCase
       visit code_profile_verification_path
       assert_text "V tomto prostredí sa SMS neposielajú."
       assert_text "bin/preview console p123 portal"
+    end
+  end
+
+  test "user can close the SMS warning to see the screen as it is in production" do
+    login_as(users(:non_full_access))
+
+    with_env(NO_SMS_ENV.merge("PREVIEW_ID" => "p123")) do
+      visit new_profile_verification_path
+      assert_text "V tomto prostredí sa SMS neposielajú."
+
+      click_button "Zavrieť upozornenie"
+
+      assert_no_text "V tomto prostredí sa SMS neposielajú."
+      assert_selector "h1", text: "Overenie totožnosti"
+      assert_field "Telefónne číslo*"
     end
   end
 

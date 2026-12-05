@@ -6,12 +6,12 @@
   <%= form_with model: @user, scope: :user, url: profile_verification_path, class: "form-other-con" do |f| %>
     <div class="form-description prose">
       <p>Aby ste mohli využívať všetky funkcie portálu Odkaz pre starostu, je potrebné overiť váš účet pomocou
-      bezpečnostného kódu, ktorý bude zaslaný na váš telefón.</p>
+      overovacieho kódu, ktorý bude zaslaný na váš telefón.</p>
       <p><strong>Telefónne číslo sa použije len na toto overenie.</strong></p>
     </div>
 
     <%= render "sms_warning", user: @user,
-      message: "Po zadaní telefónneho čísla sa bezpečnostný kód vytvorí, ale SMS s ním vám nepríde.",
+      message: "Po zadaní telefónneho čísla sa overovací kód vytvorí, ale SMS s ním vám nepríde.",
       console_message: "Kód následne získate cez Rails Console." %>
 
     <div class="form-items-con">
@@ -25,6 +25,6 @@
       </div>
     </div>
 
-    <%= f.submit "Vyžiadať bezpečnostný kód", class: "button" %>
+    <%= f.submit "Vyžiadať overovací kód", class: "button" %>
   <% end %>
 </section>

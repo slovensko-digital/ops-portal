@@ -140,7 +140,7 @@ sk:
         lastname: Priezvisko
         terms_of_service: S pravidlami používania
         phone_verification_number: "Telefónne číslo"
-        phone_verification_code_confirmation: "Bezpečnostný kód"
+        phone_verification_code_confirmation: "Overovací kód"
         phone_verification_attempts: "Povolený počet pokusov na overenie"
         phone_verification_code_attempts: "Povolený počet pokusov na overenie"
         birth_year: "Rok narodenia"
