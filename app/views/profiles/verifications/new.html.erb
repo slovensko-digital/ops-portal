@@ -13,6 +13,11 @@
     <% if !SmsEnvironment.configured? %>
       <div class="identity-warning prose">
         <p><strong>V tomto prostredí sa SMS neposielajú.</strong> Bezpečnostný kód vám nepríde.</p>
+        <% command = verification_code_command(@user) %>
+        <% if command %>
+          <p>Po vyžiadaní kódu ho zistíte takto:</p>
+          <pre><code><%= command %></code></pre>
+        <% end %>
       </div>
     <% end %>
 

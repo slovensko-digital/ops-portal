@@ -4,6 +4,8 @@ class Profiles::SendVerificationCodeJob < ApplicationJob
 
   def perform(user, phone_number)
     user.regenerate_phone_verification_code!
+    return if !SmsEnvironment.configured?
+
     client = Aws::PinpointSMSVoiceV2::Client.new
     client.send_text_message(
       {

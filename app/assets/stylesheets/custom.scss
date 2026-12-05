@@ -482,3 +482,8 @@ section.identity .identity-warning {
     border-radius: 15px;
     padding: 16px 20px;
 }
+
+section.identity .identity-warning pre {
+    white-space: pre-wrap;
+    word-break: break-all;
+}

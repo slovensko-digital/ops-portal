@@ -1,4 +1,12 @@
 module ProfilesHelper
+  def verification_code_command(user)
+    if Rails.env.development?
+      "bin/rails runner 'puts User.find(#{user.id}).phone_verification_code'"
+    elsif ENV["PREVIEW_ID"].present?
+      "bin/preview console #{ENV["PREVIEW_ID"]} portal\nUser.find(#{user.id}).phone_verification_code"
+    end
+  end
+
   def preferred_localities_text(user)
     names = user.municipalities.pluck(:name) +
       user.municipality_districts.includes(:municipality).map { |district| "#{district.municipality.name} - #{district.name}" }
