@@ -1,9 +1,9 @@
 module ProfilesHelper
-  def verification_code_command(user)
+  def rails_console_command
     if Rails.env.development?
-      "bin/rails runner 'puts User.find(#{user.id}).phone_verification_code'"
+      "bin/rails console"
     elsif ENV["PREVIEW_ID"].present?
-      "bin/preview console #{ENV["PREVIEW_ID"]} portal\nUser.find(#{user.id}).phone_verification_code"
+      "bin/preview console #{ENV["PREVIEW_ID"]} portal"
     end
   end
 

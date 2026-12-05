@@ -1,27 +1,21 @@
 require "test_helper"
 
 class ProfilesHelperTest < ActionView::TestCase
-  setup do
-    @user = users(:non_full_access)
-  end
-
-  test "verification code command reads the code with rails runner in development" do
+  test "rails console command in development" do
     Rails.stub(:env, ActiveSupport::EnvironmentInquirer.new("development")) do
-      assert_equal "bin/rails runner 'puts User.find(#{@user.id}).phone_verification_code'",
-        verification_code_command(@user)
+      assert_equal "bin/rails console", rails_console_command
     end
   end
 
-  test "verification code command reads the code in the preview's console" do
+  test "rails console command in a preview" do
     with_env("PREVIEW_ID" => "p123") do
-      assert_equal "bin/preview console p123 portal\nUser.find(#{@user.id}).phone_verification_code",
-        verification_code_command(@user)
+      assert_equal "bin/preview console p123 portal", rails_console_command
     end
   end
 
-  test "verification code command is not shown elsewhere" do
+  test "no rails console command elsewhere" do
     with_env("PREVIEW_ID" => nil) do
-      assert_nil verification_code_command(@user)
+      assert_nil rails_console_command
     end
   end
 

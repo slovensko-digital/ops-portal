@@ -166,7 +166,7 @@ bin/preview reconnect                      # the environments answer 502 after k
 
 `logs` and `console` need the app. It runs the script of your checkout on the server, the environment keeps running what its workflow copied there.
 
-A preview sends no SMS. The phone verification form shows the `console` command that reads the code.
+A preview sends no SMS. The phone verification form tells how to read the code in the portal's `console`.
 
 ## On your computer
 

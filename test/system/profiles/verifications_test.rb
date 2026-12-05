@@ -55,16 +55,16 @@ class Profiles::VerificationsTest < ApplicationSystemTestCase
     end
   end
 
-  test "phone verification form in a preview tells how to read the code when SMS is not configured" do
+  test "phone verification form in a preview tells how to read the code in the rails console when SMS is not configured" do
     user = users(:non_full_access)
     login_as(user)
 
     with_env(SMS_ENV.merge("AWS_ACCESS_KEY_ID" => nil, "PREVIEW_ID" => "p123")) do
       visit new_profile_verification_path
 
-      assert_text "Po vyžiadaní kódu ho zistíte takto:"
-      assert_text "bin/preview console p123 portal"
-      assert_text "User.find(#{user.id}).phone_verification_code"
+      assert_text "Kód potom zistíte v Rails konzole."
+      assert_selector "code", text: "bin/preview console p123 portal"
+      assert_selector "code", text: "User.find(#{user.id}).phone_verification_code"
     end
   end
 
