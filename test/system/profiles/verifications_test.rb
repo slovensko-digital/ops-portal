@@ -56,6 +56,21 @@ class Profiles::VerificationsTest < ApplicationSystemTestCase
     end
   end
 
+  test "user can close the SMS warning to see the screen as it is in production" do
+    login_as(users(:non_full_access))
+
+    with_env(NO_SMS_ENV.merge("PREVIEW_ID" => "p123")) do
+      visit new_profile_verification_path
+      assert_text "V tomto prostredí sa SMS neposielajú."
+
+      click_button "Zavrieť upozornenie"
+
+      assert_no_text "V tomto prostredí sa SMS neposielajú."
+      assert_selector "h1", text: "Overenie totožnosti"
+      assert_field "Telefónne číslo*"
+    end
+  end
+
   test "phone verification and code screens have no SMS warning outside development and a preview" do
     login_as(users(:non_full_access))
 

@@ -1,5 +1,10 @@
 <% if Profiles::SendVerificationCodeJob.sms_skipped? %>
-  <div class="sms-warning prose">
+  <div class="sms-warning prose" data-controller="removable" data-removable-target="removable">
+    <%= button_tag type: "button", class: "sms-warning-close", title: "Zavrieť upozornenie", data: { action: "click->removable#remove" } do %>
+      <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 38 38" aria-hidden="true">
+        <polygon points="27.71 11.71 26.29 10.29 19 17.59 11.71 10.29 10.29 11.71 17.59 19 10.29 26.29 11.71 27.71 19 20.41 26.29 27.71 27.71 26.29 20.41 19 27.71 11.71"/>
+      </svg>
+    <% end %>
     <p><strong>V tomto prostredí sa SMS neposielajú.</strong></p>
     <p><%= message %></p>
     <p><%= console_message %></p>
