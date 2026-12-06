@@ -65,7 +65,7 @@ class Api::V1::Opsi::IssuesControllerTest < ActionDispatch::IntegrationTest
     assert_not_includes response.body, issue.author.email
   end
 
-  test "lists the activities with their state and the start of their text" do
+  test "lists the activities with their state and without their text" do
     issue = issues(:sent_to_responsible)
     long = "Chodník je stále rozbitý, " * 10
     comment = Issues::UserComment.create!(text: long, user_author: users(:one), ai_evaluation: {}, activity: issue.comment_activities.create!)
@@ -88,8 +88,7 @@ class Api::V1::Opsi::IssuesControllerTest < ActionDispatch::IntegrationTest
 
     assert_equal "user_comment", activities[comment.activity_id]["kind"]
     assert_equal({ "type" => "user", "id" => users(:one).id }, activities[comment.activity_id]["author"])
-    assert_equal long.squish.first(100), activities[comment.activity_id]["text"]
-    assert_equal long.squish.length, activities[comment.activity_id]["text_length"]
+    assert_empty activities[comment.activity_id].keys & %w[text text_length]
     assert_equal true, activities[comment.activity_id]["public"]
     assert_nil activities[comment.activity_id]["triage_identifier"]
 
@@ -101,6 +100,7 @@ class Api::V1::Opsi::IssuesControllerTest < ActionDispatch::IntegrationTest
 
     assert_equal "update", activities[update.activity_id]["kind"]
     assert_equal [ "pending", false, true, false ], activities[update.activity_id].values_at("verification_status", "published", "resolves_issue", "public")
+    [ "Chodník je stále rozbitý", "Nevhodný komentár", "Opravíme na jar.", "Už je opravené." ].each { |text| assert_not_includes response.body, text }
   end
 
   test "lists a referral, a private comment and a legacy communication" do
@@ -119,8 +119,8 @@ class Api::V1::Opsi::IssuesControllerTest < ActionDispatch::IntegrationTest
     activities = response.parsed_body["activities"].index_by { |a| a["id"] }
     assert_equal [ "responsible_subject_change", "reassignment", "BVS" ], activities[change.activity_id].values_at("kind", "change_type", "responsible_subject")
     assert_equal [ "user_private_comment", false ], activities[private_comment.activity_id].values_at("kind", "public")
-    assert_equal [ "legacy_agent_internal_communication", nil, nil ], activities[legacy.activity_id].values_at("kind", "text", "author")
-    assert_not_includes response.body, "Interná správa"
+    assert_equal [ "legacy_agent_internal_communication", nil ], activities[legacy.activity_id].values_at("kind", "author")
+    [ "Patrí to BVS.", "Doplnenie", "Interná správa" ].each { |text| assert_not_includes response.body, text }
   end
 
   test "activities leave out the author's name and email" do

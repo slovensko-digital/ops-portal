@@ -1,9 +1,7 @@
 # One activity of an issue as Opsi's API shows it (Api::V1::Opsi::IssuesController): who wrote it
-# (only the kind of author and an id, never a name), when, the start of its text and its state, so
-# the team can tell why a comment or an update is or is not on the portal. No emails or attachments.
+# (only the kind of author and an id, never a name), when and its state, so the team can tell why a
+# comment or an update is or is not on the portal. No text, emails or attachments.
 class OpsiActivityPresenter
-  TEXT_PREVIEW_LENGTH = 100
-
   # The activities of an issue, oldest first, with the names of the responsible subjects a referral
   # passed it to loaded at once.
   def self.for_issue(issue)
@@ -47,17 +45,6 @@ class OpsiActivityPresenter
     elsif (user_id = object.try(:user_author_id) || object.try(:author_id))
       { type: "user", id: user_id }
     end
-  end
-
-  # Legacy communications were internal (agents and responsible subjects): no text.
-  def text
-    return if legacy? || object.text.blank?
-
-    object.text.squish.first(TEXT_PREVIEW_LENGTH)
-  end
-
-  def text_length
-    legacy? ? nil : object.text.to_s.squish.length
   end
 
   def public
