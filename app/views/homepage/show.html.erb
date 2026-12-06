@@ -13,6 +13,18 @@
     </div>
   </div>
 
+  <div class="report-suggestion-block" data-controller="nearby-verification"
+       data-nearby-verification-url-value="<%= issues_path %>">
+    <div class="report-suggestion-con">
+      <div class="title">Chcem pomôcť v mojom okolí</div>
+      <div class="subtitle">Nájdite podnety na overenie do 500 m od vašej polohy.</div>
+      <button type="button" class="button button-report-suggestion-block"
+              data-nearby-verification-target="button"
+              data-action="nearby-verification#locate">Nájsť podnety na overenie</button>
+      <p role="status" data-nearby-verification-target="status"></p>
+    </div>
+  </div>
+
   <!-- Ako na to -->
   <%= render "carousel" %>
 
