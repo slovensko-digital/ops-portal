@@ -158,6 +158,29 @@ class IssuesControllerTest < ActionDispatch::IntegrationTest
     assert_response :not_found
   end
 
+  test "verification search filters the existing issue list by eligibility and distance" do
+    issue = issues(:two)
+    category = Issues::Category.create!(name: "Mobiliár")
+    subcategory = category.subcategories.create!(name: "kôš")
+    subtype = subcategory.subtypes.create!(name: "poškodený")
+    issue.update_columns(latitude: 48.15, longitude: 17.11, municipality_id: municipalities(:Piešťany).id,
+      category_id: category.id, subcategory_id: subcategory.id, subtype_id: subtype.id,
+      state_id: issues_states(:unresolved).id, created_at: 12.weeks.ago, resolution_started_at: 12.weeks.ago)
+    issues_comment_activities(:issue_two_activity_comment1).update_columns(created_at: 9.weeks.ago)
+
+    get issues_url(na_overenie: "48.15,17.11")
+    assert_response :success
+    assert_select "a.podnet-block[href=?]", issue_path(issue), count: 1
+
+    get issues_url(na_overenie: "48.16,17.11")
+    assert_response :success
+    assert_select "a.podnet-block", count: 0
+
+    get issues_url(na_overenie: "invalid")
+    assert_response :success
+    assert_select "a.podnet-block", count: 0
+  end
+
   # map data
 
   test "geo returns clustered issues inside the bounding box as GeoJSON" do
