@@ -16,6 +16,11 @@ body:
     validations:
       required: true
   - type: textarea
+    id: screenshoty-linky
+    attributes:
+      label: Screenshoty / Linky
+      description: Nepovinné. Pretiahni sem screenshoty alebo vlož linky, napr. na podnet.
+  - type: textarea
     id: ciele
     attributes:
       label: Aké ciele by malo riešenie naplniť
