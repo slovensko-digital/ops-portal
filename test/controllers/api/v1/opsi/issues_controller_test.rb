@@ -96,7 +96,7 @@ class Api::V1::Opsi::IssuesControllerTest < ActionDispatch::IntegrationTest
     assert_equal [ false, true, true, "urážky" ], activities[hidden.activity_id].values_at("public", "hidden", "auto_hidden", "hidden_reason")
 
     assert_equal "responsible_subject_comment", activities[reply.activity_id]["kind"]
-    assert_equal({ "type" => "responsible_subject", "id" => responsible_subjects(:one).id, "name" => "MÚ Staré Mesto" }, activities[reply.activity_id]["author"])
+    assert_equal({ "type" => "responsible_subject", "id" => responsible_subjects(:one).id }, activities[reply.activity_id]["author"])
     assert_equal 77, activities[reply.activity_id]["triage_identifier"]
 
     assert_equal "update", activities[update.activity_id]["kind"]
@@ -124,10 +124,13 @@ class Api::V1::Opsi::IssuesControllerTest < ActionDispatch::IntegrationTest
   end
 
   test "activities leave out the author's name and email" do
-    issue = issues(:sent_to_responsible)
+    issue = issues(:one)
     Issues::UserComment.create!(
       text: "Ďakujem", user_author: users(:one), author_name: "Jozef Mokry", author_email: "jozef@example.org",
       ai_evaluation: {}, activity: issue.comment_activities.create!
+    )
+    Issues::ResponsibleSubjectComment.create!(
+      text: "Opravíme.", responsible_subject_author: responsible_subjects(:two), activity: issue.comment_activities.create!
     )
 
     get api_v1_opsi_issue_url(issue), headers: auth
@@ -135,6 +138,7 @@ class Api::V1::Opsi::IssuesControllerTest < ActionDispatch::IntegrationTest
     assert_not_includes response.body, "Jozef"
     assert_not_includes response.body, "jozef@example.org"
     assert_not_includes response.body, users(:one).email
+    assert_not_includes response.body, responsible_subjects(:two).subject_name
   end
 
   test "unknown issue is not found" do

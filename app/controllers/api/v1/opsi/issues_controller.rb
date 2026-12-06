@@ -1,7 +1,7 @@
 # Basic facts about a report for Opsi, the team's Slack assistant (slovensko-digital/opsi-bot).
 # Private: only a caller with OPSI_API_TOKEN gets in. Returns reports in every state, public or
 # not, without the author, description, address or photos. Its activities (comments, updates)
-# come with their state, the author's kind and id, and only the first 100 characters of the text.
+# come with their state, the author's kind and id (never a name) and the first 100 characters of the text.
 class Api::V1::Opsi::IssuesController < ActionController::API
   include ActionController::HttpAuthentication::Token::ControllerMethods
 

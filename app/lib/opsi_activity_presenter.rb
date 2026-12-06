@@ -1,16 +1,15 @@
 # One activity of an issue as Opsi's API shows it (Api::V1::Opsi::IssuesController): who wrote it
-# (only the kind of author and an id), when, the start of its text and its state, so the team can
-# tell why a comment or an update is or is not on the portal. No names, emails or attachments.
+# (only the kind of author and an id, never a name), when, the start of its text and its state, so
+# the team can tell why a comment or an update is or is not on the portal. No emails or attachments.
 class OpsiActivityPresenter
   TEXT_PREVIEW_LENGTH = 100
 
-  # The activities of an issue, oldest first, with the responsible subjects' names loaded at once.
+  # The activities of an issue, oldest first, with the names of the responsible subjects a referral
+  # passed it to loaded at once.
   def self.for_issue(issue)
     objects = issue.activities.includes(:activity_object).order(:created_at, :id).filter_map(&:activity_object)
-    subject_ids = objects.flat_map do |object|
-      [ object.try(:responsible_subject_author_id), object.try(:responsible_subject_id) ]
-    end
-    subject_names = ResponsibleSubject.where(id: subject_ids.compact.uniq).pluck(:id, :subject_name).to_h
+    subject_ids = objects.filter_map { |object| object.try(:responsible_subject_id) }.uniq
+    subject_names = ResponsibleSubject.where(id: subject_ids).pluck(:id, :subject_name).to_h
     objects.map { |object| new(object, subject_names) }
   end
 
@@ -42,7 +41,7 @@ class OpsiActivityPresenter
     return if legacy?
 
     if object.try(:responsible_subject_author_id)
-      { type: "responsible_subject", id: object.responsible_subject_author_id, name: @subject_names[object.responsible_subject_author_id] }
+      { type: "responsible_subject", id: object.responsible_subject_author_id }
     elsif object.try(:agent_author_id)
       { type: "agent", id: object.agent_author_id }
     elsif (user_id = object.try(:user_author_id) || object.try(:author_id))
@@ -97,6 +96,7 @@ class OpsiActivityPresenter
     object.change_type if object.is_a?(Issues::ResponsibleSubjectChange)
   end
 
+  # Where a referral passed the issue: not an author, named like the issue's own responsible subject.
   def responsible_subject
     @subject_names[object.responsible_subject_id] if object.is_a?(Issues::ResponsibleSubjectChange)
   end
