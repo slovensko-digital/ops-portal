@@ -44,7 +44,7 @@ export default class extends Controller {
 
     locate() {
         if (!navigator.geolocation) {
-            this.statusTarget.textContent = "Váš prehliadač nepodporuje zistenie polohy."
+            this.statusTarget.textContent = "Váš prehliadač nepodporuje zistenie polohy. Vyberte polohu na mape."
             return
         }
 
@@ -62,7 +62,7 @@ export default class extends Controller {
             () => {
                 if (!this.element.isConnected) return
                 this.buttonTarget.disabled = false
-                this.statusTarget.textContent = "Polohu sa nepodarilo zistiť. Skontrolujte povolenia a skúste znova."
+                this.statusTarget.textContent = "Polohu sa nepodarilo zistiť. Skontrolujte povolenia alebo vyberte polohu na mape."
             },
             { timeout: 10000, maximumAge: 0 }
         )

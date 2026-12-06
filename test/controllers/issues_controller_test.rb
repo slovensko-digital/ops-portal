@@ -179,6 +179,8 @@ class IssuesControllerTest < ActionDispatch::IntegrationTest
     get issues_url(na_overenie: "invalid")
     assert_response :success
     assert_select "a.podnet-block", count: 0
+    assert_select ".search-result-blank .notice", text: /nenašli podnety na overenie/
+    assert_select ".search-result-blank a[href=?]", root_path
   end
 
   # map data
