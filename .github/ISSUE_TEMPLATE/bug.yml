@@ -24,7 +24,7 @@ body:
     id: ako-zreprodukovat
     attributes:
       label: Ako zreprodukovať
-      description: "Kroky, po ktorých sa chyba ukáže. Ak záleží na tom, kde: produkcia / staging / preview, samospráva, mobil alebo počítač."
+      description: Kroky, po ktorých sa chyba ukáže. Ak záleží na tom, či na mobile alebo počítači, napíš to.
       placeholder: |
         1.
         2.
