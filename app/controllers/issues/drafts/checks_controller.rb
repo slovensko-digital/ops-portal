@@ -11,7 +11,7 @@ class Issues::Drafts::ChecksController < ApplicationController
     if @draft.confirmable?
       @draft.confirm
 
-      redirect_to thanks_issues_drafts_path
+      redirect_to thanks_issues_drafts_path(issue_id: @draft.issue_id)
     end
   end
 
@@ -20,7 +20,7 @@ class Issues::Drafts::ChecksController < ApplicationController
     Issues::Draft::FetchAddressDetailsJob.perform_now(@draft) if @draft.address_data.nil?
     if @draft.valid?(:checks_step)
       @draft.confirm
-      redirect_to thanks_issues_drafts_path
+      redirect_to thanks_issues_drafts_path(issue_id: @draft.issue_id)
     else
       redirect_to action: :show
     end
