@@ -1,0 +1,45 @@
+<!DOCTYPE html>
+<html lang="sk">
+  <head>
+    <title><%= content_for?(:title) ? "#{content_for(:title)} | Admin" : "Admin" %></title>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width,initial-scale=1">
+    <meta name="robots" content="noindex">
+    <%= csrf_meta_tags %>
+    <%= csp_meta_tag %>
+
+    <style>
+      * { box-sizing: border-box; }
+      body { margin: 0; padding: 16px; font-family: system-ui, sans-serif; font-size: 14px; color: #222; background: #fff; }
+      h1 { margin: 0 0 12px; font-size: 18px; }
+      h2 { margin: 24px 0 8px; font-size: 15px; color: #444; }
+      a { color: #0b5cad; }
+      .muted { color: #777; }
+      .admin-toolbar { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 8px 16px; margin: 0 0 16px; }
+      .admin-toolbar form { margin: 0; }
+      .admin-toolbar button { padding: 4px 8px; font: inherit; font-size: 14px; }
+      .admin-filter { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 8px 16px; }
+      .admin-filter label { display: flex; flex-direction: column; gap: 2px; color: #666; font-size: 12px; }
+      .admin-filter input, .admin-filter select { padding: 4px 8px; font: inherit; font-size: 14px; }
+      .admin-filter input[type=search] { width: 320px; }
+      table { width: 100%; border-collapse: collapse; }
+      th, td { padding: 6px 8px; border-bottom: 1px solid #e5e5e5; text-align: left; vertical-align: top; }
+      th { color: #666; font-weight: 500; font-size: 12px; white-space: nowrap; }
+      tbody tr:hover { background: #f7f7f7; }
+      .badge { display: inline-block; padding: 1px 6px; border-radius: 3px; font-size: 12px; background: #eee; white-space: nowrap; }
+      .badge-unverified { background: #fff3cd; }
+      .badge-closed, .badge-banned { background: #f8d7da; }
+      .pagination { display: flex; align-items: center; gap: 12px; margin-top: 12px; }
+      dl { display: grid; grid-template-columns: 200px 1fr; gap: 4px 16px; margin: 0; }
+      dt { color: #666; }
+      dd { margin: 0; }
+    </style>
+
+    <%= javascript_include_tag "es-module-shims", "data-turbo-track": "reload", async: true %>
+    <%= javascript_importmap_tags %>
+  </head>
+
+  <body>
+    <%= yield %>
+  </body>
+</html>
