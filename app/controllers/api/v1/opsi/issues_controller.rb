@@ -1,6 +1,7 @@
 # Basic facts about a report for Opsi, the team's Slack assistant (slovensko-digital/opsi-bot).
 # Private: only a caller with OPSI_API_TOKEN gets in. Returns reports in every state, public or
-# not, but nothing that identifies a person: no author, description, address, photos or comments.
+# not, without the author, description, address or photos. Its activities (comments, updates)
+# come with their state, the author's kind and id, and only the first 100 characters of the text.
 class Api::V1::Opsi::IssuesController < ActionController::API
   include ActionController::HttpAuthentication::Token::ControllerMethods
 
@@ -12,6 +13,7 @@ class Api::V1::Opsi::IssuesController < ActionController::API
 
   def show
     @issue = Issue.includes(:state, :responsible_subject, :municipality, :municipality_district, :category, :subcategory, :subtype).find(params.require(:id))
+    @activities = OpsiActivityPresenter.for_issue(@issue)
   end
 
   private

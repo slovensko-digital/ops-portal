@@ -25,3 +25,8 @@ json.resolution_started_at @issue.resolution_started_at
 json.responsible_subject_last_contact_at @issue.responsible_subject_last_contact_at
 json.last_activity_at @issue.last_activity_at
 json.updated_at @issue.updated_at
+json.activities @activities do |activity|
+  json.extract! activity, :id, :kind, :created_at, :edited_at, :author, :text, :text_length,
+    :public, :hidden, :auto_hidden, :hidden_reason, :triage_identifier,
+    :verification_status, :published, :resolves_issue, :change_type, :responsible_subject
+end
