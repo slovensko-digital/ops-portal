@@ -3,6 +3,35 @@ require "test_helper"
 class IssueTest < ActiveSupport::TestCase
   include ActiveJob::TestHelper
 
+  test "nearby verification candidates are limited to open issues within 500 metres" do
+    issue = issues(:two)
+    issue.update_columns(latitude: 48.15, longitude: 17.11, municipality_id: municipalities(:Piešťany).id)
+    scope = Issue.where(id: issue.id)
+
+    %i[unresolved in_progress].each do |state|
+      issue.update_columns(state_id: issues_states(state).id)
+      assert_equal [ issue.id ], scope.nearby_verification_candidates(48.15, 17.11).ids
+      assert_equal [ issue.id ], scope.nearby_verification_candidates(48.154, 17.11).ids
+      assert_empty scope.nearby_verification_candidates(48.155, 17.11)
+    end
+
+    %i[resolved waiting rejected].each do |state|
+      issue.update_columns(state_id: issues_states(state).id)
+      assert_empty scope.nearby_verification_candidates(48.15, 17.11)
+    end
+
+    issue.update_columns(state_id: issues_states(:in_progress).id, issue_type: :praise)
+    assert_empty scope.nearby_verification_candidates(48.15, 17.11)
+  end
+
+  test "nearby verification candidates reject invalid coordinates" do
+    assert_empty Issue.nearby_verification_candidates(nil, 17.11)
+    assert_empty Issue.nearby_verification_candidates("invalid", 17.11)
+    assert_empty Issue.nearby_verification_candidates(91, 17.11)
+    assert_empty Issue.nearby_verification_candidates(48.15, 181)
+    assert_empty Issue.nearby_verification_candidates(Float::NAN, 17.11)
+  end
+
   test "is invalid without a municipality" do
     issue = Issue.new(title: "Test issue title", description: "Test issue description that is long enough", category: issues_categories(:one), state: issues_states(:waiting))
     assert_not issue.valid?
