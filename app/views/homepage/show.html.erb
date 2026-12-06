@@ -21,6 +21,11 @@
       <button type="button" class="button button-report-suggestion-block"
               data-nearby-verification-target="button"
               data-action="nearby-verification#locate">Nájsť podnety na overenie</button>
+      <button type="button" class="button" data-action="nearby-verification#chooseLocation">Vybrať polohu na mape</button>
+      <div hidden style="height: 320px" data-nearby-verification-target="map" aria-label="Mapa výberu polohy"></div>
+      <button type="button" class="button" hidden disabled
+              data-nearby-verification-target="confirm"
+              data-action="nearby-verification#confirmLocation">Vyhľadať v zvolenom okolí</button>
       <p role="status" data-nearby-verification-target="status"></p>
     </div>
   </div>
