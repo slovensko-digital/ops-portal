@@ -19,7 +19,7 @@ body:
     id: ciele
     attributes:
       label: Aké ciele by malo riešenie naplniť
-      description: Nepovinné. Čo má zmena dosiahnuť pre ľudí, ktorých sa týka, nie ako ju postaviť.
+      description: Nepovinné. Čo má zmena dosiahnuť pre používateľov, ktorých sa týka, alebo produkt. Nie, čo presne sa má implementovať.
       placeholder: |
         -
   - type: textarea
