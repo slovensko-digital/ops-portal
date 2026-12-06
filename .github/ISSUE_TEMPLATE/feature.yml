@@ -1,0 +1,29 @@
+name: Nová funkcia alebo zmena
+description: Niečo chýba alebo by malo fungovať inak.
+labels: [enhancement]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Najdôležitejší je **Popis**. Ostatné polia sú nepovinné: vyplň ich, ak vieš, pomôžu.
+
+        Repozitár je verejný: nevkladaj osobné údaje ani interné veci, tie patria do slovensko-digital/ops.
+  - type: textarea
+    id: popis
+    attributes:
+      label: Popis
+      description: Aký problém alebo potrebu to rieši a koho sa týka?
+    validations:
+      required: true
+  - type: textarea
+    id: ciele
+    attributes:
+      label: Aké ciele by malo riešenie naplniť
+      description: Nepovinné. Čo má zmena dosiahnuť pre používateľov, ktorých sa týka, alebo produkt. Nie, čo presne sa má implementovať.
+      placeholder: |
+        -
+  - type: textarea
+    id: suvisiace-issues
+    attributes:
+      label: Súvisiace Issues
+      description: Nepovinné. Linky na súvisiace issues alebo pull requesty.
