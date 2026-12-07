@@ -569,6 +569,79 @@ class Admin::PromptPlaygroundTest < ApplicationSystemTestCase
     assert_draft_saved
   end
 
+  test "admin disables a check, the tests run without it and the cases expecting it are marked, then enables it again" do
+    request_bodies = []
+    stub_request(:post, %r{/models/gemini-2\.5-flash:generateContent})
+      .with { request_bodies << JSON.parse(it.body) }
+      .to_return(body: file_fixture("webmock/gemini/checks-parking.json").read, headers: { "Content-Type" => "application/json" })
+    login_as(@admin)
+    visit_playground
+
+    within(check_row("Parkovanie")) do
+      assert_no_selector ".check-disabled"
+      click_on "Vypnúť"
+    end
+    # the list is rendered anew
+    within(check_row("Parkovanie")) do
+      assert_selector ".check-disabled", text: "vypnutá"
+      assert_button "Zapnúť"
+    end
+    assert_selector ".checks-header .count", text: "2 · 1 vypnutá"
+    assert_text "Nepublikované zmeny"
+
+    within(test_case(:parking)) do
+      assert_selector ".expected-check.missing.disabled", text: "Parkovanie"
+      assert_text "„Parkovanie“ je v koncepte vypnutá, test neprejde."
+      click_on "Spustiť"
+      assert_text "Vrátené kontroly: Parkovanie"
+    end
+    # the model gets the prompt without the disabled check (the stub answers the same anyway)
+    assert_equal written.sub(/Title: Parkovanie.*?---\n\n/m, ""), request_bodies.last.dig("system_instruction", "parts", 0, "text")
+
+    within(test_case(:parking)) { click_on "Upraviť" }
+    within("dialog[open]") do
+      assert_selector ".check-pill.missing.disabled", text: "Parkovanie"
+      assert_text "„Parkovanie“ je v koncepte vypnutá, test neprejde."
+      click_on "Zrušiť"
+    end
+
+    click_on "Publikovať…"
+    within("dialog[open]") do
+      assert_text "Testovacie prípady očakávajú kontroly, ktoré sú v koncepte vypnuté. Publikovať sa dá, ale tieto testy neprejdú:"
+      assert_text "„Parkovanie“ (vypnutá): Zle zaparkované auto"
+      click_on "Zrušiť"
+    end
+
+    # editing it keeps it disabled
+    edit_check("Parkovanie") { fill_in "Pravidlá", with: "Podnet nahlasuje zle zaparkované auto." }
+    within(check_row("Parkovanie")) { assert_selector ".check-disabled" }
+    click_on "Text"
+    assert_includes find_field("Prompt").value, "Title: Parkovanie\n\nDisabled: true\n\nInfo:"
+    click_on "Kontroly", exact: true
+
+    within(check_row("Parkovanie")) { click_on "Zapnúť" }
+    within(check_row("Parkovanie")) { assert_no_selector ".check-disabled" }
+    assert_selector ".checks-header .count", exact_text: "2"
+    within(test_case(:parking)) { assert_no_selector ".expected-check.missing" }
+    click_on "Text"
+    assert_no_match(/Disabled/, find_field("Prompt").value)
+    assert_draft_saved
+  end
+
+  test "a disabled check keeps its lines in the text, only its Disabled line comes and goes" do
+    login_as(@admin)
+    visit_playground
+
+    within(check_row("Vrak")) { click_on "Vypnúť" }
+    click_on "Text"
+    assert_field "Prompt", with: written.sub("Title: Vrak\n", "Title: Vrak\n\nDisabled: true\n")
+    click_on "Kontroly", exact: true
+
+    within(check_row("Vrak")) { click_on "Zapnúť" }
+    assert_no_text "Nepublikované zmeny"
+    assert_text "Rovnaký ako publikovaná verzia"
+  end
+
   test "admin goes back to the checks of a version in the history" do
     login_as(@admin)
     visit_playground

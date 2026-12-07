@@ -5,6 +5,8 @@ const FIELDS = ["title", "info", "more_info", "action", "rules"]
 const ACTIONS = ["back", "confirm"]
 const HEADING = /^## Checks dictionary[ \t]*$/
 const SEPARATOR = /^---[ \t]*$/
+const DISABLED_LINE = "Disabled: true"
+const DISABLED = /^Disabled:[ \t]*true[ \t]*$/
 
 // The checks view of the generatechecks prompt in the prompt playground (prompt-playground).
 // The prompt text stays the only version: the view reads the intro (the text above
@@ -16,6 +18,10 @@ const SEPARATOR = /^---[ \t]*$/
 // those the draft has no check for, shows next to each check how many cases expect it, offers to rename it
 // in them when its title changes, and warns about them before publishing. The test case form picks checks
 // from this view (expected-checks-picker, checks).
+//
+// A check can be disabled (toggle): it stays in the text with a "Disabled: true" line, the portal leaves it out of the
+// prompt it sends (Ai::IssueChecks.without_disabled_checks), so the model never returns it. A check has the line
+// only when disabled. The test cases expecting a disabled check are marked like those expecting a missing one.
 //
 // More Info links a check to a page of the CMS root category (pages, title and path). The dialog picks it
 // from any of them with a search (page-picker, the outlet) and opens it, to see it is the right one. The CMS may change the path of a page: a link it has no
@@ -29,6 +35,7 @@ const SEPARATOR = /^---[ \t]*$/
 //
 // A check in the dictionary, as the model reads it:
 //   Title: Vrak
+//   Disabled: true                         (only when disabled)
 //   Info:
 //   ```
 //   text for the citizen
@@ -73,7 +80,7 @@ export default class extends Controller {
   // The checks of the draft, null when the view cannot read the text.
   get checks() {
     const parsed = this.#parse()
-    return parsed.error ? null : parsed.checks.map(({ title, action }) => ({ title, action }))
+    return parsed.error ? null : parsed.checks.map(({ title, action, disabled }) => ({ title, action, disabled }))
   }
 
   expectedChecksOutletConnected() {
@@ -120,9 +127,9 @@ export default class extends Controller {
 
   save(event) {
     event.preventDefault()
-    const check = Object.fromEntries(FIELDS.map(field => [field, this.formTarget.elements[field].value]))
     const parsed = this.#parse()
     const edited = parsed.checks[this.editedIndex]
+    const check = { ...Object.fromEntries(FIELDS.map(field => [field, this.formTarget.elements[field].value])), disabled: edited?.disabled ?? false }
     const renameExpected = !this.renameExpectedTarget.hidden && this.renameExpectedBoxTarget.checked
     this.dialogTarget.close()
 
@@ -132,6 +139,17 @@ export default class extends Controller {
       this.#write({ ...parsed, checks: parsed.checks.with(this.editedIndex, check) })
       if (renameExpected) this.#renameExpected(edited.title, check.title.trim())
     }
+  }
+
+  // Disables or enables the check: adds or removes its Disabled line, its other lines stay as they are.
+  toggle(event) {
+    const index = this.#index(event)
+    const parsed = this.#parse()
+    const check = parsed.checks[index]
+    const source = check.disabled
+      ? check.source.filter(lines => !(lines.length === 1 && DISABLED.test(lines[0])))
+      : check.source.toSpliced(1, 0, [DISABLED_LINE])
+    this.#write({ ...parsed, checks: parsed.checks.with(index, { ...check, disabled: !check.disabled, source }) })
   }
 
   // Asks in the playground's confirm modal first.
@@ -170,7 +188,8 @@ export default class extends Controller {
     this.editorTarget.hidden = Boolean(parsed.error)
 
     this.listTarget.replaceChildren(...parsed.checks.map((check, index) => this.#item(check, index)))
-    this.countTarget.textContent = parsed.checks.length
+    const disabled = parsed.checks.filter(check => check.disabled).length
+    this.countTarget.textContent = [parsed.checks.length, disabled > 0 && disabledCount(disabled)].filter(Boolean).join(" · ")
 
     document.getElementById(this.missingPagesWarningValue).hidden = !parsed.checks.some(check => {
       const link = check.more_info.trim()
@@ -186,10 +205,12 @@ export default class extends Controller {
   }
 
   // The checks the test cases expect against the draft: marked on the cases, counted next to the checks and
-  // listed in the publish modal when the draft has no such check. A text the view cannot read marks nothing.
+  // listed in the publish modal when the draft has no such check or it is disabled. A text the view cannot read
+  // marks nothing.
   #renderExpected(parsed = this.#parse()) {
     const titles = parsed.error ? null : parsed.checks.map(check => check.title)
-    for (const testCase of this.expectedChecksOutlets) testCase.mark(titles)
+    const disabled = parsed.checks.filter(check => check.disabled).map(check => check.title)
+    for (const testCase of this.expectedChecksOutlets) testCase.mark(titles, disabled)
 
     for (const item of this.listTarget.children) {
       const usage = item.querySelector("[data-check-usage]")
@@ -198,17 +219,22 @@ export default class extends Controller {
       usage.textContent = testCases(expecting)
     }
 
-    const missing = Map.groupBy(
+    const failing = Map.groupBy(
       this.expectedChecksOutlets.flatMap(testCase =>
-        titles ? testCase.titlesValue.filter(title => !titles.includes(title)).map(title => ({ title, testCase })) : []),
+        titles ? testCase.titlesValue.filter(title => !titles.includes(title) || disabled.includes(title)).map(title => ({ title, testCase })) : []),
       ({ title }) => title
     )
     const list = document.createElement("ul")
-    list.append(...[...missing].map(([title, entries]) =>
-      Object.assign(document.createElement("li"), { textContent: `„${title}“: ${entries.map(({ testCase }) => testCase.nameValue).join(", ")}` })))
-    this.publishWarningTarget.hidden = missing.size === 0
+    list.append(...[...failing].map(([title, entries]) =>
+      Object.assign(document.createElement("li"), {
+        textContent: `„${title}“${disabled.includes(title) ? " (vypnutá)" : ""}: ${entries.map(({ testCase }) => testCase.nameValue).join(", ")}`
+      })))
+    const anyMissing = [...failing.keys()].some(title => !titles.includes(title))
+    const anyDisabled = [...failing.keys()].some(title => disabled.includes(title))
+    const which = [anyMissing && "v koncepte nie sú", anyDisabled && "sú v koncepte vypnuté"].filter(Boolean).join(" alebo ")
+    this.publishWarningTarget.hidden = failing.size === 0
     this.publishWarningTarget.replaceChildren(
-      Object.assign(document.createElement("p"), { textContent: "Testovacie prípady očakávajú kontroly, ktoré v koncepte nie sú. Publikovať sa dá, ale tieto testy neprejdú:" }),
+      Object.assign(document.createElement("p"), { textContent: `Testovacie prípady očakávajú kontroly, ktoré ${which}. Publikovať sa dá, ale tieto testy neprejdú:` }),
       list
     )
   }
@@ -239,6 +265,10 @@ export default class extends Controller {
     const action = item.querySelector("[data-check-action]")
     action.textContent = check.action
     action.classList.toggle("back", check.action === "back")
+    item.classList.toggle("disabled", check.disabled)
+    item.querySelector("[data-check-disabled]").hidden = !check.disabled
+    item.querySelector("[data-check-disable]").hidden = check.disabled
+    item.querySelector("[data-check-enable]").hidden = !check.disabled
     item.querySelector("[data-check-rules]").textContent = this.#rules(check.rules).join(" · ")
 
     const link = check.more_info.trim()
@@ -290,6 +320,7 @@ export default class extends Controller {
   #fields(check) {
     return [
       [`Title: ${check.title}`],
+      ...(check.disabled ? [[DISABLED_LINE]] : []),
       ["Info:", "```", ...check.info.split("\n"), "```"],
       ...(check.more_info.trim() ? [[`More Info: ${check.more_info.trim()}`]] : []),
       [`Action: ${check.action}`],
@@ -329,10 +360,13 @@ export default class extends Controller {
         i++
         continue
       } else if ((match = line.match(/^Title:[ \t]*(.*?)[ \t]*$/))) {
-        checks.push({ title: match[1], info: "", more_info: "", action: "", rules: "", source: [] })
+        checks.push({ title: match[1], info: "", more_info: "", action: "", rules: "", disabled: false, source: [] })
         i++
       } else if (!check) {
         return unknown(i)
+      } else if (DISABLED.test(line)) {
+        check.disabled = true
+        i++
       } else if (/^Info:[ \t]*$/.test(line)) {
         const closing = lines.indexOf("```", i + 2)
         if (lines[i + 1] !== "```" || closing === -1) return unknown(i)
@@ -361,6 +395,13 @@ function testCases(count) {
   if (count === 1) return "1 testovací prípad"
   if (count >= 2 && count <= 4) return `${count} testovacie prípady`
   return `${count} testovacích prípadov`
+}
+
+// 1 vypnutá, 2–4 vypnuté, 5 and more vypnutých
+function disabledCount(count) {
+  if (count === 1) return "1 vypnutá"
+  if (count >= 2 && count <= 4) return `${count} vypnuté`
+  return `${count} vypnutých`
 }
 
 function inTestCases(count) {

@@ -45,6 +45,11 @@
   .check-header { display: flex; align-items: center; gap: 8px; }
   .check-action:empty { display: none; }
   .check-action.back { background: #ffebe9; color: #cf222e; }
+  .check button[hidden] { display: none; }
+  /* a disabled check: greyed, the model does not get it (#57606a on #eaeef2: 5.6:1) */
+  .check.disabled .check-title, .check.disabled .check-rules, .check.disabled .check-link { color: #6e7781; }
+  .check.disabled .check-title { text-decoration: line-through; }
+  .check-disabled { background: #eaeef2; color: #57606a; }
   .check-rules { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
   .check-rules:empty { display: none; }
   .check-link { display: flex; align-items: center; gap: 4px; }
@@ -148,6 +153,7 @@
   .expected-checks { display: flex; flex-wrap: wrap; gap: 4px; }
   .expected-check { padding: 1px 8px; border: 1px solid #d0d7de; border-radius: 10px; background: #f6f8fa; color: #24292f; font-size: 12px; white-space: nowrap; }
   .expected-check.missing { border-color: #f5c2c0; background: #ffebe9; color: #cf222e; text-decoration: underline wavy #cf222e 1px; text-underline-offset: 3px; }
+  .expected-check.disabled { border-style: dashed; text-decoration: line-through #cf222e 1px; }
   .missing-note, .missing-text { color: #cf222e; }
   .missing-note { margin: 4px 0 0; font-size: 12px; }
   .missing-note[hidden] { display: none; }
@@ -167,6 +173,7 @@
   button.check-pill { gap: 4px; padding: 1px 4px 1px 8px; border-color: #0b5cad; border-radius: 10px; background: #eef5fc; color: #0b5cad; font-size: 12px; }
   button.check-pill:hover { background: #dbeafb; }
   button.check-pill.missing { border-color: #cf222e; background: #ffebe9; color: #cf222e; }
+  button.check-pill.disabled { border-style: dashed; }
   .check-pill-note { font-weight: 600; }
   .check-pill-note::before { content: "· "; }
   .check-pill-note[hidden] { display: none; }

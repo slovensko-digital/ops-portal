@@ -3,7 +3,8 @@ import { Controller } from "@hotwired/stimulus"
 // Picks the checks a generatechecks test case expects, in the test case form of the prompt playground: the
 // picked checks as pills, then a search in the checks of the draft, which the checks view reads from the text
 // (prompt-checks, the outlet). Only a check of the draft can be picked, a new one is added in the checks view
-// first. A picked check the draft does not have (renamed or removed since) is a red pill.
+// first. A picked check the draft does not have (renamed or removed since) is a red pill, a disabled one too: the
+// test cannot pass with it. A disabled check can be picked, the list marks it.
 //
 // The list of checks is a popover: in the top layer above the test case modal, so the modal keeps its height,
 // anchored to the field with CSS anchor positioning. Where that is missing, place puts it under the field.
@@ -121,8 +122,11 @@ export default class extends Controller {
     const checks = this.#checks()
     const titles = checks?.map(check => check.title)
     const missing = titles ? this.selected.filter(title => !titles.includes(title)) : []
+    const disabledTitles = (checks ?? []).filter(check => check.disabled).map(check => check.title)
+    const disabled = this.selected.filter(title => disabledTitles.includes(title))
 
-    this.pillsTarget.replaceChildren(...this.selected.map(title => this.#pill(title, missing.includes(title))))
+    this.pillsTarget.replaceChildren(...this.selected.map(title =>
+      this.#pill(title, missing.includes(title) ? "missing" : disabled.includes(title) ? "disabled" : null)))
     this.inputsTarget.replaceChildren(...this.selected.map(title =>
       Object.assign(document.createElement("input"), { type: "hidden", name: this.nameValue, value: title })))
     this.searchTarget.placeholder = this.selected.length > 0 ? "Pridať ďalšiu…" : "Vyhľadajte kontrolu…"
@@ -130,18 +134,23 @@ export default class extends Controller {
     this.hintTarget.replaceChildren(...[
       this.selected.length === 0 && element("strong", "Žiadna: podnet prejde bez kontroly. "),
       missing.length > 0 && element("span", `${missing.map(quoted).join(", ")} v koncepte ${missing.length === 1 ? "nie je" : "nie sú"}. `, "missing-text"),
+      disabled.length > 0 && element("span", `${disabled.map(quoted).join(", ")} ${disabled.length === 1 ? "je v koncepte vypnutá" : "sú v koncepte vypnuté"}, test neprejde. `, "missing-text"),
       checks ? "Len kontroly z konceptu." : "Koncept sa nedá prečítať."
     ].filter(Boolean))
     this.#renderOptions()
   }
 
-  #pill(title, missing) {
+  // problem: "missing" when the draft has no such check, "disabled" when it is disabled in it, else null
+  #pill(title, problem) {
+    const note = { missing: "nie je v koncepte", disabled: "vypnutá v koncepte" }[problem]
     const pill = this.pillTemplateTarget.content.firstElementChild.cloneNode(true)
     pill.querySelector("[data-pill-title]").textContent = title
-    pill.querySelector(".check-pill-note").hidden = !missing
-    pill.classList.toggle("missing", missing)
-    pill.title = missing ? "Kontrola nie je v koncepte, test neprejde. Kliknutím ju odoberiete." : "Odobrať"
-    pill.setAttribute("aria-label", `Odobrať ${title}${missing ? " (nie je v koncepte)" : ""}`)
+    pill.querySelector(".check-pill-note").hidden = !note
+    pill.querySelector(".check-pill-note").textContent = note ?? ""
+    pill.classList.toggle("missing", Boolean(problem))
+    pill.classList.toggle("disabled", problem === "disabled")
+    pill.title = note ? `Kontrola ${problem === "missing" ? "nie je v koncepte" : "je v koncepte vypnutá"}, test neprejde. Kliknutím ju odoberiete.` : "Odobrať"
+    pill.setAttribute("aria-label", `Odobrať ${title}${note ? ` (${note})` : ""}`)
     pill.addEventListener("click", (event) => {
       event.stopPropagation()
       this.#toggle(title)
@@ -168,8 +177,8 @@ export default class extends Controller {
     } else if (titles.length === 0) {
       list.replaceChildren(element("li", query ? `${quoted(query)} v koncepte nie je. Pridajte ju vľavo.` : "Koncept nemá kontroly.", "check-picker-empty"))
     } else {
-      const actions = Object.fromEntries(checks.map(check => [check.title, check.action]))
-      list.replaceChildren(...titles.map((title, index) => this.#option(title, actions[title], index)))
+      const byTitle = Object.fromEntries(checks.map(check => [check.title, check]))
+      list.replaceChildren(...titles.map((title, index) => this.#option(title, byTitle[title], index)))
     }
 
     const active = list.querySelector(".active")
@@ -180,7 +189,7 @@ export default class extends Controller {
     this.place()
   }
 
-  #option(title, action, index) {
+  #option(title, { action, disabled }, index) {
     const picked = this.selected.includes(title)
     const option = element("li", "", `check-picker-option${index === this.active ? " active" : ""}`)
     option.id = `expected_option_${index}`
@@ -189,8 +198,10 @@ export default class extends Controller {
     option.append(
       element("span", picked ? "✓" : "", "check-box"),
       element("span", title, "check-picker-title"),
+      element("span", "vypnutá", "badge check-disabled"),
       element("span", action ?? "", `badge check-action${action === "back" ? " back" : ""}`)
     )
+    option.children[2].hidden = !disabled
     option.lastChild.hidden = !action
     option.firstChild.setAttribute("aria-hidden", "true")
     // mousedown, not click: the search keeps the focus

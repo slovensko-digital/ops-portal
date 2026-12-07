@@ -112,7 +112,14 @@ modal repeats it, but it does not stop publishing. **More Info** links a check
 to a published page of the CMS root category (`/<slug>`, the CMS may change it):
 the check modal searches all of them by title or path and opens the picked one
 in a new tab, to see it is the right one. A check linking a page the CMS does not have is
-marked, and a warning above the page says some are. A text whose dictionary has
+marked, and a warning above the page says some are. A check can be
+**disabled** (**Vypnúť**) without removing it: the view adds a
+`Disabled: true` line under its title (a check has the line only when
+disabled) and shows it struck through. `Ai::IssueChecks.request` sends the
+prompt without the disabled checks (`without_disabled_checks`), in the wizard
+and in the playground's test runs alike, so the model never returns them.
+Disabling is a change of the text like any other: it takes effect when
+published, and **Zapnúť** removes the line again. A text whose dictionary has
 a line the view does not understand (from an older version) cannot be edited:
 another version has to be restored or the changes discarded.
 
@@ -179,7 +186,8 @@ check just added included), never as free text: a check is added in the checks
 view first. Nothing picked means the issue goes through without a check. The
 checks view compares the draft with the cases as it changes: an expected title
 the draft has no check for (renamed or removed, by this admin or another, or
-gone after a discard or a restore) is red on the case and in its form, the
+gone after a discard or a restore), or whose check is disabled, is red on the
+case and in its form (a disabled one struck through), the
 publish modal lists those cases without stopping the publish, and each check
 shows how many cases expect it. When an admin renames a check the cases expect,
 the check modal offers to rename it in them too (ticked by default,
