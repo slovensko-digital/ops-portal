@@ -577,15 +577,9 @@ class Admin::PromptPlaygroundTest < ApplicationSystemTestCase
     login_as(@admin)
     visit_playground
 
-    within(check_row("Parkovanie")) do
-      assert_no_selector ".check-disabled"
-      click_on "Vypnúť"
-    end
-    # the list is rendered anew
-    within(check_row("Parkovanie")) do
-      assert_selector ".check-disabled", text: "vypnutá"
-      assert_button "Zapnúť"
-    end
+    within(check_row("Parkovanie")) { assert_no_selector ".check-disabled" }
+    edit_check("Parkovanie") { check "Vypnutá" }
+    within(check_row("Parkovanie")) { assert_selector ".check-disabled", text: "vypnutá" }
     assert_selector ".checks-header .count", text: "2 · 1 vypnutá"
     assert_text "Nepublikované zmeny"
 
@@ -613,13 +607,16 @@ class Admin::PromptPlaygroundTest < ApplicationSystemTestCase
     end
 
     # editing it keeps it disabled
-    edit_check("Parkovanie") { fill_in "Pravidlá", with: "Podnet nahlasuje zle zaparkované auto." }
+    edit_check("Parkovanie") do
+      assert_checked_field "Vypnutá"
+      fill_in "Pravidlá", with: "Podnet nahlasuje zle zaparkované auto."
+    end
     within(check_row("Parkovanie")) { assert_selector ".check-disabled" }
     click_on "Text"
     assert_includes find_field("Prompt").value, "Title: Parkovanie\n\nDisabled: true\n\nInfo:"
     click_on "Kontroly", exact: true
 
-    within(check_row("Parkovanie")) { click_on "Zapnúť" }
+    edit_check("Parkovanie") { uncheck "Vypnutá" }
     within(check_row("Parkovanie")) { assert_no_selector ".check-disabled" }
     assert_selector ".checks-header .count", exact_text: "2"
     within(test_case(:parking)) { assert_no_selector ".expected-check.missing" }
@@ -632,12 +629,12 @@ class Admin::PromptPlaygroundTest < ApplicationSystemTestCase
     login_as(@admin)
     visit_playground
 
-    within(check_row("Vrak")) { click_on "Vypnúť" }
+    edit_check("Vrak") { check "Vypnutá" }
     click_on "Text"
     assert_field "Prompt", with: written.sub("Title: Vrak\n", "Title: Vrak\n\nDisabled: true\n")
     click_on "Kontroly", exact: true
 
-    within(check_row("Vrak")) { click_on "Zapnúť" }
+    edit_check("Vrak") { uncheck "Vypnutá" }
     assert_no_text "Nepublikované zmeny"
     assert_text "Rovnaký ako publikovaná verzia"
   end

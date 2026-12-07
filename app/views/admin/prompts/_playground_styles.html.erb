@@ -46,10 +46,10 @@
   .check-action:empty { display: none; }
   .check-action.back { background: #ffebe9; color: #cf222e; }
   .check button[hidden] { display: none; }
-  /* a disabled check: greyed, the model does not get it (#57606a on #eaeef2: 5.6:1) */
+  /* a disabled check: greyed, the model does not get it; its badge solid red to stand out from a back action (#fff on #cf222e: 5.4:1) */
   .check.disabled .check-title, .check.disabled .check-rules, .check.disabled .check-link { color: #6e7781; }
   .check.disabled .check-title { text-decoration: line-through; }
-  .check-disabled { background: #eaeef2; color: #57606a; }
+  .check-disabled { background: #cf222e; color: #fff; font-weight: 600; }
   .check-rules { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
   .check-rules:empty { display: none; }
   .check-link { display: flex; align-items: center; gap: 4px; }

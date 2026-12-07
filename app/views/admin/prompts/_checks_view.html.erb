@@ -39,6 +39,13 @@
       </label>
     </div>
 
+    <%# a disabled check stays in the text, the prompt is sent without it %>
+    <label class="inline">
+      <input type="checkbox" id="check_disabled" data-prompt-checks-target="disabledBox">
+      Vypnutá
+    </label>
+    <p class="hint">Ostane v texte promptu, ale model ju nedostane. Prejaví sa po publikovaní.</p>
+
     <%= f.label :action, "Akcia", for: "check_action" %>
     <%= f.select :action, [ [ "back: občan musí podnet upraviť", "back" ], [ "confirm: občan potvrdí a pokračuje", "confirm" ] ], {}, id: "check_action" %>
 

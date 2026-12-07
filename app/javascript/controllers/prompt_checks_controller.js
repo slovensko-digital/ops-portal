@@ -19,7 +19,7 @@ const DISABLED = /^Disabled:[ \t]*true[ \t]*$/
 // in them when its title changes, and warns about them before publishing. The test case form picks checks
 // from this view (expected-checks-picker, checks).
 //
-// A check can be disabled (toggle): it stays in the text with a "Disabled: true" line, the portal leaves it out of the
+// A check can be disabled (the Vypnutá box in its dialog): it stays in the text with a "Disabled: true" line, the portal leaves it out of the
 // prompt it sends (Ai::IssueChecks.without_disabled_checks), so the model never returns it. A check has the line
 // only when disabled. The test cases expecting a disabled check are marked like those expecting a missing one.
 //
@@ -48,7 +48,7 @@ export default class extends Controller {
   static targets = [
     "text", "editor", "intro", "list", "template", "count", "error", "problems",
     "publishProblems", "publishWarning", "dialog", "dialogTitle", "form", "renameExpected", "renameExpectedBox", "renameExpectedLabel",
-    "pageLink", "pageMissing"
+    "pageLink", "pageMissing", "disabledBox"
   ]
   static values = { renameExpectedUrl: String, pages: Array, missingPagesWarning: String }
   static outlets = ["expected-checks", "page-picker"]
@@ -129,7 +129,7 @@ export default class extends Controller {
     event.preventDefault()
     const parsed = this.#parse()
     const edited = parsed.checks[this.editedIndex]
-    const check = { ...Object.fromEntries(FIELDS.map(field => [field, this.formTarget.elements[field].value])), disabled: edited?.disabled ?? false }
+    const check = { ...Object.fromEntries(FIELDS.map(field => [field, this.formTarget.elements[field].value])), disabled: this.disabledBoxTarget.checked }
     const renameExpected = !this.renameExpectedTarget.hidden && this.renameExpectedBoxTarget.checked
     this.dialogTarget.close()
 
@@ -138,18 +138,9 @@ export default class extends Controller {
     } else if (FIELDS.some(field => this.#normalized(edited)[field] !== this.#normalized(check)[field])) {
       this.#write({ ...parsed, checks: parsed.checks.with(this.editedIndex, check) })
       if (renameExpected) this.#renameExpected(edited.title, check.title.trim())
+    } else if (edited.disabled !== check.disabled) {
+      this.#write({ ...parsed, checks: parsed.checks.with(this.editedIndex, this.#withDisabled(edited, check.disabled)) })
     }
-  }
-
-  // Disables or enables the check: adds or removes its Disabled line, its other lines stay as they are.
-  toggle(event) {
-    const index = this.#index(event)
-    const parsed = this.#parse()
-    const check = parsed.checks[index]
-    const source = check.disabled
-      ? check.source.filter(lines => !(lines.length === 1 && DISABLED.test(lines[0])))
-      : check.source.toSpliced(1, 0, [DISABLED_LINE])
-    this.#write({ ...parsed, checks: parsed.checks.with(index, { ...check, disabled: !check.disabled, source }) })
   }
 
   // Asks in the playground's confirm modal first.
@@ -267,8 +258,6 @@ export default class extends Controller {
     action.classList.toggle("back", check.action === "back")
     item.classList.toggle("disabled", check.disabled)
     item.querySelector("[data-check-disabled]").hidden = !check.disabled
-    item.querySelector("[data-check-disable]").hidden = check.disabled
-    item.querySelector("[data-check-enable]").hidden = !check.disabled
     item.querySelector("[data-check-rules]").textContent = this.#rules(check.rules).join(" · ")
 
     const link = check.more_info.trim()
@@ -302,6 +291,7 @@ export default class extends Controller {
 
   #openDialog(title, check) {
     for (const field of FIELDS) this.formTarget.elements[field].value = check[field] ?? ""
+    this.disabledBoxTarget.checked = check.disabled ?? false
     this.pagePickerOutlet.load(check.more_info?.trim() ?? "")
     this.pageChanged()
     this.editedTitle = check.title ?? null
@@ -310,6 +300,14 @@ export default class extends Controller {
     this.dialogTitleTarget.textContent = title
     this.dialogTarget.showModal()
     this.formTarget.elements.title.focus()
+  }
+
+  // Only the Disabled line of the check is added or removed, its other lines stay as they are.
+  #withDisabled(check, disabled) {
+    const source = disabled
+      ? check.source.toSpliced(1, 0, [DISABLED_LINE])
+      : check.source.filter(lines => !(lines.length === 1 && DISABLED.test(lines[0])))
+    return { ...check, disabled, source }
   }
 
   #index(event) {
