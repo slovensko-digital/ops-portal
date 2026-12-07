@@ -178,6 +178,7 @@ Rails.application.routes.draw do
     mount GoodJob::Engine => "admin/good_job"
 
     namespace :admin do
+      root "home#show"
       resources :municipality_boundaries, only: [ :index, :show ]
       resources :prompts, path: "prompt_playground", param: :name, only: [ :index, :show ] do
         post :publish, on: :member

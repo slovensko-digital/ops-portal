@@ -18,6 +18,25 @@ class Admin::NavigationTest < ApplicationSystemTestCase
     WebMock.reset!
   end
 
+  test "admin opens a section from a tile on the admin home page and returns from the top bar" do
+    login_as(@admin)
+
+    visit "/admin"
+    assert_selector "h1", text: "Admin"
+    within("nav[aria-label=Admin]") { assert_selector "a[aria-current=page]", count: 1, text: "Admin" }
+    within(".admin-tiles") do
+      assert_selector ".admin-tile", count: 3
+      assert_link "GoodJob", href: "/admin/good_job/"
+      click_link "Hranice obcí"
+    end
+
+    assert_selector "h1", text: "Hranice obcí a mestských častí"
+    within("nav[aria-label=Admin]") { click_link "Admin" }
+
+    within(".admin-tiles") { click_link "Testovanie promptov" }
+    assert_selector "h1", text: "Testovanie promptu: Kontroly podnetu"
+  end
+
   test "admin moves between the admin sections from the top bar" do
     login_as(@admin)
 
