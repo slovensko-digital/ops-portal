@@ -5,6 +5,8 @@ checks prompt
 
 Title: Parkovanie
 
+Enabled: true
+
 Info:
 ```
 Nesprávne parkovanie nahláste priamo obecnej polícii.
@@ -20,6 +22,8 @@ Rules:
 ---
 
 Title: Vrak
+
+Enabled: true
 
 Info: Odstránenie vraku môže trvať dlhšie.
 

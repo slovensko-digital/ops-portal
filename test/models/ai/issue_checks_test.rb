@@ -9,6 +9,12 @@ class Ai::IssueChecksTest < ActiveSupport::TestCase
     assert_same prompt, Ai::IssueChecks.without_disabled_checks(prompt)
   end
 
+  test "without_disabled_checks keeps a check without an Enabled line" do
+    prompt = INTRO + [ check("Parkovanie").sub("Enabled: true\n\n", ""), check("Vrak", disabled: true) ].join("\n---\n\n")
+
+    assert_equal INTRO + check("Parkovanie").sub("Enabled: true\n\n", ""), Ai::IssueChecks.without_disabled_checks(prompt)
+  end
+
   test "without_disabled_checks removes a disabled check with its --- line, wherever it is" do
     parking, wreck, digging = check("Parkovanie"), check("Vrak"), check("Rozkopávka")
 
@@ -26,15 +32,15 @@ class Ai::IssueChecksTest < ActiveSupport::TestCase
     assert_equal "checks prompt\n\n---\n## Checks dictionary\n", Ai::IssueChecks.without_disabled_checks(prompt)
   end
 
-  test "without_disabled_checks does not take a Disabled or Title line in the info of a check for a field" do
-    info = "Title: Vrak\nDisabled: true"
+  test "without_disabled_checks does not take an Enabled or Title line in the info of a check for a field" do
+    info = "Title: Vrak\nEnabled: false"
     prompt = INTRO + [ check("Parkovanie", info:), check("Vrak") ].join("\n---\n\n")
 
     assert_same prompt, Ai::IssueChecks.without_disabled_checks(prompt)
   end
 
   test "without_disabled_checks keeps a prompt without the checks dictionary" do
-    prompt = "checks prompt\n\nTitle: Parkovanie\nDisabled: true\n"
+    prompt = "checks prompt\n\nTitle: Parkovanie\nEnabled: false\n"
 
     assert_same prompt, Ai::IssueChecks.without_disabled_checks(prompt)
   end
@@ -53,7 +59,7 @@ class Ai::IssueChecksTest < ActiveSupport::TestCase
   private
 
   def check(title, disabled: false, info: "Info o #{title}.")
-    [ "Title: #{title}", *("Disabled: true" if disabled), "Info:\n```\n#{info}\n```", "Action: back", "Rules:\n- Podnet je o #{title}.\n" ]
+    [ "Title: #{title}", "Enabled: #{!disabled}", "Info:\n```\n#{info}\n```", "Action: back", "Rules:\n- Podnet je o #{title}.\n" ]
       .join("\n\n")
   end
 end

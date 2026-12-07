@@ -28,6 +28,8 @@ dictionary rules to it.
 
 Title: Parkovanie
 
+Enabled: true
+
 Info:
 ```
 Nesprávne parkovanie sa deje v konkrétnom čase. Aby ho obec mala šancu postihnúť prostredníctvom obecnej polície, mala by sa o tom dozvedieť čo najskôr, a preto priamo.
@@ -46,6 +48,8 @@ Rules:
 ---
 
 Title: Pitie alkoholu na verejnosti
+
+Enabled: true
 
 Info:
 ```
@@ -66,6 +70,8 @@ Rules:
 
 Title: Rušenie nočného pokoja
 
+Enabled: true
+
 Info:
 ```
 Rušenie nočného pokoja sa deje v konkrétnom čase. Aby ho obec mala šancu postihnúť prostredníctvom obecnej polície, mala by sa o tom dozvedieť čo najskôr, a preto priamo.
@@ -85,6 +91,8 @@ Rules:
 
 Title: Nedodržiavanie dopravných predpisov
 
+Enabled: true
+
 Info:
 ```
 Nedodržiavanie dopravných predpisov sa deje v konkrétnom čase. Aby ho obec mala šancu postihnúť prostredníctvom obecnej polície, mala by sa o tom dozvedieť čo najskôr, a preto priamo.
@@ -103,6 +111,8 @@ Rules:
 ---
 
 Title: Všeobecný lekár a jeho činnosť
+
+Enabled: true
 
 Info:
 ```
@@ -126,6 +136,8 @@ Rules:
 
 Title: Čistenie potoka
 
+Enabled: true
+
 Info:
 ```
 Obec nemusí byť správcom vodného toku, respektíve potoku či rieky.
@@ -147,6 +159,8 @@ Rules:
 ---
 
 Title: Schátraná budova a grafity na budove
+
+Enabled: true
 
 Info:
 ```
@@ -170,6 +184,8 @@ Rules:
 
 Title: Výrub stromu
 
+Enabled: true
+
 Info:
 ```
 Výrub stromu na súkromnom pozemku musí schváliť príslušný orgán – obec, okresný úrad alebo ministerstvo. Realizovať sa môže iba mimo vegetačné obdobie. Ak je strom v chránenej oblasti, o výrube nerozhoduje obec.
@@ -191,6 +207,8 @@ Rules:
 ---
 
 Title: Zrazené divé zviera
+
+Enabled: true
 
 Info:
 ```
@@ -214,6 +232,8 @@ Rules:
 
 Title: Oprava cesty v obci
 
+Enabled: true
+
 Info:
 ```
 Nie každá cesta, ktorá sa nachádza v obci, je považovaná za miestnu cestu, ktorá je v jej vlastníctve a správe.
@@ -235,6 +255,8 @@ Rules:
 ---
 
 Title: Zmena značenia dopravy
+
+Enabled: true
 
 Info:
 ```
@@ -258,6 +280,8 @@ Rules:
 
 Title: Nelegálna skládka
 
+Enabled: true
+
 Info:
 ```
 Obec pri odstraňovaní nelegálneho odpadu spolupracuje s príslušným okresným úradom, ktorý zisťuje pôvodcu odpadu, aby mu ho dal odstrániť na jeho náklady.
@@ -280,6 +304,8 @@ Rules:
 
 Title: Vrak
 
+Enabled: true
+
 Info: Odstránenie vraku je komplikovaný proces a môže trvať dlhšie.
 
 Action: confirm
@@ -290,6 +316,8 @@ Rules:
 ---
 
 Title: Vulgarizmy
+
+Enabled: true
 
 Info:
 ```

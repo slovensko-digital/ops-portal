@@ -39,13 +39,6 @@
       </label>
     </div>
 
-    <%# a disabled check stays in the text, the prompt is sent without it %>
-    <label class="inline">
-      <input type="checkbox" id="check_disabled" data-prompt-checks-target="disabledBox">
-      Vypnutá
-    </label>
-    <p class="hint">Ostane v texte promptu, ale model ju nedostane. Prejaví sa po publikovaní.</p>
-
     <%= f.label :action, "Akcia", for: "check_action" %>
     <%= f.select :action, [ [ "back: občan musí podnet upraviť", "back" ], [ "confirm: občan potvrdí a pokračuje", "confirm" ] ], {}, id: "check_action" %>
 
@@ -77,5 +70,12 @@
     </div>
     <p class="flash flash-alert" data-prompt-checks-target="pageMissing" hidden>Stránka sa v CMS nenašla, možno sa zmenila jej adresa. Vyberte inú.</p>
     <p class="hint">Stránka z CMS s podrobnosťami, zobrazí sa občanovi. Otvorte ju a overte, že je to tá správna.</p>
+
+    <%# unticked, the check is disabled: it stays in the text, the prompt is sent without it %>
+    <label class="inline">
+      <input type="checkbox" id="check_active" data-prompt-checks-target="activeBox">
+      Aktívna
+    </label>
+    <p class="hint">Neaktívna ostane v texte promptu, ale model ju nedostane. Prejaví sa po publikovaní.</p>
   <% end %>
 <% end %>

@@ -422,6 +422,7 @@ class Admin::PromptPlaygroundTest < ApplicationSystemTestCase
     within("dialog[open]") do
       assert_selector "h2", text: "Nová kontrola"
       assert_select "Akcia", selected: "confirm: občan potvrdí a pokračuje"
+      assert_checked_field "Aktívna"
       click_on "Uložiť"
 
       # the title is required
@@ -434,10 +435,10 @@ class Admin::PromptPlaygroundTest < ApplicationSystemTestCase
     assert_selector ".checks-header .count", text: "3"
     assert_check "Rozkopávka", "confirm"
 
-    vrak = "Title: Vrak\n\nInfo:\n```\nOdstránenie vraku môže trvať dlhšie.\n```\n\nAction: back\n\nRules:\n" \
+    vrak = "Title: Vrak\n\nEnabled: true\n\nInfo:\n```\nOdstránenie vraku môže trvať dlhšie.\n```\n\nAction: back\n\nRules:\n" \
            "- Podnet nahlasuje vrak vozidla.\n- Aj bez evidenčného čísla.\n"
     edited = written.sub(/Title: Vrak.*\z/m, "#{vrak}\n---\n\n" \
-                         "Title: Rozkopávka\n\nInfo:\n```\nRozkopávky povoľuje obec.\n```\n\nAction: confirm\n\nRules:\n- Podnet sa týka rozkopanej cesty.\n")
+                         "Title: Rozkopávka\n\nEnabled: true\n\nInfo:\n```\nRozkopávky povoľuje obec.\n```\n\nAction: confirm\n\nRules:\n- Podnet sa týka rozkopanej cesty.\n")
     within(test_case(:parking)) do
       click_on "Spustiť"
       assert_text "✔ Prešiel"
@@ -578,7 +579,7 @@ class Admin::PromptPlaygroundTest < ApplicationSystemTestCase
     visit_playground
 
     within(check_row("Parkovanie")) { assert_no_selector ".check-disabled" }
-    edit_check("Parkovanie") { check "Vypnutá" }
+    edit_check("Parkovanie") { uncheck "Aktívna" }
     within(check_row("Parkovanie")) { assert_selector ".check-disabled", text: "vypnutá" }
     assert_selector ".checks-header .count", text: "2 · 1 vypnutá"
     assert_text "Nepublikované zmeny"
@@ -608,33 +609,33 @@ class Admin::PromptPlaygroundTest < ApplicationSystemTestCase
 
     # editing it keeps it disabled
     edit_check("Parkovanie") do
-      assert_checked_field "Vypnutá"
+      assert_unchecked_field "Aktívna"
       fill_in "Pravidlá", with: "Podnet nahlasuje zle zaparkované auto."
     end
     within(check_row("Parkovanie")) { assert_selector ".check-disabled" }
     click_on "Text"
-    assert_includes find_field("Prompt").value, "Title: Parkovanie\n\nDisabled: true\n\nInfo:"
+    assert_includes find_field("Prompt").value, "Title: Parkovanie\n\nEnabled: false\n\nInfo:"
     click_on "Kontroly", exact: true
 
-    edit_check("Parkovanie") { uncheck "Vypnutá" }
+    edit_check("Parkovanie") { check "Aktívna" }
     within(check_row("Parkovanie")) { assert_no_selector ".check-disabled" }
     assert_selector ".checks-header .count", exact_text: "2"
     within(test_case(:parking)) { assert_no_selector ".expected-check.missing" }
     click_on "Text"
-    assert_no_match(/Disabled/, find_field("Prompt").value)
+    assert_includes find_field("Prompt").value, "Title: Parkovanie\n\nEnabled: true\n\nInfo:"
     assert_draft_saved
   end
 
-  test "a disabled check keeps its lines in the text, only its Disabled line comes and goes" do
+  test "a disabled check keeps its lines in the text, only its Enabled line changes" do
     login_as(@admin)
     visit_playground
 
-    edit_check("Vrak") { check "Vypnutá" }
+    edit_check("Vrak") { uncheck "Aktívna" }
     click_on "Text"
-    assert_field "Prompt", with: written.sub("Title: Vrak\n", "Title: Vrak\n\nDisabled: true\n")
+    assert_field "Prompt", with: written.sub("Title: Vrak\n\nEnabled: true", "Title: Vrak\n\nEnabled: false")
     click_on "Kontroly", exact: true
 
-    edit_check("Vrak") { uncheck "Vypnutá" }
+    edit_check("Vrak") { check "Aktívna" }
     assert_no_text "Nepublikované zmeny"
     assert_text "Rovnaký ako publikovaná verzia"
   end
@@ -662,7 +663,7 @@ class Admin::PromptPlaygroundTest < ApplicationSystemTestCase
     assert_check "Autovrak", "confirm"
   end
 
-  test "a version the admin restores gets the --- lines between its checks and the blank lines between their fields" do
+  test "a version the admin restores gets the --- lines between its checks, the blank lines between their fields and their Enabled lines" do
     ai_prompts(:generatechecks).versions.create!(content: unwritten(@live.sub("checks prompt", "older prompt")), kind: "named",
                                                  name: "bez oddeľovačov")
     login_as(@admin)
@@ -763,7 +764,7 @@ class Admin::PromptPlaygroundTest < ApplicationSystemTestCase
     assert_draft_saved
     content = ai_prompts(:generatechecks).reload.draft.content
     assert_equal [ "More Info: /kontakt", "More Info: #{parking}" ], content.lines(chomp: true).grep(/^More Info:/)
-    assert_includes content, "Title: Vrak\n\nInfo:\n```\nOdstránenie vraku môže trvať dlhšie.\n```\n\nMore Info: #{parking}\n\nAction: confirm"
+    assert_includes content, "Title: Vrak\n\nEnabled: true\n\nInfo:\n```\nOdstránenie vraku môže trvať dlhšie.\n```\n\nMore Info: #{parking}\n\nAction: confirm"
   end
 
   test "admin sees what the wizard would not handle and that a text the checks view does not understand cannot be edited" do
@@ -782,7 +783,7 @@ class Admin::PromptPlaygroundTest < ApplicationSystemTestCase
     publish_checks_prompt(@live.sub("Rules:\n- Podnet nahlasuje vrak", "Severity: high\nRules:\n- Podnet nahlasuje vrak"))
     visit_playground
 
-    assert_text "Editor kontrol nerozumie riadku 28 v texte: „Severity: high“. Obnovte inú verziu z histórie alebo zahoďte zmeny."
+    assert_text "Editor kontrol nerozumie riadku 32 v texte: „Severity: high“. Obnovte inú verziu z histórie alebo zahoďte zmeny."
     assert_no_field "Úvod"
     assert_no_button "Pridať kontrolu"
 
@@ -968,14 +969,15 @@ class Admin::PromptPlaygroundTest < ApplicationSystemTestCase
   end
 
   # The published checks prompt with the intro. It is written as the checks view writes it: its checks
-  # separated by ---, the fields of each by a blank line.
+  # separated by ---, the fields of each by a blank line, each with an Enabled line.
   def written(intro = "checks prompt\n\n---")
     @live.sub("checks prompt\n\n---", intro)
   end
 
-  # The checks prompt written as before the checks view: no --- between the checks, no blank lines between their fields.
+  # The checks prompt written as before the checks view: no --- between the checks, no blank lines between their fields,
+  # no Enabled lines.
   def unwritten(content)
-    content.gsub(/\n\n(?=(?:Info|More Info|Action|Rules):)/, "\n").sub("\n---\n\nTitle: Vrak", "\nTitle: Vrak")
+    content.gsub("Enabled: true\n\n", "").gsub(/\n\n(?=(?:Info|More Info|Action|Rules):)/, "\n").sub("\n---\n\nTitle: Vrak", "\nTitle: Vrak")
   end
 
   def publish_checks_prompt(content)

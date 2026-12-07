@@ -5,8 +5,7 @@ const FIELDS = ["title", "info", "more_info", "action", "rules"]
 const ACTIONS = ["back", "confirm"]
 const HEADING = /^## Checks dictionary[ \t]*$/
 const SEPARATOR = /^---[ \t]*$/
-const DISABLED_LINE = "Disabled: true"
-const DISABLED = /^Disabled:[ \t]*true[ \t]*$/
+const ENABLED = /^Enabled:[ \t]*(true|false)[ \t]*$/
 
 // The checks view of the generatechecks prompt in the prompt playground (prompt-playground).
 // The prompt text stays the only version: the view reads the intro (the text above
@@ -19,9 +18,10 @@ const DISABLED = /^Disabled:[ \t]*true[ \t]*$/
 // in them when its title changes, and warns about them before publishing. The test case form picks checks
 // from this view (expected-checks-picker, checks).
 //
-// A check can be disabled (the Vypnutá box in its dialog): it stays in the text with a "Disabled: true" line, the portal leaves it out of the
-// prompt it sends (Ai::IssueChecks.without_disabled_checks), so the model never returns it. A check has the line
-// only when disabled. The test cases expecting a disabled check are marked like those expecting a missing one.
+// A check can be disabled (the Aktívna box in its dialog unticked): it stays in the text with an "Enabled: false" line,
+// the portal leaves it out of the prompt it sends (Ai::IssueChecks.without_disabled_checks), so the model never
+// returns it. Every check has the line, a check without it is enabled and gets "Enabled: true" when the text is
+// written. The test cases expecting a disabled check are marked like those expecting a missing one.
 //
 // More Info links a check to a page of the CMS root category (pages, title and path). The dialog picks it
 // from any of them with a search (page-picker, the outlet) and opens it, to see it is the right one. The CMS may change the path of a page: a link it has no
@@ -31,11 +31,12 @@ const DISABLED = /^Disabled:[ \t]*true[ \t]*$/
 // Writing the text, a check keeps the lines it has in it unless it was edited, so the diff
 // shows just what changed, and the checks are separated by a --- line, added where missing.
 // Its fields are separated by a blank line, added where missing too: markdown would join the
-// lines of the fields into one paragraph (the markdown view, prompt-views).
+// lines of the fields into one paragraph (the markdown view, prompt-views). An Enabled line is
+// added under the title where missing.
 //
 // A check in the dictionary, as the model reads it:
 //   Title: Vrak
-//   Disabled: true                         (only when disabled)
+//   Enabled: true | false
 //   Info:
 //   ```
 //   text for the citizen
@@ -48,7 +49,7 @@ export default class extends Controller {
   static targets = [
     "text", "editor", "intro", "list", "template", "count", "error", "problems",
     "publishProblems", "publishWarning", "dialog", "dialogTitle", "form", "renameExpected", "renameExpectedBox", "renameExpectedLabel",
-    "pageLink", "pageMissing", "disabledBox"
+    "pageLink", "pageMissing", "activeBox"
   ]
   static values = { renameExpectedUrl: String, pages: Array, missingPagesWarning: String }
   static outlets = ["expected-checks", "page-picker"]
@@ -59,7 +60,7 @@ export default class extends Controller {
 
   // After every change of the text: an edit in this view, the draft put in the box (on load, after a restore,
   // another admin's change). Any of them, the published version too, is written the way this view writes it,
-  // so the --- lines between the checks and the blank lines between their fields are there before the draft
+  // so the --- lines between the checks, the blank lines between their fields and their Enabled lines are there before the draft
   // is saved. A published version written otherwise becomes a change of the draft as the page loads.
   render() {
     const parsed = this.#parse()
@@ -129,7 +130,7 @@ export default class extends Controller {
     event.preventDefault()
     const parsed = this.#parse()
     const edited = parsed.checks[this.editedIndex]
-    const check = { ...Object.fromEntries(FIELDS.map(field => [field, this.formTarget.elements[field].value])), disabled: this.disabledBoxTarget.checked }
+    const check = { ...Object.fromEntries(FIELDS.map(field => [field, this.formTarget.elements[field].value])), disabled: !this.activeBoxTarget.checked }
     const renameExpected = !this.renameExpectedTarget.hidden && this.renameExpectedBoxTarget.checked
     this.dialogTarget.close()
 
@@ -139,7 +140,7 @@ export default class extends Controller {
       this.#write({ ...parsed, checks: parsed.checks.with(this.editedIndex, check) })
       if (renameExpected) this.#renameExpected(edited.title, check.title.trim())
     } else if (edited.disabled !== check.disabled) {
-      this.#write({ ...parsed, checks: parsed.checks.with(this.editedIndex, this.#withDisabled(edited, check.disabled)) })
+      this.#write({ ...parsed, checks: parsed.checks.with(this.editedIndex, this.#withEnabled(edited, !check.disabled)) })
     }
   }
 
@@ -291,7 +292,7 @@ export default class extends Controller {
 
   #openDialog(title, check) {
     for (const field of FIELDS) this.formTarget.elements[field].value = check[field] ?? ""
-    this.disabledBoxTarget.checked = check.disabled ?? false
+    this.activeBoxTarget.checked = !check.disabled
     this.pagePickerOutlet.load(check.more_info?.trim() ?? "")
     this.pageChanged()
     this.editedTitle = check.title ?? null
@@ -302,12 +303,10 @@ export default class extends Controller {
     this.formTarget.elements.title.focus()
   }
 
-  // Only the Disabled line of the check is added or removed, its other lines stay as they are.
-  #withDisabled(check, disabled) {
-    const source = disabled
-      ? check.source.toSpliced(1, 0, [DISABLED_LINE])
-      : check.source.filter(lines => !(lines.length === 1 && DISABLED.test(lines[0])))
-    return { ...check, disabled, source }
+  // Only the Enabled line of the check changes, its other lines stay as they are.
+  #withEnabled(check, enabled) {
+    const source = check.source.map(lines => lines.length === 1 && ENABLED.test(lines[0]) ? [enabledLine(enabled)] : lines)
+    return { ...check, disabled: !enabled, source }
   }
 
   #index(event) {
@@ -318,7 +317,7 @@ export default class extends Controller {
   #fields(check) {
     return [
       [`Title: ${check.title}`],
-      ...(check.disabled ? [[DISABLED_LINE]] : []),
+      [enabledLine(!check.disabled)],
       ["Info:", "```", ...check.info.split("\n"), "```"],
       ...(check.more_info.trim() ? [[`More Info: ${check.more_info.trim()}`]] : []),
       [`Action: ${check.action}`],
@@ -362,8 +361,8 @@ export default class extends Controller {
         i++
       } else if (!check) {
         return unknown(i)
-      } else if (DISABLED.test(line)) {
-        check.disabled = true
+      } else if ((match = line.match(ENABLED))) {
+        check.disabled = match[1] === "false"
         i++
       } else if (/^Info:[ \t]*$/.test(line)) {
         const closing = lines.indexOf("```", i + 2)
@@ -384,8 +383,16 @@ export default class extends Controller {
       checks.at(-1).source.push(lines.slice(start, i))
     }
 
+    // a check without an Enabled line is enabled, the line is added under its title
+    for (const check of checks) {
+      if (!check.source.some(lines => lines.length === 1 && ENABLED.test(lines[0]))) check.source.splice(1, 0, [enabledLine(true)])
+    }
     return result(null)
   }
+}
+
+function enabledLine(enabled) {
+  return `Enabled: ${enabled}`
 }
 
 // 1 testovací prípad, 2–4 testovacie prípady, 5 and more testovacích prípadov

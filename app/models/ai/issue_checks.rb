@@ -22,7 +22,7 @@ module Ai
     }.freeze
 
     CHECKS_HEADING = /\A## Checks dictionary[ \t]*\z/
-    DISABLED = /\ADisabled:[ \t]*true[ \t]*\z/
+    DISABLED = /\AEnabled:[ \t]*false[ \t]*\z/
     FENCE = "```"
 
     def self.test_case_class = Ai::PromptTestCases::IssueChecks
@@ -49,9 +49,9 @@ module Ai
       response.with(result: sanitize_more_info_urls(response.result))
     end
 
-    # The prompt without the checks an admin disabled in the playground's checks view: a check with a
-    # "Disabled: true" line, which it has only when disabled. The model never sees them, so it never returns
-    # them. The text is read the way the checks view (prompt-checks) reads it: a check runs from its Title:
+    # The prompt without the checks an admin disabled in the playground's checks view: a check with an
+    # "Enabled: false" line (a check without an Enabled line is enabled). The model never sees them, so it
+    # never returns them. The text is read the way the checks view (prompt-checks) reads it: a check runs from its Title:
     # line to the next one, its --- line included, and a line in its Info block (```) is not a field.
     # The prompt comes back as it is when no check is disabled.
     def self.without_disabled_checks(prompt)
