@@ -39,17 +39,12 @@ class Api::V1::Opsi::IssuesControllerTest < ActionDispatch::IntegrationTest
     assert_equal "resolution", body["process"]
     assert_equal true, body["public"]
     assert_equal 601, body["resolution_identifier"]
-  end
-
-  test "links to the issue's tickets in Triage" do
-    get api_v1_opsi_issue_url(issues(:sent_to_responsible)), headers: auth
-
     assert_equal(
       {
         "triage_ticket" => { "id" => 501, "api" => "https://example.org/api/v1/opsi/tickets/501" },
         "resolution_ticket" => { "id" => 601, "api" => "https://example.org/api/v1/opsi/tickets/601" }
       },
-      response.parsed_body["links"]
+      body["links"]
     )
   end
 
