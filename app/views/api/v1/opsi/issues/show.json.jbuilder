@@ -25,6 +25,10 @@ json.resolution_started_at @issue.resolution_started_at
 json.responsible_subject_last_contact_at @issue.responsible_subject_last_contact_at
 json.last_activity_at @issue.last_activity_at
 json.updated_at @issue.updated_at
+# Where Opsi reads the rest: the triage ticket (T-) and the resolution ticket (R-) in Triage, through its Opsi API.
+json.links({ triage_ticket: @issue.triage_external_id, resolution_ticket: @issue.resolution_external_id }.compact.transform_values do |id|
+  { id: id, api: URI.join(ENV.fetch("TRIAGE_ZAMMAD_URL"), "api/v1/opsi/tickets/#{id}").to_s }
+end)
 json.activities @activities do |activity|
   json.extract! activity, :id, :kind, :created_at, :edited_at, :author,
     :public, :hidden, :auto_hidden, :hidden_reason, :triage_identifier,
