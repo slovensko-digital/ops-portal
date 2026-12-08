@@ -194,6 +194,11 @@ is the epic [ops#1350](https://github.com/slovensko-digital/ops/issues/1350).
 | RS user edits their profile | Portal | `SyncUserUpdateToTriageJob` looks up the login `ops-user-<id>` only. RS users created in Triage have their email as login, so nothing is synced |
 | RS renamed | — | `subject_name` is the join key to the Triage organization and the `responsible_subject` label. A rename breaks the email recipients and the RS user mapping |
 
+When someone cannot log in, `/admin/users` (admins only, no link to it) shows
+whether the portal has their account, its type, status, RS, Triage
+`external_id`, login methods (password, Google / Facebook) and any unused
+verification, magic link or password reset email.
+
 ## Open issues
 
 Known problems in this flow, tracked in the private `slovensko-digital/ops` repo. When one is fixed, update the section above in the same PR and remove its row.

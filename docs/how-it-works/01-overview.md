@@ -83,7 +83,7 @@ Key points:
 | Triage admin | Triage | Zammad Admin | |
 | Municipality staff, PRO RS | Backoffice | Agent; "Správca podnetov pre OPS" may talk publicly and change state / RS | |
 | Portal tech account | Triage + Backoffice | "Aplikácia Odkaz pre starostu" (Triage user id 5) | API token; gets every group every 15 min |
-| Admin (portal) | Portal | email in `ADMIN_EMAILS` (any user in dev) | `/admin/good_job`, `/admin/municipality_boundaries` |
+| Admin (portal) | Portal | email in `ADMIN_EMAILS` (any user in dev) | `/admin/good_job`, `/admin/municipality_boundaries`, `/admin/users` (read-only list of portal users with their login state, to check an account when someone cannot log in) |
 
 How a portal person appears in Triage **(observed)**:
 
