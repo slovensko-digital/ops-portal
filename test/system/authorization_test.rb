@@ -173,7 +173,7 @@ class AccountsTest < ApplicationSystemTestCase
     assert_emails(1) { perform_enqueued_jobs }
     email = ActionMailer::Base.deliveries.last
     assert_equal [ users(:responsible_subject).email ], email.to
-    assert_includes email.body.encoded, "preto heslo nie je možné zmeniť"
+    assert_includes email.body.encoded, "Heslo k Vášmu účtu nie je možné zmeniť, pretože účet je účtom samosprávy."
     assert_not_includes email.body.encoded, "/reset-password?key="
 
     request_password_reset(users(:responsible_subject).email)
