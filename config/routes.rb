@@ -31,6 +31,9 @@ Rails.application.routes.draw do
       resources :responsible_subjects, only: [ :index ] do
         get :search, on: :collection
       end
+      namespace :opsi do
+        resources :issues, only: [ :show ]
+      end
     end
   end
 
