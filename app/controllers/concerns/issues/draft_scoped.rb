@@ -2,6 +2,7 @@ module Issues::DraftScoped
   extend ActiveSupport::Concern
 
   included do
+    before_action :ensure_issue_creator
     before_action :set_draft
   end
 
