@@ -10,6 +10,10 @@ class User::LoginState
     @user.password_hash.present?
   end
 
+  def password_login?
+    !@user.is_a?(User::ResponsibleSubject)
+  end
+
   def identity_providers
     User.connection.select_values(sql("SELECT provider FROM user_identities WHERE user_id = ? ORDER BY provider"))
   end

@@ -14,7 +14,7 @@ and the Ruby patches are all untested. `test/integration/` is empty.
 
 | Flow | Doc | Tests | Status | Biggest gap |
 |---|---|---|---|---|
-| Register / login / OAuth / magic link / ban | [08](08-onboarding.md) | `system/authorization_test.rb`, `controllers/rodauth_controller_test.rb` | 🟡 | password reset, login change, close account |
+| Register / login / OAuth / magic link / ban | [08](08-onboarding.md) | `system/authorization_test.rb`, `controllers/rodauth_controller_test.rb` | 🟡 | password reset (only the request), login change, close account |
 | Phone verification | [08](08-onboarding.md) | `system/profiles/verifications_test.rb`, controller test, `jobs/profiles/send_verification_code_job_test.rb` | 🟡 | `check_code` success/fail |
 | Submission wizard | [03](03-submission-and-triage.md) | `system/issues/drafts_test.rb` (3), `models/issues/draft_test.rb`, `jobs/issues/draft/*` (Gemini) | 🟡 | `drafts_controller.rb` 61% lines; duplicates step; question flow; Nominatim job (empty test file); no assert that `SyncIssueToTriageJob` is enqueued |
 | Edit while waiting | [03](03-submission-and-triage.md#3-author-edits-while-waiting) | — | ❌ | whole flow |
@@ -33,7 +33,7 @@ and the Ruby patches are all untested. `test/integration/` is empty.
 | Comment moderation (AI) | [06](06-comments-likes-routing.md#comment-moderation-ai) | `jobs/issues/moderate_comment_job_test.rb` (5), `jobs/issues/sync_editable_activity_to_triage_job_test.rb` (3), `system/issues/user_comments_test.rb` (2), `models/issue_test.rb` (2) | ✅ | — |
 | Likes, votes | [06](06-comments-likes-routing.md#likes) | `system/issue_likes_test.rb`, `system/issues/activity_votes_test.rb` | 🟡 | `activity_vote_test.rb` empty |
 | Subscriptions / unsubscribe | [06](06-comments-likes-routing.md#subscriptions) | system + controller tests | ✅ | — |
-| Emails (portal) | [09](09-emails.md) | `mailers/notification_mailer_test.rb` (14), notification job tests | ✅ | `RodauthMailer` only indirectly |
+| Emails (portal) | [09](09-emails.md) | `mailers/notification_mailer_test.rb` (14), `mailers/rodauth_mailer_test.rb`, notification job tests | ✅ | other `RodauthMailer` mails only indirectly |
 | OPS API | [07](07-backoffice-connector.md) | `controllers/api/v1/*` (47) | 🟡 | falsy update ([ops#1338](https://github.com/slovensko-digital/ops/issues/1338)), client without RS |
 | Connector inbound webhooks | [07](07-backoffice-connector.md) | controller tests (26) | ✅ | — |
 | Connector jobs (Triage → Backoffice, Backoffice → Triage) | [07](07-backoffice-connector.md) | — | ❌ | **all of them**: 17-25% lines; `SendNewActivityToTriageFromBackofficeJob` and `Connector::OpsApiClient` 0% |
