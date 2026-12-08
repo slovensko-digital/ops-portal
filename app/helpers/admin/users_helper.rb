@@ -25,11 +25,6 @@ module Admin::UsersHelper
   end
 
   def admin_triage_user_link(user)
-    return "–" if user.external_id.blank?
-    return user.external_id.to_s if ENV["TRIAGE_ZAMMAD_URL"].blank?
-
-    # the users listing in Triage admin, searched for the user's id: manage/:target/:page/:search_query
-    search_query = ERB::Util.url_encode("id:#{user.external_id}")
-    link_to user.external_id, URI.join(ENV["TRIAGE_ZAMMAD_URL"], "#manage/users/1/#{search_query}").to_s, target: "_blank", rel: "noopener"
+    user.external_id.present? ? link_to_triage(user.external_id, triage_user_path(user.external_id)) : "–"
   end
 end

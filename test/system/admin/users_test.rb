@@ -3,17 +3,18 @@ require "application_system_test_case"
 class Admin::UsersTest < ApplicationSystemTestCase
   setup do
     @admin = users(:one)
-    @original_admin_emails = ENV["ADMIN_EMAILS"]
+    @original_env = ENV.to_h.slice("ADMIN_EMAILS", "TRIAGE_ZAMMAD_PUBLIC_URL")
     ENV["ADMIN_EMAILS"] = @admin.email
   end
 
   teardown do
-    ENV["ADMIN_EMAILS"] = @original_admin_emails
+    ENV.update("ADMIN_EMAILS" => nil, "TRIAGE_ZAMMAD_PUBLIC_URL" => nil).update(@original_env)
   end
 
   test "admin finds a responsible subject user and inspects their login" do
     rs_user = users(:responsible_subject)
     rs_user.update_columns(external_id: 77)
+    ENV["TRIAGE_ZAMMAD_PUBLIC_URL"] = "https://triage.example.org/"
     User.connection.execute("INSERT INTO user_email_auth_keys (id, key, deadline, email_last_sent) VALUES (#{rs_user.id}, 'k', '2026-12-02 10:00', '2026-12-01 10:00')")
     User.connection.execute("INSERT INTO user_password_reset_keys (id, key, deadline, email_last_sent) VALUES (#{rs_user.id}, 'p', '2026-12-02 11:00', '2026-12-01 11:00')")
     login_as(@admin)
@@ -30,7 +31,7 @@ class Admin::UsersTest < ApplicationSystemTestCase
       assert_text "nitra@mesto.sk"
       assert_text "Zodpovedný subjekt"
       assert_text "MÚ Staré Mesto"
-      assert_link "77", href: "https://example.org/#manage/users/1/id%3A77"
+      assert_link "77", href: "https://triage.example.org/#manage/users/1/id%3A77"
     end
 
     click_link "Mesto Nitra"
