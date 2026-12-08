@@ -31,7 +31,7 @@ class Issues::ForceRsLoginTest < ApplicationSystemTestCase
     visit "/login"
     click_on "Prihlásiť sa cez email"
 
-    assert_selector "h1", text: "Prihlásenie bez hesla"
+    assert_selector "h1", text: "Prihlásenie cez email"
   end
 
   test "visiting issue with force_rs_login when already logged in just cleans the URL" do

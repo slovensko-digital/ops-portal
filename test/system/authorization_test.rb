@@ -132,7 +132,7 @@ class AccountsTest < ApplicationSystemTestCase
     visit "/login"
     click_on "Prihlásiť sa cez email"
 
-    assert_selector "h1", text: "Prihlásenie bez hesla"
+    assert_selector "h1", text: "Prihlásenie cez email"
 
     fill_in "Email", with: user.email
     click_on "Poslať prihlasovací odkaz"
