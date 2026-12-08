@@ -2,9 +2,18 @@
 
 ## 1. Citizen submits an issue or a question (observed)
 
-Preconditions: logged in, phone verified (`full_access?`), onboarded, under
-`USER_ISSUE_CREATION_MONTHLY_LIMIT` (default 10 per month)
-(`app/controllers/issues/drafts_controller.rb:4-6,66-68`).
+Preconditions: logged in, phone verified (`full_access?`), onboarded, a
+citizen, under `USER_ISSUE_CREATION_MONTHLY_LIMIT` (default 10 per month)
+(`app/controllers/issues/drafts_controller.rb:2-5`).
+
+A responsible subject user (`User::ResponsibleSubject`) cannot post an issue
+or a question: the portal hides the buttons and redirects the wizard,
+including a draft started before, to the homepage
+(`ensure_issue_creator` in `app/controllers/application_controller.rb`). Such
+an issue would have the RS's Triage user as the ticket customer, so a
+customer article on its R-ticket is read back as an RS comment
+(`get_article_type`), and its author could not answer a supplement request
+(`ensure_citizen` blocks user comments for RS users).
 
 ```mermaid
 flowchart TD

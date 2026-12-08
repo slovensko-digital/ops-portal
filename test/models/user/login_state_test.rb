@@ -32,6 +32,11 @@ class User::LoginStateTest < ActiveSupport::TestCase
     assert_nil @login_state.pending_password_reset
   end
 
+  test "only users who are not responsible subjects log in with a password" do
+    assert_not @login_state.password_login?
+    assert User::LoginState.new(users(:one)).password_login?
+  end
+
   private
 
   def insert(table, **values)

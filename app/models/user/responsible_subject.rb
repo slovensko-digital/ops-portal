@@ -57,4 +57,9 @@ class User::ResponsibleSubject < User
   def responsible_subject_for_issue?(issue)
     responsible_subject == issue.responsible_subject
   end
+
+  # Issues, questions and praises are posted by citizens; a responsible subject answers them.
+  def can_create_issues?
+    false
+  end
 end

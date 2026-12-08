@@ -21,7 +21,11 @@
 
   <h2>Prihlásenie</h2>
   <dl>
-    <dt>Heslo</dt><dd><%= @login_state.password? ? "nastavené" : "nenastavené" %></dd>
+    <% if @login_state.password_login? %>
+      <dt>Heslo</dt><dd><%= @login_state.password? ? "nastavené" : "nenastavené" %></dd>
+    <% else %>
+      <dt>Heslo</dt><dd>nepoužíva sa (samospráva sa neprihlasuje heslom)</dd>
+    <% end %>
     <dt>Google / Facebook</dt><dd><%= @login_state.identity_providers.join(", ").presence || "–" %></dd>
     <% if (verification = @login_state.pending_verification) %>
       <dt>Čaká na overenie e-mailu</dt>
@@ -32,8 +36,13 @@
       <dd>poslaný <%= admin_time(magic_link["email_last_sent"]) %>, platný do <%= admin_time(magic_link["deadline"]) %></dd>
     <% end %>
     <% if (password_reset = @login_state.pending_password_reset) %>
-      <dt>Nepoužitá zmena hesla</dt>
-      <dd>poslaná <%= admin_time(password_reset["email_last_sent"]) %>, platná do <%= admin_time(password_reset["deadline"]) %></dd>
+      <% if @login_state.password_login? %>
+        <dt>Nepoužitá zmena hesla</dt>
+        <dd>poslaná <%= admin_time(password_reset["email_last_sent"]) %>, platná do <%= admin_time(password_reset["deadline"]) %></dd>
+      <% else %>
+        <dt>Žiadosť o zmenu hesla</dt>
+        <dd><%= admin_time(password_reset["email_last_sent"]) %>, poslaný e-mail, že heslo nie je možné zmeniť</dd>
+      <% end %>
     <% end %>
   </dl>
 

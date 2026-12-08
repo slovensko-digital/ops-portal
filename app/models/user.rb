@@ -167,6 +167,10 @@ class User < ApplicationRecord
     false
   end
 
+  def can_create_issues?
+    true
+  end
+
   def current_draft
     draft = issues_drafts.where(created_at: 2.hours.ago..).order(created_at: :desc).first # find recent draft
     return nil if draft.nil? || draft.submitted?

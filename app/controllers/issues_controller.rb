@@ -180,8 +180,7 @@ class IssuesController < ApplicationController
       redirect_to request.path
     else
       session[:login_redirect] = request.path
-      session[:force_rs_login] = true
-      redirect_to rodauth.email_auth_request_path
+      redirect_to rodauth.email_auth_request_path(force_rs_login: nil)
     end
   end
 

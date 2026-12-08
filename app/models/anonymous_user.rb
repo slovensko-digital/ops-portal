@@ -46,4 +46,8 @@ class AnonymousUser
   def current_draft
     nil
   end
+
+  def can_create_issues?
+    true
+  end
 end

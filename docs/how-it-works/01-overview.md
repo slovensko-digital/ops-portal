@@ -76,8 +76,8 @@ Key points:
 | Actor | Where they act | Identity | Notes |
 |---|---|---|---|
 | Anonymous visitor | Portal | `AnonymousUser` | Browse, search, map |
-| Citizen | Portal | `User::Citizen` (Rodauth: password, Google, Facebook) | Writes need a verified phone (`full_access?`) and a finished onboarding |
-| Municipality user, basic RS | Portal + email | `User::ResponsibleSubject`, email magic link only | Created from Triage (organization membership), see [08](08-onboarding.md) |
+| Citizen | Portal | `User::Citizen` (Rodauth: password, email magic link, Google, Facebook, see [08](08-onboarding.md#portal-login)) | Writes need a verified phone (`full_access?`) and a finished onboarding |
+| Municipality user, basic RS | Portal + email | `User::ResponsibleSubject`, email magic link or Google / Facebook, no password (see [08](08-onboarding.md#portal-login)) | Created from Triage (organization membership), see [08](08-onboarding.md) |
 | Volunteer | Triage | Zammad Agent, group access, ticket owner | Sees only groups they belong to |
 | Volunteer admin | Triage | role "Administrátor dobrovoľníkov" | Can change the owner |
 | Triage admin | Triage | Zammad Admin | |
@@ -110,7 +110,7 @@ One portal issue maps to up to three Zammad tickets:
 
 | | Basic (`pro: false`) | PRO (`pro: true`) |
 |---|---|---|
-| Works in | Portal (magic-link login) + email | Own Backoffice Zammad |
+| Works in | Portal (login via magic link or Google / Facebook, no password) + email | Own Backoffice Zammad |
 | Gets new issues by | Triage trigger email to org members with role "Externý zodpovedný subjekt" | Connector creates an `OPS-xxxx` ticket in Backoffice |
 | Replies by | Portal (`/dopyty/:id/odpovede`) or replying to the email | Public note in Backoffice |
 | Set up by | `bin/rails responsible_subjects:activate_basic`, or `downgrade_to_basic` from PRO | `bin/rails responsible_subjects:activate_pro`, or `upgrade_to_pro` from BASIC, then deploy the Backoffice |

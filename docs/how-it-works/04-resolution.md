@@ -13,7 +13,7 @@ sequenceDiagram
   participant P as Portal
   actor C as Subscribers
   TZ->>RS: email "vám priradil podnet", link /dopyty/<id>?force_rs_login
-  RS->>P: open link → force_responsible_subject_login → /email-auth-request ("Prihlásenie pre samosprávy")
+  RS->>P: open link → force_responsible_subject_login → /email-auth-request?force_rs_login ("Prihlásenie pre samosprávy")
   RS->>P: enter email → magic link (10 min) → confirm → back on the issue
   RS->>P: Pridať komentár (/dopyty/<id>/odpovede)
   P->>P: ResponsibleSubjectComment, state sent_to_responsible → in_progress
@@ -39,8 +39,6 @@ locally, so this path can't be clicked through.
   still logged in as the citizen. The header shows the citizen's name.
 - On the confirmation page `/email-auth`, the header already shows the RS
   account's name before you click "Prihlásiť".
-- `session[:force_rs_login]` is never cleared, so later "login without
-  password" pages keep the RS heading.
 - An RS user of a **different** RS opening the link is let through
   (`current_user.responsible_subject` present) but can't act, because
   `ensure_responsible_subject` compares RS ids.
@@ -134,7 +132,7 @@ Known problems in this flow, tracked in the private `slovensko-digital/ops` repo
 | Issue | Section | Problem |
 |---|---|---|
 | [ops#1321](https://github.com/slovensko-digital/ops/issues/1321) | [2. RS actions in the portal](#2-rs-actions-in-the-portal) | An RS reassign / refer appears twice on the portal and mails the wrong email; no own email for an RS change |
-| [ops#1332](https://github.com/slovensko-digital/ops/issues/1332) | [force_rs_login edge cases (observed)](#force_rs_login-edge-cases-observed) | `force_rs_login` with a logged-in citizen; session flag never cleared |
+| [ops#1332](https://github.com/slovensko-digital/ops/issues/1332) | [force_rs_login edge cases (observed)](#force_rs_login-edge-cases-observed) | `force_rs_login` with a logged-in citizen |
 | [ops#1334](https://github.com/slovensko-digital/ops/issues/1334) | [3. Volunteer actions on the R-ticket](#3-volunteer-actions-on-the-r-ticket) | Tag-driven states never reach Backoffice; tag typo |
 | [ops#1335](https://github.com/slovensko-digital/ops/issues/1335) | [4. Verification / update (U-ticket)](#4-verification--update-u-ticket) | A citizen update is public and mailed before approval |
 | [ops#1337](https://github.com/slovensko-digital/ops/issues/1337) | [1. Basic RS: email, then the portal (observed)](#1-basic-rs-email-then-the-portal-observed) | Postmaster filter misses ticket ids < 10000 and > 999999 |

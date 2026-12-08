@@ -90,6 +90,8 @@ sk:
     reset_password_email_sent_notice_flash: Zaslali sme Vám email s odkazom na zmenu hesla.
     reset_password_email_subject: Zmena hesla
     reset_password_error_flash: Pri zmene hesla nastala chyba.
+    reset_password_not_available_email_recently_sent_error_flash: Prednedávnom sme Vám zaslali email s pokynmi na prihlásenie.
+    reset_password_not_available_email_sent_notice_flash: Zaslali sme Vám email s pokynmi na prihlásenie.
     reset_password_explanatory_text: "<p>Ak ste zabudli svoje heslo, môžete si vyžiadať jeho zmenu.</p>"
     reset_password_notice_flash: Heslo bolo úspešne zmenené.
     reset_password_page_title: Nastavenie nového hesla

@@ -1,6 +1,7 @@
 class Issues::DraftsController < ApplicationController
   before_action :require_full_access_user
   before_action :ensure_user_onboarded
+  before_action :ensure_issue_creator
   before_action :check_rate_limit, only: [ :new, :new_question, :create ]
   before_action :load_draft, except: [ :new, :new_question, :create, :thanks ]
 
