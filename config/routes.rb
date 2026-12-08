@@ -182,6 +182,7 @@ Rails.application.routes.draw do
     mount GoodJob::Engine => "admin/good_job"
 
     namespace :admin do
+      root "home#show"
       resources :municipality_boundaries, only: [ :index, :show ]
       resources :users, only: [ :index, :show ]
     end

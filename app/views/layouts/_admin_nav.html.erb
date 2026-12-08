@@ -1,0 +1,19 @@
+<style>
+  .admin-nav { display: flex; flex-shrink: 0; flex-wrap: wrap; align-items: center; gap: 4px 16px; padding: 0 16px; background: #24292f; font-family: system-ui, sans-serif; font-size: 14px; }
+  .admin-nav .admin-nav-brand { margin-right: 8px; color: #fff; font-weight: 600; }
+  .admin-nav ul { display: flex; flex-wrap: wrap; gap: 4px; margin: 0; padding: 0; list-style: none; }
+  .admin-nav a { display: block; padding: 10px 8px; border-bottom: 2px solid transparent; color: #d0d7de; text-decoration: none; }
+  .admin-nav a:hover { color: #fff; }
+  .admin-nav a[aria-current=page] { border-bottom-color: #fff; color: #fff; font-weight: 600; }
+  .admin-nav-portal { margin-left: auto; }
+</style>
+
+<nav class="admin-nav" aria-label="Admin">
+  <%= link_to "Admin", admin_root_path, class: "admin-nav-brand", aria: { current: ("page" if controller_path == "admin/home") } %>
+  <ul>
+    <% admin_sections.each do |section| %>
+      <li><%= link_to section.name, section.path, aria: { current: ("page" if section.current) } %></li>
+    <% end %>
+  </ul>
+  <%= link_to "Späť na portál", root_path, class: "admin-nav-portal" %>
+</nav>

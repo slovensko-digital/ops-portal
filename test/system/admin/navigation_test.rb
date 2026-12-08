@@ -1,0 +1,55 @@
+require "application_system_test_case"
+
+class Admin::NavigationTest < ApplicationSystemTestCase
+  setup do
+    @admin = users(:one)
+    @original_admin_emails = ENV["ADMIN_EMAILS"]
+    ENV["ADMIN_EMAILS"] = @admin.email
+  end
+
+  teardown do
+    ENV["ADMIN_EMAILS"] = @original_admin_emails
+  end
+
+  test "admin opens a section from a tile on the admin home page and returns from the top bar" do
+    login_as(@admin)
+
+    visit "/admin"
+    assert_selector "h1", text: "Admin"
+    within("nav[aria-label=Admin]") { assert_selector "a[aria-current=page]", count: 1, text: "Admin" }
+    within(".admin-tiles") do
+      assert_selector ".admin-tile", count: 3
+      assert_link "GoodJob", href: "/admin/good_job/"
+      click_link "Hranice obcí"
+    end
+
+    assert_selector "h1", text: "Hranice obcí a mestských častí"
+    within("nav[aria-label=Admin]") { click_link "Admin" }
+
+    within(".admin-tiles") { click_link "Používatelia" }
+    assert_selector "h1", text: "Používatelia"
+  end
+
+  test "admin moves between the admin sections from the top bar" do
+    login_as(@admin)
+
+    visit admin_municipality_boundaries_path
+    within("nav[aria-label=Admin]") do
+      assert_selector "a[aria-current=page]", count: 1, text: "Hranice obcí"
+      click_link "Používatelia"
+    end
+
+    assert_selector "h1", text: "Používatelia"
+    within("nav[aria-label=Admin]") do
+      assert_selector "a[aria-current=page]", count: 1, text: "Používatelia"
+      click_link "Hranice obcí"
+    end
+
+    assert_selector "h1", text: "Hranice obcí a mestských častí"
+    within("nav[aria-label=Admin]") do
+      assert_link "GoodJob", href: "/admin/good_job/"
+      click_link "Späť na portál"
+    end
+    assert_current_path root_path
+  end
+end
