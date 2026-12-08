@@ -8,7 +8,7 @@
                         turbo_frame: "users", turbo_action: "advance" } do |form| %>
     <label>
       E-mail, meno alebo zodpovedný subjekt
-      <%= form.search_field :query, value: @filter.query, autofocus: true, data: { action: "auto-submit#submit" } %>
+      <%= form.search_field :query, value: @filter.query, data: { controller: "autofocus", autofocus_target: "input", action: "auto-submit#submit" } %>
     </label>
     <label>
       Typ

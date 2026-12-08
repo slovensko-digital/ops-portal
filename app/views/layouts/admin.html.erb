@@ -40,6 +40,9 @@
   </head>
 
   <body>
+    <%# Cloudflare hides e-mails in HTML and decodes them only on a full page load, so they stayed hidden in Turbo responses. %>
+    <!--email_off-->
     <%= yield %>
+    <!--/email_off-->
   </body>
 </html>

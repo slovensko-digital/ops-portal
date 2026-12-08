@@ -38,6 +38,12 @@ class Admin::UsersTest < ApplicationSystemTestCase
     assert_text "nitra@mesto.sk"
     assert_text "Nepoužitý prihlasovací odkaz"
     assert_text "platný do 2. 12. 2026"
+
+    go_back
+
+    assert_text "Nájdených: 1"
+    assert_field "E-mail, meno alebo zodpovedný subjekt", with: "mu stare", focused: true
+    assert_equal [ 8, 8 ], evaluate_script("[document.activeElement.selectionStart, document.activeElement.selectionEnd]")
   end
 
   test "admin filters users by type, status and the banned flag" do
