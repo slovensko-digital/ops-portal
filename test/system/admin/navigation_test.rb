@@ -25,7 +25,7 @@ class Admin::NavigationTest < ApplicationSystemTestCase
     assert_selector "h1", text: "Admin"
     within("nav[aria-label=Admin]") { assert_selector "a[aria-current=page]", count: 1, text: "Admin" }
     within(".admin-tiles") do
-      assert_selector ".admin-tile", count: 3
+      assert_selector ".admin-tile", count: 4
       assert_link "GoodJob", href: "/admin/good_job/"
       click_link "Hranice obcí"
     end

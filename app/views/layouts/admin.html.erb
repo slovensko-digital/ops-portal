@@ -62,6 +62,30 @@
       .flash-alert { border-color: #f5c2c0; background: #ffebe9; }
       .badge-live { background: #dafbe1; color: #1a7f37; }
       label.inline { display: flex; align-items: center; gap: 6px; margin: 8px 0 0; }
+      /* the pages of a list and its records, the users */
+      .admin-page { padding: 16px; }
+      body:has(.admin-page) { background: #fff; }
+      .admin-page h1 { margin: 0 0 12px; }
+      .admin-page h2 { margin: 24px 0 8px; font-size: 15px; color: #444; }
+      .admin-page .muted { color: #777; }
+      .admin-page .admin-toolbar { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 8px 16px; margin: 0 0 16px; }
+      .admin-page .admin-toolbar form { margin: 0; }
+      .admin-page .admin-toolbar button { padding: 4px 8px; font: inherit; font-size: 14px; }
+      .admin-page .admin-filter { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 8px 16px; }
+      .admin-page .admin-filter label { display: flex; flex-direction: column; gap: 2px; margin: 0; color: #666; font-size: 12px; font-weight: normal; }
+      .admin-page .admin-filter input, .admin-page .admin-filter select { padding: 4px 8px; font: inherit; font-size: 14px; }
+      .admin-page .admin-filter input[type=search] { width: 320px; }
+      .admin-page table { width: 100%; border-collapse: collapse; }
+      .admin-page th, .admin-page td { padding: 6px 8px; border-bottom: 1px solid #e5e5e5; text-align: left; vertical-align: top; }
+      .admin-page th { color: #666; font-weight: 500; font-size: 12px; white-space: nowrap; }
+      .admin-page tbody tr:hover { background: #f7f7f7; }
+      .admin-page .badge { display: inline-block; padding: 1px 6px; border-radius: 3px; font-size: 12px; background: #eee; color: inherit; white-space: nowrap; }
+      .admin-page .badge-unverified { background: #fff3cd; }
+      .admin-page .badge-closed, .admin-page .badge-banned { background: #f8d7da; }
+      .admin-page .pagination { display: flex; align-items: center; gap: 12px; margin-top: 12px; }
+      .admin-page dl { display: grid; grid-template-columns: 200px 1fr; gap: 4px 16px; margin: 0; }
+      .admin-page dt { color: #666; }
+      .admin-page dd { margin: 0; }
     </style>
     <%= yield :head %>
 
@@ -71,6 +95,9 @@
 
   <body>
     <%= render "layouts/admin_nav" %>
+    <%# Cloudflare hides e-mails in HTML and decodes them only on a full page load, so they stayed hidden in Turbo responses. %>
+    <!--email_off-->
     <%= yield %>
+    <!--/email_off-->
   </body>
 </html>

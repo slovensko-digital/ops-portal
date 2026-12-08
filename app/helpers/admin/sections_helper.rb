@@ -12,6 +12,13 @@ module Admin::SectionsHelper
         current: controller_path == "admin/municipality_boundaries"
       ),
       AdminSection.new(
+        name: "Používatelia",
+        description: "Používatelia portálu, ich typ, stav a spôsob prihlásenia",
+        icon: "users",
+        path: admin_users_path,
+        current: controller_path == "admin/users"
+      ),
+      AdminSection.new(
         name: "Testovanie promptov",
         description: "Úprava promptov pre Gemini, testovacie prípady a publikovanie verzií",
         icon: "flask-conical",

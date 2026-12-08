@@ -31,6 +31,9 @@ Rails.application.routes.draw do
       resources :responsible_subjects, only: [ :index ] do
         get :search, on: :collection
       end
+      namespace :opsi do
+        resources :issues, only: [ :show ]
+      end
     end
   end
 
@@ -169,8 +172,9 @@ Rails.application.routes.draw do
   class GoodJobAdmin
     def self.matches?(request)
       user = request.env["rodauth"].rails_account
+      return false if user.nil?
 
-      ENV["ADMIN_EMAILS"].to_s.split(",").include?(user&.email) || Rails.env.development?
+      ENV["ADMIN_EMAILS"].to_s.split(",").include?(user.email) || Rails.env.development?
     end
   end
 
@@ -180,6 +184,7 @@ Rails.application.routes.draw do
     namespace :admin do
       root "home#show"
       resources :municipality_boundaries, only: [ :index, :show ]
+      resources :users, only: [ :index, :show ]
       resources :prompts, path: "prompt_playground", param: :name, only: [ :index, :show ] do
         post :publish, on: :member
 

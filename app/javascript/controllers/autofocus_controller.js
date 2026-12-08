@@ -7,5 +7,14 @@ export default class extends Controller {
       this.scrollAnchorTarget.scrollIntoView({block: "center", behavior: "smooth"});
     }
     this.inputTarget.focus();
+    this.moveCaretToEnd();
+  }
+
+  // focus() leaves the caret at the start of a filled input, e.g. after going back to a page from the cache.
+  moveCaretToEnd() {
+    if( this.inputTarget.selectionStart === null ) return;
+
+    const end = this.inputTarget.value.length;
+    this.inputTarget.setSelectionRange(end, end);
   }
 }

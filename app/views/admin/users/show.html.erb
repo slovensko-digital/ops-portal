@@ -1,0 +1,54 @@
+<% content_for(:title, @user.email) %>
+
+<main class="admin-page">
+  <p><%= link_to "‹ Používatelia", admin_users_path %></p>
+
+  <h1><%= @user.name.presence || @user.display_name %></h1>
+
+  <h2>Účet</h2>
+  <dl>
+    <dt>ID</dt><dd><%= @user.id %></dd>
+    <dt>E-mail</dt><dd><%= @user.email %></dd>
+    <dt>Typ</dt><dd><%= admin_user_type(@user) %></dd>
+    <dt>Stav</dt><dd><span class="badge badge-<%= @user.status %>"><%= admin_user_status(@user) %></span></dd>
+    <dt>Zablokovaný</dt><dd><%= admin_yes_no(@user.banned?) %></dd>
+    <dt>Onboarding dokončený</dt><dd><%= admin_yes_no(@user.onboarded?) %></dd>
+    <dt>Overený telefón</dt><dd><%= admin_yes_no(@user.phone_verified?) %></dd>
+    <dt>Anonymný</dt><dd><%= admin_yes_no(@user.anonymous?) %></dd>
+    <dt>Vytvorený</dt><dd><%= admin_time(@user.created_at) %></dd>
+    <dt>Zmenený</dt><dd><%= admin_time(@user.updated_at) %></dd>
+  </dl>
+
+  <h2>Prihlásenie</h2>
+  <dl>
+    <dt>Heslo</dt><dd><%= @login_state.password? ? "nastavené" : "nenastavené" %></dd>
+    <dt>Google / Facebook</dt><dd><%= @login_state.identity_providers.join(", ").presence || "–" %></dd>
+    <% if (verification = @login_state.pending_verification) %>
+      <dt>Čaká na overenie e-mailu</dt>
+      <dd>od <%= admin_time(verification["requested_at"]) %>, e-mail poslaný <%= admin_time(verification["email_last_sent"]) %></dd>
+    <% end %>
+    <% if (magic_link = @login_state.pending_magic_link) %>
+      <dt>Nepoužitý prihlasovací odkaz</dt>
+      <dd>poslaný <%= admin_time(magic_link["email_last_sent"]) %>, platný do <%= admin_time(magic_link["deadline"]) %></dd>
+    <% end %>
+    <% if (password_reset = @login_state.pending_password_reset) %>
+      <dt>Nepoužitá zmena hesla</dt>
+      <dd>poslaná <%= admin_time(password_reset["email_last_sent"]) %>, platná do <%= admin_time(password_reset["deadline"]) %></dd>
+    <% end %>
+  </dl>
+
+  <h2>Pôvod</h2>
+  <dl>
+    <dt>Triage ID</dt><dd><%= admin_triage_user_link(@user) %></dd>
+    <dt>Vytvorený v aplikácii</dt><dd><%= admin_yes_no(@user.created_from_app?) %></dd>
+    <dt>Legacy ID</dt><dd><%= @user.legacy_id || "–" %></dd>
+    <dt>Importovaný</dt><dd><%= admin_time(@user.imported_at) %></dd>
+  </dl>
+
+  <h2>Zodpovedný subjekt a obce</h2>
+  <dl>
+    <dt>Zodpovedný subjekt</dt><dd><%= @user.responsible_subject&.subject_name || "–" %></dd>
+    <dt>Obce</dt><dd><%= @user.municipalities.map(&:name).sort.join(", ").presence || "–" %></dd>
+    <dt>Mestské časti</dt><dd><%= @user.municipality_districts.map(&:name).sort.join(", ").presence || "–" %></dd>
+  </dl>
+</main>
