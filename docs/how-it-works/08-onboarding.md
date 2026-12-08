@@ -188,7 +188,7 @@ is the epic [ops#1350](https://github.com/slovensko-digital/ops/issues/1350).
 | Volunteer bans a user | Triage user `banned` → `user.updated` | portal `banned`, and `check_banned_user` logs them out. Only for Triage users with `origin=portal` (citizens). RS users created in Triage (`create_user!`) have no `origin`, so the ban is not copied and they keep logging in |
 | Volunteer deactivates a user | Triage user `active` → `user.updated` | nothing. The job ignores `active` |
 | User added to an organization named like an RS | Triage → `user.updated` | only the organization counts, the Triage role is ignored. The portal user (matched by `external_id`, then by email) becomes or is created as `User::ResponsibleSubject` (verified, onboarded, random password, login via magic link or Google / Facebook, password login refused, a password reset request gets an email saying so). First name, last name and email are copied from Triage. A user matched by email keeps its old `external_id` |
-| Portal citizen added to that organization | Triage → `user.updated` | same as above. The citizen's Triage customer has `firstname = display_name`, no last name and no email, so the portal name is mangled and the email is overwritten with an empty value unless the agent fills it in. Password login stops working without notice |
+| Portal citizen added to that organization | Triage → `user.updated` | same as above. The citizen's Triage customer has `firstname = display_name`, no last name and no email, so the portal name is mangled and the email is overwritten with an empty value unless the agent fills it in. Nobody tells them that their password stopped working: the login form refuses it ("Pre tento účet je povolené prihlásenie iba cez email.") and "Zabudnuté heslo?" sends the email that the password can't be changed. A Google / Facebook identity linked while they were a citizen keeps working |
 | User removed from that organization | Triage → `user.updated` | back to `User::Citizen`. Their RS comments and subscriptions stay as they are |
 | Name or email changed in Triage | Triage → `user.updated` | copied only while the user is in an RS organization. Citizens are not updated |
 | RS user edits their profile | Portal | `SyncUserUpdateToTriageJob` looks up the login `ops-user-<id>` only. RS users created in Triage have their email as login, so nothing is synced |
@@ -197,7 +197,11 @@ is the epic [ops#1350](https://github.com/slovensko-digital/ops/issues/1350).
 When someone cannot log in, `/admin/users` (admins only, no link to it) shows
 whether the portal has their account, its type, status, RS, Triage
 `external_id`, login methods (password, Google / Facebook) and any unused
-verification, magic link or password reset email.
+verification, magic link or password reset email. For an RS user, "Heslo:
+nastavené" means only the random password it was created with, which it can't
+use. "Nepoužitá zmena hesla" means it asked for a password reset and got the
+email that the password can't be changed: the reset key is created to throttle
+repeated requests, but never sent.
 
 ## Open issues
 
