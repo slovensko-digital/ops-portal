@@ -17,6 +17,7 @@ environment was built gets no comment.
 | Backoffice Malacky | `https://<name>-malacky.ops.dev.slovensko.digital` |
 | Backoffice Trnava | `https://<name>-trnava.ops.dev.slovensko.digital` |
 | Mailpit, every email of the apps | `https://<name>-mail.ops.dev.slovensko.digital` |
+| Explorations (UX prototypes in `explorations/`) | `https://<name>.ops.dev.slovensko.digital/explorations` |
 
 ## A PR's environment
 

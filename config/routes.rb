@@ -164,7 +164,8 @@ Rails.application.routes.draw do
 
   mount LetterOpenerWeb::Engine, at: "/letter_opener" if Rails.env.development?
 
-  if Rails.env.development?
+  # Explorations (UX prototypes, static pages) are served locally and in the PR preview environments.
+  if Rails.env.development? || Preview.enabled?
     get "explorations", to: redirect("/explorations/index.html")
     mount Rack::Files.new(Rails.root.join("explorations"), "cache-control" => "no-store"), at: "/explorations"
   end

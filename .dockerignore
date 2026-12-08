@@ -58,8 +58,9 @@
 # Not used at runtime, keeping them out means a change there doesn't invalidate the code layer
 /coverage/
 /docs/
-/explorations/
 /test/
+
+# /explorations/ stays in the image: the PR preview environments serve it (config/routes.rb), production doesn't.
 
 # PR preview environments, not used at runtime
 /preview/
