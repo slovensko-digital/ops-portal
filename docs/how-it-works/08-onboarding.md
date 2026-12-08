@@ -197,11 +197,11 @@ is the epic [ops#1350](https://github.com/slovensko-digital/ops/issues/1350).
 When someone cannot log in, `/admin/users` (admins only, no link to it) shows
 whether the portal has their account, its type, status, RS, Triage
 `external_id`, login methods (password, Google / Facebook) and any unused
-verification, magic link or password reset email. For an RS user, "Heslo:
-nastavené" means only the random password it was created with, which it can't
-use. "Nepoužitá zmena hesla" means it asked for a password reset and got the
-email that the password can't be changed: the reset key is created to throttle
-repeated requests, but never sent.
+verification, magic link or password reset email. For an RS user the password
+shows "nepoužíva sa" (its hash is the random one it was created with), and a
+password reset request shows as "Žiadosť o zmenu hesla … poslaný e-mail, že heslo
+nie je možné zmeniť": the reset key is created only to throttle repeated
+requests and is never sent (`User::LoginState#password_login?`).
 
 ## Open issues
 

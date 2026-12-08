@@ -15,6 +15,7 @@ class Admin::UsersTest < ApplicationSystemTestCase
     rs_user = users(:responsible_subject)
     rs_user.update_columns(external_id: 77)
     User.connection.execute("INSERT INTO user_email_auth_keys (id, key, deadline, email_last_sent) VALUES (#{rs_user.id}, 'k', '2026-12-02 10:00', '2026-12-01 10:00')")
+    User.connection.execute("INSERT INTO user_password_reset_keys (id, key, deadline, email_last_sent) VALUES (#{rs_user.id}, 'p', '2026-12-02 11:00', '2026-12-01 11:00')")
     login_as(@admin)
 
     visit admin_users_path
@@ -38,6 +39,11 @@ class Admin::UsersTest < ApplicationSystemTestCase
     assert_text "nitra@mesto.sk"
     assert_text "Nepoužitý prihlasovací odkaz"
     assert_text "platný do 2. 12. 2026"
+    assert_text "nepoužíva sa (samospráva sa neprihlasuje heslom)"
+    assert_no_text "nastavené"
+    assert_text "Žiadosť o zmenu hesla"
+    assert_text "1. 12. 2026 12:00, poslaný e-mail, že heslo nie je možné zmeniť"
+    assert_no_text "Nepoužitá zmena hesla"
 
     go_back
 
