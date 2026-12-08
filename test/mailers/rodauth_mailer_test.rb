@@ -9,6 +9,6 @@ class RodauthMailerTest < ActionMailer::TestCase
     assert_equal [ user.email ], mail.to
     assert_equal "Odkaz pre starostu | Zmena hesla", mail.subject
     assert_includes mail.body.encoded, "Heslo k Vášmu účtu nie je možné zmeniť, pretože účet je účtom samosprávy."
-    assert_includes mail.body.encoded, "/email-auth-request?email=nitra%40mesto.sk"
+    assert_includes mail.body.encoded, "/email-auth-request?force_rs_login&amp;email=nitra%40mesto.sk"
   end
 end

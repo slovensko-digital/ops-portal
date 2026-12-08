@@ -9,7 +9,7 @@ class Issues::ForceRsLoginTest < ApplicationSystemTestCase
   test "visiting issue with force_rs_login redirects to login and back" do
     visit issue_path(@issue, force_rs_login: true)
 
-    assert_current_path "/email-auth-request"
+    assert_current_path "/email-auth-request?force_rs_login"
     assert_selector "h1", text: "Prihlásenie pre samosprávy"
 
     fill_in "Email", with: @rs_user.email
@@ -22,6 +22,16 @@ class Issues::ForceRsLoginTest < ApplicationSystemTestCase
     click_button "Prihlásiť"
 
     assert_current_path issue_path(@issue)
+  end
+
+  test "the login via email opened later from the login page is not for responsible subjects" do
+    visit issue_path(@issue, force_rs_login: true)
+    assert_selector "h1", text: "Prihlásenie pre samosprávy"
+
+    visit "/login"
+    click_on "Prihlásiť sa cez email"
+
+    assert_selector "h1", text: "Prihlásenie bez hesla"
   end
 
   test "visiting issue with force_rs_login when already logged in just cleans the URL" do

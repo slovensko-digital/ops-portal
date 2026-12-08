@@ -190,7 +190,7 @@ class AccountsTest < ApplicationSystemTestCase
     link = ActionMailer::Base.deliveries.last.body.encoded.match(/href="([^"]*email-auth-request[^"]*)"/)[1]
     visit CGI.unescapeHTML(link).sub(%r{http://example.com}, "")
 
-    assert_selector "h1", text: "Prihlásenie bez hesla"
+    assert_selector "h1", text: "Prihlásenie pre samosprávy"
     assert_field "Email", with: users(:responsible_subject).email
   end
 

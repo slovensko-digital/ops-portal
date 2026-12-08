@@ -18,7 +18,7 @@ class RodauthMailer < ApplicationMailer
   def reset_password_not_available(name, account_id)
     @rodauth = rodauth(name, account_id)
     @account = @rodauth.rails_account
-    @email_auth_request_link = @rodauth.email_auth_request_url(@rodauth.login_param => @account.email)
+    @email_auth_request_link = @rodauth.email_auth_request_url(:force_rs_login => nil, @rodauth.login_param => @account.email)
 
     mail subject: "Odkaz pre starostu | #{t('rodauth.reset_password_email_subject')}"
   end
