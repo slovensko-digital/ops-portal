@@ -182,6 +182,18 @@ class AccountsTest < ApplicationSystemTestCase
     assert_no_enqueued_emails
   end
 
+  test "the link in the email that the password cannot be changed opens the login via email with the email filled in" do
+    request_password_reset(users(:responsible_subject).email)
+    assert_text "Zaslali sme Vám email s pokynmi na prihlásenie."
+    perform_enqueued_jobs
+
+    link = ActionMailer::Base.deliveries.last.body.encoded.match(/href="([^"]*email-auth-request[^"]*)"/)[1]
+    visit CGI.unescapeHTML(link).sub(%r{http://example.com}, "")
+
+    assert_selector "h1", text: "Prihlásenie bez hesla"
+    assert_field "Email", with: users(:responsible_subject).email
+  end
+
   test "responsible subject user can login via email (magic link)" do
     user = users(:responsible_subject)
 
