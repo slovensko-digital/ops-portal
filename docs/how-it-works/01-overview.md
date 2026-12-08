@@ -76,7 +76,7 @@ Key points:
 | Actor | Where they act | Identity | Notes |
 |---|---|---|---|
 | Anonymous visitor | Portal | `AnonymousUser` | Browse, search, map |
-| Citizen | Portal | `User::Citizen` (Rodauth: password, Google, Facebook) | Writes need a verified phone (`full_access?`) and a finished onboarding |
+| Citizen | Portal | `User::Citizen` (Rodauth: password, email magic link, Google, Facebook) | Writes need a verified phone (`full_access?`) and a finished onboarding |
 | Municipality user, basic RS | Portal + email | `User::ResponsibleSubject`, email magic link or Google / Facebook, no password | Created from Triage (organization membership), see [08](08-onboarding.md) |
 | Volunteer | Triage | Zammad Agent, group access, ticket owner | Sees only groups they belong to |
 | Volunteer admin | Triage | role "Administrátor dobrovoľníkov" | Can change the owner |
