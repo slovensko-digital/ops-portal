@@ -1,0 +1,73 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>Responsible subject login</title>
+  <link rel="stylesheet" href="assets/app.css">
+  <link rel="stylesheet" href="assets/proto.css">
+</head>
+<body>
+<nav class="proto-bar"><a href="/explorations">Explorations</a><a href="index.html" aria-current="page"><strong>Prihlásenie samospráv</strong></a><a href="0-current.html">0 · Dnes</a><a href="a-button.html">A · Tlačidlo pre samosprávy</a><a href="a2-tabs.html">A2 · Prepínač Občan / Samospráva</a><a href="b-footer-link.html">B · Odkaz „Pre samosprávy“</a><a href="c-detect.html">C · Portál spozná účet samosprávy</a><a href="d-email-first.html">D · Najprv email</a></nav>
+<div class="proto-page">
+  <div class="proto-index proto-doc">
+    <h1>Responsible subject login</h1>
+    <p class="proto-meta">
+      Started 2026-12-08 11:26 UTC · Page: <code>/login</code> and <code>/email-auth-request</code>
+      (<code>app/views/rodauth/login.html.erb</code>, <code>email_auth_request.html.erb</code>,
+      <code>before_login_attempt</code> in <code>app/misc/rodauth_main.rb</code>,
+      <code>IssuesController#force_responsible_subject_login</code>) ·
+      Status: <strong>open</strong>
+    </p>
+
+    <h2>Prompt</h2>
+    <pre class="proto-prompt">Right now, when the municipality or the responsible subject want to log into the portal, they have to use a special dedicated link with RS login required or something like that. But the problem is that this link is only sent via an email notification from triage. We have to somehow implement the workflow for logging in via a normal login as other citizens are logging in. We should explore how the login screen should look like, if we should have some buttons or like dedicated button for a responsible subject, or it should be some link somewhere else where the municipality, responsible subject can enter it. Because now users of responsible subjects are complaining they cannot log in right now, which is true, because even though they are able to reset their password, there will be error for such a user when they are trying to log in.</pre>
+
+    <h2>Problems</h2>
+    <ul>
+      <li>The only entry that says it is for municipalities is the link in Triage notification emails
+        (<code>/podnety/:id?force_rs_login</code> → „Prihlásenie pre samosprávy“). Without such an email at hand, nothing on the portal leads there.</li>
+      <li>On <code>/login</code> an RS user types email + password and gets „Pre tento účet je povolené prihlásenie iba cez email.“
+        The message doesn't say this is a municipality account, nor which button to use.</li>
+      <li>„Zabudnuté heslo?“ works for RS users: they get a reset email and set a password, which the login form then refuses again. That is the reported complaint.</li>
+      <li>„Prihlásiť sa cez email“ on <code>/login</code> already works for RS users, but it is labelled as a citizen's passwordless option („Prihlásenie bez hesla“), so they don't see it as theirs.</li>
+      <li>After a link or reset request the portal redirects to the home page with a flash, with no „check your email“ step;
+        the email link works only in the same browser (<code>email_auth_session_key</code>), which is easy to miss when the mail client opens another one.</li>
+    </ul>
+
+    <h2>Ideas</h2>
+    <ul>
+      <li><em>User:</em> a dedicated button for responsible subjects on the login screen. → A, A2</li>
+      <li><em>User:</em> a link somewhere else where the municipality can log in. → B</li>
+      <li><em>Suggested:</em> no new entry, the portal recognises an RS email in the password or reset form and offers the login link right there. → C</li>
+      <li><em>Suggested:</em> email first for everyone, then a password for citizens or a login link for municipalities. → D</li>
+      <li><em>Not built, a policy question:</em> let RS users log in with a password (drop <code>before_login_attempt</code>).
+        It needs no new UI, and reset already lets them set a password. Email-only login proves on every login that the person still reads the municipality mailbox;
+        with a password, someone who has left the office keeps access until the account is removed in Triage (and a deactivated Triage user can still log in, ops#1315).</li>
+    </ul>
+
+    <h2>Options</h2>
+    <p class="proto-hint">Every page is a working copy of <code>/login</code> with fake users:
+      <code>podatelna@malacky.sk</code> (municipality, any password), <code>jana.kovacova@gmail.com</code> / <code>heslo1234</code> (citizen), any other email (no account).
+      Try the password form, „Zabudnuté heslo?“ and „Prihlásiť sa cez email“ with each. The grey box above the page shows the request the form would send.
+      A–D also fix the dead ends from 0: the reset form doesn't send RS users a password reset, and the link request ends on „Skontrolujte email“.</p>
+    <ol>
+      <li><a class="proto-card" href="0-current.html"><strong>0 · Dnes</strong><span>Production baseline: RS + password → „povolené iba cez email“; reset works and leads nowhere; „Prihlásenie pre samosprávy“ only from the Triage link (a link in the note opens it).</span></a></li>
+      <li><a class="proto-card" href="a-button.html"><strong>A · Tlačidlo pre samosprávy</strong><span>A box under the Google/Facebook buttons: „Pracujete na úrade samosprávy?“ → „Prihlásenie pre samosprávy“. The RS error links to it.</span></a></li>
+      <li><a class="proto-card" href="a2-tabs.html"><strong>A2 · Prepínač Občan / Samospráva</strong><span>A switch under the heading; „Samospráva“ shows only the work email and the login link. The choice is remembered.</span></a></li>
+      <li><a class="proto-card" href="b-footer-link.html"><strong>B · Odkaz „Pre samosprávy“</strong><span>A footer link and one line on /login lead to a page for municipalities: what the account does, the login link form, how to get access.</span></a></li>
+      <li><a class="proto-card" href="c-detect.html"><strong>C · Portál spozná účet samosprávy</strong><span>Suggested. /login unchanged. An RS email in the password or reset form gets „…je účet samosprávy“ and one button to send the login link.</span></a></li>
+      <li><a class="proto-card" href="d-email-first.html"><strong>D · Najprv email</strong><span>Suggested. Two steps for everyone: email, then a password (citizen) or the login link (municipality).</span></a></li>
+    </ol>
+
+    <h2>Decision</h2>
+    <p>Not decided yet.</p>
+
+    <h2>Rounds</h2>
+    <ol class="proto-rounds" reversed>
+      <li><time>2026-12-08 11:26</time> Round 1: 0, A, A2, B, C, D. New colours: navy on the yellow callout (<code>#1c3054</code> on <code>#ffe07c</code>, the app's yellow flash) 10.1:1; navy outline button and tab text on white 13.1:1; white on the selected navy tab 13.1:1. All pass AA.</li>
+    </ol>
+  </div>
+</div>
+</body>
+</html>

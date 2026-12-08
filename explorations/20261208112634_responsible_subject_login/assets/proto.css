@@ -1,0 +1,155 @@
+/* Prototype-only chrome (copied from the previous exploration) */
+.proto-bar {
+  align-items: center;
+  background: #1c3054;
+  color: #fff;
+  display: flex;
+  flex-wrap: wrap;
+  font: 500 14px/20px "GeneralSans-Variable", sans-serif;
+  gap: 6px 18px;
+  padding: 10px 16px;
+  position: sticky;
+  top: 0;
+  z-index: 10003;
+}
+.proto-bar strong { font-weight: 700; margin-right: 6px; }
+.proto-bar a { color: #fff; opacity: .65; text-decoration: none; }
+.proto-bar a:hover { opacity: 1; }
+.proto-bar a[aria-current] { opacity: 1; text-decoration: underline; text-underline-offset: 4px; }
+.proto-page { padding: 40px 20px 120px; }
+.proto-note {
+  background: rgba(255, 239, 190, .6);
+  border-radius: 6px;
+  color: #1c3054;
+  font: 500 15px/23px "GeneralSans-Variable", sans-serif;
+  margin: 24px auto 0;
+  max-width: 820px;
+  padding: 12px 14px;
+}
+.proto-note ul { list-style: disc; margin: 6px 0 0 18px; }
+.proto-note li { display: list-item; list-style: disc; }
+.proto-note code, .proto-note kbd { background: rgba(28, 48, 84, .08); border-radius: 4px; font: 13px ui-monospace, Menlo, monospace; padding: 0 4px; }
+.proto-note a { color: inherit; text-decoration: underline; }
+.proto-payload {
+  background: rgba(28, 48, 84, .06);
+  border-radius: 6px;
+  color: #1c3054;
+  font: 13px/20px ui-monospace, Menlo, monospace;
+  margin: 16px auto 0;
+  max-width: 820px;
+  padding: 12px 14px;
+  white-space: pre-wrap;
+}
+.proto-payload:empty { display: none; }
+.proto-index { margin: 0 auto; max-width: 640px; }
+.proto-index h1 { margin-bottom: 20px; }
+.proto-index ol { display: flex; flex-direction: column; gap: 14px; }
+.proto-index a.proto-card {
+  border: 1px solid #1c3054;
+  border-radius: 10px;
+  color: #1c3054;
+  display: block;
+  font: 500 16px/24px "GeneralSans-Variable", sans-serif;
+  padding: 16px 18px;
+  text-decoration: none;
+}
+.proto-index a.proto-card:hover { background: rgba(57, 232, 255, .15); }
+.proto-index a.proto-card strong { display: block; font-size: 18px; font-weight: 700; margin-bottom: 4px; }
+.proto-index .proto-card span { color: rgba(28, 48, 84, .6); }
+
+/* ---------- Exploration index ---------- */
+
+.proto-doc { color: #1c3054; font: 500 16px/24px "GeneralSans-Variable", sans-serif; max-width: 760px; }
+.proto-doc h2 { font-size: 22px; margin: 36px 0 12px; }
+.proto-doc ul { list-style: disc; padding-left: 22px; }
+.proto-doc ul li { display: list-item; list-style: disc; margin-bottom: 4px; }
+.proto-doc a:not(.proto-card) { color: inherit; text-decoration: underline; }
+.proto-doc code { font-size: 14px; }
+.proto-meta, .proto-hint { color: rgba(28, 48, 84, .75); margin-bottom: 12px; }
+.proto-prompt {
+  background: rgba(57, 232, 255, .1);
+  border-radius: 6px;
+  font: 14px/21px ui-monospace, Menlo, monospace;
+  padding: 14px 16px;
+  white-space: pre-wrap;
+}
+.proto-index a.proto-card.proto-chosen { border-width: 3px; }
+.proto-doc ol.proto-rounds { display: block; list-style: none; padding: 0; }
+.proto-rounds li { border-left: 2px solid rgba(28, 48, 84, .2); padding: 0 0 10px 14px; }
+.proto-rounds time { color: rgba(28, 48, 84, .75); display: block; font-size: 14px; }
+
+/* ---------- Screens of one page ---------- */
+
+[data-screen][hidden], [role=tabpanel][hidden], input[hidden] { display: none !important; }
+.flash-message-container { cursor: pointer; }
+
+/* An outlined variant of the app's .button (navy border, navy text), for a second-rank action. */
+.button.proto-outline { background: transparent !important; border: 1px solid #1c3054; color: #1c3054; }
+.button.proto-outline:hover { background: #39e8ff !important; border-color: #39e8ff; }
+
+/* A quiet box inside the form column, for the responsible subject entry (A). */
+.proto-rs-box {
+  border-top: 1px solid rgba(28, 48, 84, .2);
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  padding-top: 30px;
+}
+.proto-rs-box .form-description { margin: 0; }
+
+/* Segmented switch Občan | Samospráva (A2), shaped like the app's buttons (50 px, radius 25 px). */
+.proto-tabs {
+  border: 1px solid #1c3054;
+  border-radius: 25px;
+  display: flex;
+  padding: 4px;
+}
+.proto-tabs button {
+  background: transparent;
+  border: 0;
+  border-radius: 21px;
+  color: #1c3054;
+  cursor: pointer;
+  flex: 1;
+  font: 500 1.125em/1 "GeneralSans-Variable", sans-serif;
+  height: 42px;
+}
+.proto-tabs button[aria-selected="true"] { background: #1c3054; color: #fff; }
+.proto-tabs button:focus-visible { outline: 2px solid #39e8ff; outline-offset: 2px; }
+
+/* The email shown on step 2 of D, with its change link. */
+.proto-chosen-email {
+  align-items: center;
+  border: 1px solid rgba(28, 48, 84, .2);
+  border-radius: 25px;
+  color: #1c3054;
+  display: flex;
+  font: 500 1.125em/1.4 "GeneralSans-Variable", sans-serif;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 12px 18px;
+  word-break: break-all;
+}
+.proto-chosen-email a { color: rgba(28, 48, 84, .75); flex-shrink: 0; font-size: .875em; text-decoration: underline; }
+
+/* The yellow "this is a municipality account" callout (C, D), the app's flash yellow. */
+.proto-callout {
+  background: #ffe07c;
+  border-radius: 15px;
+  color: #1c3054;
+  font: 500 1.125em/1.55 "GeneralSans-Variable", sans-serif;
+  padding: 18px 20px;
+}
+.proto-callout strong { font-weight: 700; }
+
+/* B's landing page lists what the municipality account does. */
+.proto-list { color: #1c3054; font: 500 1.125em/1.55 "GeneralSans-Variable", sans-serif; list-style: disc; padding-left: 22px; text-align: left; }
+.proto-list li { display: list-item; list-style: disc; margin-bottom: 6px; }
+
+/* The app's header is fixed at the top; the prototype bar goes above it and pushes it down. */
+body[data-option] .proto-bar { flex-wrap: nowrap; height: 40px; left: 0; overflow-x: auto; position: fixed; right: 0; white-space: nowrap; }
+body[data-option] header { top: 40px; }
+body[data-option] { padding-top: 40px; }
+
+/* A link inside the app's .error-message (the app has none yet). */
+.error-message a { color: inherit; font-weight: 600; text-decoration: underline; }
