@@ -35,7 +35,7 @@
     <div class="form-or-notice">alebo</div>
 
     <div class="form-items-login">
-      <%= button_to "Prihlásiť sa cez email", rodauth.email_auth_request_path, method: :get, data: { turbo: false }, class: "button" %>
+      <%= link_to "Prihlásiť sa cez email", rodauth.email_auth_request_path, data: { turbo: false }, class: "button" %>
     </div>
 
     <%= render "rodauth/sso_buttons", label: "Prihlásiť" %>
