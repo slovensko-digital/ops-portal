@@ -175,7 +175,7 @@ account (`status` `verified`); a citizen verifies the email after registering.
 |---|---|---|---|
 | Email and password | `/login` | yes | refused with 403 and "Pre tento účet je povolené prihlásenie iba cez email." (`before_login_attempt`) |
 | Email link (magic link) | "Prihlásiť sa cez email" on `/login` → `/email-auth-request` → email → `/email-auth?key=` (10 min) → "Prihlásiť" | yes | yes, the usual way |
-| Google / Facebook | `/auth/google`, `/auth/facebook`, only when `GOOGLE_*` / `FACEBOOK_*` are set | yes. An unknown email registers a new citizen, verified at once; an unverified account with the same email gets verified | yes, when the Google / Facebook email is the RS user's email or the identity was linked before (e.g. while a citizen). On purpose, the portal tells RS users only about the email link: the refused password login and the password reset email say they log in via email |
+| Google / Facebook | `/auth/google`, `/auth/facebook`, only when `GOOGLE_*` / `FACEBOOK_*` are set | yes. An unknown email registers a new citizen, verified at once; an unverified account with the same email gets verified | yes, when the Google / Facebook email is the RS user's email or the identity was linked before (e.g. while a citizen). The portal tells RS users only about the email link (the refused password login, the password reset email), so as not to confuse them: most municipalities have no Google Workspace, so Google / Facebook is of little use to them |
 
 - `/email-auth-request` is titled "Prihlásenie cez email", or "Prihlásenie pre
   samosprávy" with `?force_rs_login` (the issue links in Triage emails to an RS,

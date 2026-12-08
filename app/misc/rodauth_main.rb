@@ -122,8 +122,6 @@ class RodauthMain < Rodauth::Rails::Auth
     create_verify_account_email do
       RodauthMailer.verify_account(self.class.configuration_name, account_id, verify_account_key_value)
     end
-    # RS users log in only via email or SSO, their password is never used, so they get an email that says so
-    # instead of a reset link. The key is still created, so Rodauth does not resend within its resend interval.
     create_reset_password_email do
       if responsible_subject_account?
         RodauthMailer.reset_password_not_available(self.class.configuration_name, account_id)

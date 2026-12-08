@@ -10,9 +10,6 @@ class User::LoginState
     @user.password_hash.present?
   end
 
-  # RS users cannot log in with a password: the login refuses it, and a password reset request gets an email that
-  # the password can't be changed instead of a reset link. Their password hash is the random one they were created
-  # with, and their reset key only throttles repeated requests.
   def password_login?
     !@user.is_a?(User::ResponsibleSubject)
   end
