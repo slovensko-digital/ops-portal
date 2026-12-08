@@ -28,11 +28,14 @@
       .admin-page table { width: 100%; border-collapse: collapse; }
       .admin-page th, .admin-page td { padding: 6px 8px; border-bottom: 1px solid #e5e5e5; text-align: left; vertical-align: top; }
       .admin-page th { color: #666; font-weight: 500; font-size: 12px; white-space: nowrap; }
+      /* the column names stay at the top and the pages at the bottom of the window while the rows scroll */
+      .admin-page turbo-frame { display: block; }
+      .admin-page thead th { position: sticky; top: 0; z-index: 1; background: #fff; box-shadow: inset 0 -1px #e5e5e5; }
       .admin-page tbody tr:hover { background: #f7f7f7; }
       .admin-page .badge { display: inline-block; padding: 1px 6px; border-radius: 3px; font-size: 12px; background: #eee; color: inherit; white-space: nowrap; }
       .admin-page .badge-unverified { background: #fff3cd; }
       .admin-page .badge-closed, .admin-page .badge-banned { background: #f8d7da; }
-      .admin-page .pagination { display: flex; align-items: center; gap: 12px; margin-top: 12px; }
+      .admin-page .pagination { position: sticky; bottom: 0; display: flex; justify-content: flex-end; align-items: center; gap: 12px; margin-top: 12px; padding: 8px 0; background: #fff; border-top: 1px solid #e5e5e5; }
       .admin-page dl { display: grid; grid-template-columns: 200px 1fr; gap: 4px 16px; margin: 0; }
       .admin-page dt { color: #666; }
       .admin-page dd { margin: 0; }
