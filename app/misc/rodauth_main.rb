@@ -122,8 +122,28 @@ class RodauthMain < Rodauth::Rails::Auth
     create_verify_account_email do
       RodauthMailer.verify_account(self.class.configuration_name, account_id, verify_account_key_value)
     end
+    # RS users log in only via email or SSO, their password is never used, so they get an email that says so
+    # instead of a reset link. The key is still created, so Rodauth does not resend within its resend interval.
     create_reset_password_email do
-      RodauthMailer.reset_password(self.class.configuration_name, account_id, reset_password_key_value)
+      if responsible_subject_account?
+        RodauthMailer.reset_password_not_available(self.class.configuration_name, account_id)
+      else
+        RodauthMailer.reset_password(self.class.configuration_name, account_id, reset_password_key_value)
+      end
+    end
+    reset_password_email_sent_notice_flash do
+      if responsible_subject_account?
+        I18n.t("rodauth.reset_password_not_available_email_sent_notice_flash")
+      else
+        super()
+      end
+    end
+    reset_password_email_recently_sent_error_flash do
+      if responsible_subject_account?
+        I18n.t("rodauth.reset_password_not_available_email_recently_sent_error_flash")
+      else
+        super()
+      end
     end
     create_verify_login_change_email do |_login|
       RodauthMailer.verify_login_change(self.class.configuration_name, account_id, verify_login_change_key_value)
@@ -269,6 +289,10 @@ class RodauthMain < Rodauth::Rails::Auth
 
       def populate_account(custom_params)
         account[:firstname] = custom_params[:name]
+      end
+
+      def responsible_subject_account?
+        account[:type] == User::ResponsibleSubject.name
       end
 
       def generate_unsubscribe_token

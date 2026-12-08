@@ -36,6 +36,7 @@ mails off on GET).
 |---|---|---|
 | verify account | `/verify-account?key=` | |
 | reset password | `/reset-password?key=` | |
+| reset password not available (instead of reset password, to an RS user: the password is not used, log in via email) | `/email-auth-request` | |
 | verify login change | `/verify-login-change?key=` (to the new address) | |
 | email auth (magic link, RS login) | `/email-auth?key=` → confirm page → `session[:login_redirect]` | 10 min |
 

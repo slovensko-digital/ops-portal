@@ -15,6 +15,14 @@ class RodauthMailer < ApplicationMailer
     mail subject: "Odkaz pre starostu | #{t('rodauth.reset_password_email_subject')}"
   end
 
+  def reset_password_not_available(name, account_id)
+    @rodauth = rodauth(name, account_id)
+    @account = @rodauth.rails_account
+    @email_auth_request_link = @rodauth.email_auth_request_url
+
+    mail subject: "Odkaz pre starostu | #{t('rodauth.reset_password_email_subject')}"
+  end
+
   def verify_login_change(name, account_id, key)
     @rodauth = rodauth(name, account_id) { @verify_login_change_key_value = key }
     @account = @rodauth.rails_account

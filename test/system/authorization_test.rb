@@ -157,6 +157,31 @@ class AccountsTest < ApplicationSystemTestCase
     assert_selector "a.login", text: "Prihlásiť"
   end
 
+  test "citizen user gets a password reset link" do
+    request_password_reset(users(:one).email)
+
+    assert_text "Zaslali sme Vám email s odkazom na zmenu hesla."
+    assert_emails(1) { perform_enqueued_jobs }
+    email = ActionMailer::Base.deliveries.last
+    assert_includes email.body.encoded, "/reset-password?key="
+  end
+
+  test "responsible subject user requesting a password reset gets an email that the password cannot be changed" do
+    request_password_reset(users(:responsible_subject).email)
+
+    assert_text "Zaslali sme Vám email s pokynmi na prihlásenie."
+    assert_emails(1) { perform_enqueued_jobs }
+    email = ActionMailer::Base.deliveries.last
+    assert_equal [ users(:responsible_subject).email ], email.to
+    assert_includes email.body.encoded, "preto heslo nie je možné zmeniť"
+    assert_not_includes email.body.encoded, "/reset-password?key="
+
+    request_password_reset(users(:responsible_subject).email)
+
+    assert_text "Prednedávnom sme Vám zaslali email s pokynmi na prihlásenie."
+    assert_no_enqueued_emails
+  end
+
   test "responsible subject user can login via email (magic link)" do
     user = users(:responsible_subject)
 
@@ -170,6 +195,16 @@ class AccountsTest < ApplicationSystemTestCase
   end
 
   private
+
+  def request_password_reset(email)
+    visit "/login"
+    click_on "Zabudnuté heslo?"
+
+    assert_selector "h1", text: "Zabudnuté heslo?"
+
+    fill_in "Email", with: email
+    click_button "Zmeniť heslo"
+  end
 
   def verify_account
     perform_enqueued_jobs # run enqueued email deliveries
