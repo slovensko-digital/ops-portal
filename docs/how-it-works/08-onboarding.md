@@ -165,6 +165,52 @@ only these tasks make one PRO.
 Their 700 triggers and tickets go to other volunteers with the Triage rake tasks
 [`ops:owner_handover`](https://github.com/slovensko-digital/ops-triage-zammad/blob/main/zammad/lib/tasks/ops/owner_handover.rake).
 
+## Portal login
+
+Rodauth: `app/misc/rodauth_main.rb`, views in `app/views/rodauth/`, emails in
+[09](09-emails.md#portal--anyone-rodauthmailer). Every way in needs a verified
+account (`status` `verified`); a citizen verifies the email after registering.
+
+| Way in | Route | Citizen | RS user |
+|---|---|---|---|
+| Email and password | `/login` | yes | refused with 403 and "Pre tento účet je povolené prihlásenie iba cez email." (`before_login_attempt`) |
+| Email link (magic link) | "Prihlásiť sa cez email" on `/login` → `/email-auth-request` → email → `/email-auth?key=` (10 min) → "Prihlásiť" | yes | yes, the usual way |
+| Google / Facebook | `/auth/google`, `/auth/facebook`, only when `GOOGLE_*` / `FACEBOOK_*` are set | yes. An unknown email registers a new citizen, verified at once; an unverified account with the same email gets verified | yes, when the Google / Facebook email is the RS user's email or the identity was linked before (e.g. while a citizen) |
+
+- `/email-auth-request` is titled "Prihlásenie cez email", or "Prihlásenie pre
+  samosprávy" with `?force_rs_login` (the issue links in Triage emails to an RS,
+  see [04](04-resolution.md#1-basic-rs-email-then-the-portal-observed), and
+  the email below). `?email=` fills in the address.
+- A login link or a password reset email is not sent again within 5 minutes
+  (Rodauth's resend interval); the page says one was sent recently.
+- Every login sets the remember cookie (`after_login { remember_login }`), and
+  its deadline is extended on use. A banned user is logged out on their next
+  request (`check_banned_user`).
+- After login the user returns to Rodauth's `session[:login_redirect]`: the
+  page that required login (`login_return_to_requested_location?`), or the
+  issue of a `force_rs_login` link.
+
+**Password reset** ("Zabudnuté heslo?" → `/reset-password-request`): a citizen
+gets a link to `/reset-password?key=`. An RS user gets the email that the
+password can't be changed, because RS accounts log in via email, with a button
+to `/email-auth-request?force_rs_login&email=…` (`create_reset_password_email`).
+The reset key is still created, only so that the resend interval applies; it is
+never sent. The `/login` page also tells users of the old portal to request a
+new password before their first login.
+
+**RS users and the password.** An RS user created in Triage gets a random
+password, which nobody knows. The profile settings still offer "Zmeniť heslo",
+"Zmeniť email" and "Vymazať" (close account), and Rodauth asks for the current
+password in each, so an RS user can't use any of them.
+
+When someone cannot log in, `/admin/users` (admins only, no link to it) shows
+whether the portal has their account, its type, status, RS, Triage
+`external_id`, login methods (password, Google / Facebook) and any unused
+verification, magic link or password reset email. For an RS user the password
+shows "nepoužíva sa", and a password reset request shows as "Žiadosť o zmenu
+hesla … poslaný e-mail, že heslo nie je možné zmeniť"
+(`User::LoginState#password_login?`).
+
 ## Users across systems
 
 A user is created either in the portal (citizen registration) or in Triage
@@ -187,21 +233,12 @@ is the epic [ops#1350](https://github.com/slovensko-digital/ops/issues/1350).
 | Citizen closes account | Portal | `User#anonymize!` changes `firstname`, which fires the rename sync: the Triage customer becomes "Anonym …" with an empty last name (`zammad_api_client.rb:523-530`). Their articles in Triage (including the original description) stay |
 | Volunteer bans a user | Triage user `banned` → `user.updated` | portal `banned`, and `check_banned_user` logs them out. Only for Triage users with `origin=portal` (citizens). RS users created in Triage (`create_user!`) have no `origin`, so the ban is not copied and they keep logging in |
 | Volunteer deactivates a user | Triage user `active` → `user.updated` | nothing. The job ignores `active` |
-| User added to an organization named like an RS | Triage → `user.updated` | only the organization counts, the Triage role is ignored. The portal user (matched by `external_id`, then by email) becomes or is created as `User::ResponsibleSubject` (verified, onboarded, random password, login via magic link or Google / Facebook, password login refused, a password reset request gets an email saying so). First name, last name and email are copied from Triage. A user matched by email keeps its old `external_id` |
-| Portal citizen added to that organization | Triage → `user.updated` | same as above. The citizen's Triage customer has `firstname = display_name`, no last name and no email, so the portal name is mangled and the email is overwritten with an empty value unless the agent fills it in. Nobody tells them that their password stopped working: the login form refuses it ("Pre tento účet je povolené prihlásenie iba cez email.") and "Zabudnuté heslo?" sends the email that the password can't be changed. A Google / Facebook identity linked while they were a citizen keeps working |
+| User added to an organization named like an RS | Triage → `user.updated` | only the organization counts, the Triage role is ignored. The portal user (matched by `external_id`, then by email) becomes or is created as `User::ResponsibleSubject` (verified, onboarded, random password; logs in as in [Portal login](#portal-login)). First name, last name and email are copied from Triage. A user matched by email keeps its old `external_id` |
+| Portal citizen added to that organization | Triage → `user.updated` | same as above. The citizen's Triage customer has `firstname = display_name`, no last name and no email, so the portal name is mangled and the email is overwritten with an empty value unless the agent fills it in. Nobody tells them that their password stopped working; the login form and the password reset then behave as for any RS user ([Portal login](#portal-login)). A Google / Facebook identity linked while they were a citizen keeps working |
 | User removed from that organization | Triage → `user.updated` | back to `User::Citizen`. Their RS comments and subscriptions stay as they are |
 | Name or email changed in Triage | Triage → `user.updated` | copied only while the user is in an RS organization. Citizens are not updated |
 | RS user edits their profile | Portal | `SyncUserUpdateToTriageJob` looks up the login `ops-user-<id>` only. RS users created in Triage have their email as login, so nothing is synced |
 | RS renamed | — | `subject_name` is the join key to the Triage organization and the `responsible_subject` label. A rename breaks the email recipients and the RS user mapping |
-
-When someone cannot log in, `/admin/users` (admins only, no link to it) shows
-whether the portal has their account, its type, status, RS, Triage
-`external_id`, login methods (password, Google / Facebook) and any unused
-verification, magic link or password reset email. For an RS user the password
-shows "nepoužíva sa" (its hash is the random one it was created with), and a
-password reset request shows as "Žiadosť o zmenu hesla … poslaný e-mail, že heslo
-nie je možné zmeniť": the reset key is created only to throttle repeated
-requests and is never sent (`User::LoginState#password_login?`).
 
 ## Open issues
 
