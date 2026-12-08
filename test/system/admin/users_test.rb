@@ -29,7 +29,7 @@ class Admin::UsersTest < ApplicationSystemTestCase
       assert_text "nitra@mesto.sk"
       assert_text "Zodpovedný subjekt"
       assert_text "MÚ Staré Mesto"
-      assert_text "77"
+      assert_link "77", href: "https://example.org/#manage/users/1/id%3A77"
     end
 
     click_link "Mesto Nitra"
@@ -78,6 +78,33 @@ class Admin::UsersTest < ApplicationSystemTestCase
     assert_text "Nájdených: 1"
     assert_text "nitra@mesto.sk"
     assert_current_path "/admin/users?query=&type=User%3A%3AResponsibleSubject&status=&banned="
+  end
+
+  test "admin pages through users with links to the first and the last page" do
+    now = Time.current
+    User.insert_all((1..150).map { |i| { type: "User::Citizen", email: "citizen-#{i}@example.org", uuid: SecureRandom.uuid, email_global_unsubscribe_token: SecureRandom.hex(16), created_at: now, updated_at: now } })
+    login_as(@admin)
+
+    visit admin_users_path
+
+    assert_text "Nájdených: 155"
+    assert_selector "nav.pagination", text: "1 … 4 Nasledujúca ›", normalize_ws: true
+
+    click_link "Nasledujúca ›"
+
+    assert_selector "nav.pagination", text: "‹ Predchádzajúca 1 2 … 4 Nasledujúca ›", normalize_ws: true
+    assert_selector "nav.pagination [aria-current=page]", text: "2"
+
+    within("nav.pagination") { click_link "4" }
+
+    assert_selector "nav.pagination", text: "‹ Predchádzajúca 1 … 4", normalize_ws: true
+    assert_no_link "Nasledujúca ›"
+    assert_current_path "/admin/users?page=4"
+
+    within("nav.pagination") { click_link "1" }
+
+    assert_selector "nav.pagination", text: "1 … 4 Nasledujúca ›", normalize_ws: true
+    assert_no_link "‹ Predchádzajúca"
   end
 
   test "users are not available to users who are not admins" do

@@ -18,10 +18,18 @@ module Admin::UsersHelper
     value ? "áno" : "nie"
   end
 
+  # the first page, the current page and the last page, with a gap (:gap) where pages are skipped
+  def admin_pagination_pages(collection)
+    pages = [ 1, collection.current_page, collection.total_pages ].uniq.sort
+    pages.each_with_index.flat_map { |page, index| index > 0 && page - pages[index - 1] > 1 ? [ :gap, page ] : [ page ] }
+  end
+
   def admin_triage_user_link(user)
     return "–" if user.external_id.blank?
     return user.external_id.to_s if ENV["TRIAGE_ZAMMAD_URL"].blank?
 
-    link_to user.external_id, URI.join(ENV["TRIAGE_ZAMMAD_URL"], "#user/profile/#{user.external_id}").to_s, target: "_blank", rel: "noopener"
+    # the users listing in Triage admin, searched for the user's id: manage/:target/:page/:search_query
+    search_query = ERB::Util.url_encode("id:#{user.external_id}")
+    link_to user.external_id, URI.join(ENV["TRIAGE_ZAMMAD_URL"], "#manage/users/1/#{search_query}").to_s, target: "_blank", rel: "noopener"
   end
 end
