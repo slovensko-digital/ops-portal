@@ -3,6 +3,10 @@
 A praise is an `Issue` with `issue_type: praise` (`app/models/praise.rb`). It
 uses the triage process and never gets an R-ticket.
 
+Only citizens send praises: a responsible subject user does not see "Dať
+pochvalu" and `/pochvaly/nova` redirects them to the homepage, as for issues
+(see [03](03-submission-and-triage.md#1-citizen-submits-an-issue-or-a-question-observed)).
+
 ## Flow (observed)
 
 ```mermaid
