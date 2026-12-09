@@ -5,10 +5,17 @@ class Admin::NavigationTest < ApplicationSystemTestCase
     @admin = users(:one)
     @original_admin_emails = ENV["ADMIN_EMAILS"]
     ENV["ADMIN_EMAILS"] = @admin.email
+
+    Rails.cache.delete("gemini/models")
+    stub_request(:get, %r{generativelanguage\.googleapis\.com/v1beta/models\?}).to_return(
+      body: file_fixture("webmock/gemini/models.json").read,
+      headers: { "Content-Type" => "application/json" }
+    )
   end
 
   teardown do
     ENV["ADMIN_EMAILS"] = @original_admin_emails
+    WebMock.reset!
   end
 
   test "admin opens a section from a tile on the admin home page and returns from the top bar" do
@@ -18,7 +25,7 @@ class Admin::NavigationTest < ApplicationSystemTestCase
     assert_selector "h1", text: "Admin"
     within("nav[aria-label=Admin]") { assert_selector "a[aria-current=page]", count: 1, text: "Admin" }
     within(".admin-tiles") do
-      assert_selector ".admin-tile", count: 3
+      assert_selector ".admin-tile", count: 4
       assert_link "GoodJob", href: "/admin/good_job/"
       click_link "Hranice obcí"
     end
@@ -26,8 +33,8 @@ class Admin::NavigationTest < ApplicationSystemTestCase
     assert_selector "h1", text: "Hranice obcí a mestských častí"
     within("nav[aria-label=Admin]") { click_link "Admin" }
 
-    within(".admin-tiles") { click_link "Používatelia" }
-    assert_selector "h1", text: "Používatelia"
+    within(".admin-tiles") { click_link "Testovanie promptov" }
+    assert_selector "h1", text: "Testovanie promptu: Kontroly podnetu"
   end
 
   test "admin moves between the admin sections from the top bar" do
@@ -36,12 +43,12 @@ class Admin::NavigationTest < ApplicationSystemTestCase
     visit admin_municipality_boundaries_path
     within("nav[aria-label=Admin]") do
       assert_selector "a[aria-current=page]", count: 1, text: "Hranice obcí"
-      click_link "Používatelia"
+      click_link "Testovanie promptov"
     end
 
-    assert_selector "h1", text: "Používatelia"
+    assert_selector "h1", text: "Testovanie promptu: Kontroly podnetu"
     within("nav[aria-label=Admin]") do
-      assert_selector "a[aria-current=page]", count: 1, text: "Používatelia"
+      assert_selector "a[aria-current=page]", count: 1, text: "Testovanie promptov"
       click_link "Hranice obcí"
     end
 

@@ -1,0 +1,194 @@
+<%# The prompt playground, admin/prompts/show. The admin layout has the styles shared by every admin page. %>
+<style>
+  .prompt-panel { display: flex; flex-direction: column; }
+  /* Wide screens: the playground fills the window and only its two columns scroll, each on its own.
+     The prompt box takes the height the left column has left. */
+  @media (min-width: 1101px) {
+    body:has(.playground) { display: flex; flex-direction: column; height: 100vh; overflow: hidden; }
+    .playground { flex: 1; min-height: 0; align-items: stretch; }
+    .playground > section { min-height: 0; overflow-y: auto; }
+  }
+  .test-cases-header { position: sticky; top: 0; z-index: 2; padding-bottom: 8px; background: #f6f6f6; }
+  .test-cases-title { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin: 4px 0 10px; }
+  .test-cases-title h2 { display: flex; align-items: center; gap: 8px; margin: 0; }
+  #test_case_fields label:first-of-type { margin-top: 0; }
+  .test-cases-header .summary { margin: 0 0 4px; }
+  .test-cases-header .summary:empty { display: none; }
+  /* a native popover: closes on a click elsewhere or Esc; anchored under the icon, centered without anchor positioning */
+  button.info-note { display: flex; padding: 4px; border: 0; background: none; color: #666; cursor: pointer; anchor-name: --price-info; }
+  .info-note-popover { width: 320px; margin: 0; padding: 8px 10px; border: 1px solid #ddd; border-radius: 4px; background: #fff; box-shadow: 0 4px 12px rgba(0, 0, 0, .1); }
+  @supports (anchor-name: --a) {
+    .info-note-popover { position-anchor: --price-info; inset: auto; top: anchor(bottom); right: anchor(right); margin-top: 4px; position-try-fallbacks: flip-block, flip-inline; }
+  }
+  .toolbar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; margin-bottom: 10px; }
+  .toolbar label { display: inline-flex; align-items: center; gap: 6px; margin: 0; }
+  .summary { font-weight: 600; }
+  .prompt-label { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 0 0 4px; }
+  .prompt-label button { white-space: nowrap; }
+  .prompt-label label { flex: 1; margin: 0; }
+  .view-switch { display: inline-flex; }
+  .view-switch button { border-radius: 0; }
+  .view-switch button:first-child { border-radius: 4px 0 0 4px; }
+  .view-switch button:last-child { border-radius: 0 4px 4px 0; }
+  .view-switch button + button { margin-left: -1px; }
+  .view-switch button[aria-pressed=true] { border-color: #0b5cad; background: #0b5cad; color: #fff; }
+  .checks-view > div > label:first-child { margin-top: 0; }
+  .prompt-panel .flash { margin: 8px 0 0; }
+  .problems { padding-left: 28px; }
+  .checks-editor { margin-top: 12px; }
+  .checks-header { display: flex; align-items: center; gap: 8px; }
+  .checks-header h2 { display: flex; align-items: center; gap: 8px; margin: 0; font-size: 16px; }
+  .check-list { margin: 8px 0 0; padding: 0; list-style: none; border: 1px solid #ddd; border-radius: 4px; background: #fff; }
+  .check-list:empty { display: none; }
+  .check { padding: 6px 10px; }
+  .check + .check { border-top: 1px solid #eee; }
+  .check-header { display: flex; align-items: center; gap: 8px; }
+  .check-action:empty { display: none; }
+  .check-action.back { background: #ffebe9; color: #cf222e; }
+  .check button[hidden] { display: none; }
+  /* a disabled check: greyed, the model does not get it; its badge solid red to stand out from a back action (#fff on #cf222e: 5.4:1) */
+  .check.disabled .check-title, .check.disabled .check-rules, .check.disabled .check-link { color: #6e7781; }
+  .check.disabled .check-title { text-decoration: line-through; }
+  .check-disabled { background: #cf222e; color: #fff; font-weight: 600; }
+  .check-rules { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+  .check-rules:empty { display: none; }
+  .check-link { display: flex; align-items: center; gap: 4px; }
+  .check-link[hidden], .check-link [hidden] { display: none; }
+  .page-picker { display: flex; align-items: center; gap: 12px; }
+  .page-picker .check-picker { flex: 1; min-width: 0; }
+  .page-picker .check-picker-field { anchor-name: --page-picker; }
+  .page-picker-path { color: #666; font-size: 12px; }
+  #page_options [aria-selected=true] .check-picker-title { font-weight: 600; }
+  #page_options .missing .check-picker-title { color: #cf222e; }
+  .page-picker a { display: inline-flex; align-items: center; gap: 4px; white-space: nowrap; }
+  .page-picker a[hidden] { display: none; }
+  #check_fields .flash { margin: 6px 0 0; }
+  #check_fields label:first-of-type { margin-top: 0; }
+  /* the actions stay in view under the long prompt */
+  .prompt-panel .prompt-actions { position: sticky; bottom: -16px; z-index: 1; margin: 0; padding: 8px 0 16px; border-top: 1px solid #eee; background: #fff; }
+  .prompt-textarea[readonly] { background: #f6f8fa; }
+  /* the prompt text rendered as markdown, only to read */
+  .markdown-view { padding: 4px 16px; border: 1px solid #ddd; border-radius: 4px; background: #fff; line-height: 1.5; overflow-wrap: anywhere; }
+  .markdown-view[hidden] { display: none; }
+  .markdown-view h1, .markdown-view h2, .markdown-view h3 { margin: 16px 0 8px; }
+  .markdown-view hr { margin: 16px 0; border: 0; border-top: 2px solid #ddd; }
+  .markdown-view code { padding: 1px 4px; border-radius: 3px; background: #f6f8fa; font-size: 12px; }
+  .markdown-view pre { padding: 8px; border-radius: 4px; background: #f6f8fa; white-space: pre-wrap; }
+  .markdown-view pre code { padding: 0; }
+  .markdown-view table { border-collapse: collapse; }
+  .markdown-view th, .markdown-view td { padding: 2px 8px; border: 1px solid #ddd; text-align: left; }
+  /* autogrow fits their height to the text, so they never scroll */
+  .playground .prompt-textarea { flex: none; overflow: hidden; resize: none; }
+  .prompt-textarea { height: 60vh; font-family: ui-monospace, monospace; font-size: 12px; line-height: 1.45; }
+  .diff { max-height: 60vh; overflow: auto; margin: 8px 0 0; padding: 8px; border: 1px solid #ddd; border-radius: 4px; background: #fafafa; font-size: 12px; line-height: 1.45; white-space: pre-wrap; }
+  .diff-line { display: block; }
+  .diff-add { background: #e6ffec; }
+  .diff-del { background: #ffebe9; }
+  .diff-gap { color: #888; }
+  .test-cases { display: flex; flex-direction: column; gap: 12px; margin-bottom: 12px; }
+  .test-case { padding: 12px; border: 1px solid #ddd; border-left: 4px solid #ddd; border-radius: 6px; background: #fff; }
+  .test-case:has([data-status=pass]) { border-left-color: #1a7f37; }
+  .test-case:has([data-status=fail]), .test-case:has([data-status=error]) { border-left-color: #cf222e; }
+  .test-case-header { display: flex; align-items: center; gap: 8px; }
+  .test-case-header h3 { flex: 1; margin: 0; font-size: 15px; }
+  .test-case-header form { display: inline; }
+  .test-case dl { display: grid; grid-template-columns: max-content 1fr; gap: 4px 12px; margin: 8px 0; }
+  .test-case dt { color: #666; }
+  .test-case dd { margin: 0; white-space: pre-wrap; }
+  .result { margin-top: 8px; padding: 8px; border-radius: 4px; background: #f6f8fa; }
+  .result ul { margin: 4px 0; padding-left: 20px; }
+  .result pre { font-size: 12px; white-space: pre-wrap; overflow-wrap: anywhere; }
+  .result-running, .result-waiting { display: flex; align-items: center; gap: 8px; color: #555; }
+  .result-waiting .spinner { opacity: .4; }
+  .result-pass .result-status { color: #1a7f37; }
+  .result-fail .result-status, .result-error .result-status { color: #cf222e; }
+  .result-meta { color: #666; font-weight: normal; }
+  .check-titles { display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: 2px 12px; }
+  .check-titles label { display: flex; align-items: flex-start; gap: 6px; margin: 0; font-weight: normal; }
+  .modal .diff { max-height: none; }
+  .prompt-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 8px; }
+  .prompt-actions button { white-space: nowrap; }
+  /* a line of its own above the buttons */
+  .prompt-status { display: flex; flex-basis: 100%; flex-wrap: wrap; align-items: center; gap: 6px; }
+  .badge-button { display: inline-block; border: 0; font: inherit; font-size: 12px; cursor: pointer; }
+  .badge-button:hover { background: #ffe9a3; text-decoration: underline; }
+  .prompt-label .save-state { margin: 0; }
+  /* another admin saved the draft while this one typed */
+  .prompt-panel .flash.conflict { margin: 0 0 8px; }
+  .flash.conflict[hidden] { display: none; }
+  .flash.conflict p { margin: 0 0 8px; line-height: 1.45; }
+  .conflict-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+  .callout { padding: 8px 12px; border: 1px solid #e6d58a; border-radius: 4px; background: #fff8dc; }
+  .callout[hidden] { display: none; }
+  #save_version_form input[type=text] { width: 100%; }
+  /* the history dialog keeps its height whichever version is selected: the list and the diff scroll in it */
+  #history_dialog { height: min(760px, calc(100vh - 64px)); }
+  #history_dialog .modal-body { display: flex; flex: 1; flex-direction: column; overflow: hidden; }
+  .versions { display: grid; flex: 1; grid-template-columns: minmax(240px, 2fr) 3fr; grid-template-rows: minmax(0, 1fr); gap: 16px; min-height: 0; margin-top: 12px; }
+  .version-list { align-self: start; max-height: 100%; overflow-y: auto; margin: 0; padding: 0; list-style: none; border: 1px solid #ddd; border-radius: 4px; }
+  .version-list li + li { border-top: 1px solid #eee; }
+  button.version { display: flex; flex-direction: column; align-items: stretch; gap: 2px; width: 100%; padding: 6px 10px; border: 0; border-radius: 0; text-align: left; }
+  button.version[aria-current=true] { background: #eef5fc; box-shadow: inset 3px 0 #0b5cad; }
+  .version-title { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+  .version-detail { display: flex; flex-direction: column; min-height: 0; }
+  .version-detail[hidden] { display: none; }
+  .version-detail h3 { margin: 0 0 4px; font-size: 15px; }
+  .version-detail .diff { flex: 1; min-height: 0; max-height: none; }
+  .version-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 10px; }
+  .version-actions .hint { flex: 1; margin: 0; }
+  .compare-with { display: flex; align-items: center; gap: 6px; margin: 6px 0 2px; }
+  .compare-with .hint { margin: 0; }
+  .compare-with button { padding: 2px 8px; font-size: 12px; }
+  .compare-with button[aria-pressed=true] { border-color: #0b5cad; background: #0b5cad; color: #fff; }
+  .prompt-tabs { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 10px; }
+  .prompt-tabs a { padding: 4px 10px; border: 1px solid #ddd; border-radius: 4px; text-decoration: none; }
+  .prompt-tabs a[aria-current=page] { border-color: #0b5cad; background: #0b5cad; color: #fff; }
+  fieldset.verdict { margin: 10px 0 0; padding: 8px 12px; border: 1px solid #ddd; border-radius: 4px; }
+  fieldset.verdict legend { font-weight: 600; }
+  fieldset.verdict:has(input[value=ok]:checked) .check-titles { display: none; }
+  .scores { display: flex; flex-wrap: wrap; gap: 4px 16px; margin: 4px 0; padding: 0; list-style: none; }
+  .scores .flagged { color: #cf222e; font-weight: 600; }
+  /* the checks a generatechecks case expects, red when the draft has no such check (#cf222e on #ffebe9: 6.7:1) */
+  .test-case dd.expected { white-space: normal; }
+  .expected-checks { display: flex; flex-wrap: wrap; gap: 4px; }
+  .expected-check { padding: 1px 8px; border: 1px solid #d0d7de; border-radius: 10px; background: #f6f8fa; color: #24292f; font-size: 12px; white-space: nowrap; }
+  .expected-check.missing { border-color: #f5c2c0; background: #ffebe9; color: #cf222e; text-decoration: underline wavy #cf222e 1px; text-underline-offset: 3px; }
+  .expected-check.disabled { border-style: dashed; text-decoration: line-through #cf222e 1px; }
+  .missing-note, .missing-text { color: #cf222e; }
+  .missing-note { margin: 4px 0 0; font-size: 12px; }
+  .missing-note[hidden] { display: none; }
+  /* how many cases expect a check (#424a53 on #eaeef2: 7.6:1) */
+  .usage-pill { padding: 1px 8px; border-radius: 10px; background: #eaeef2; color: #424a53; font-size: 12px; white-space: nowrap; }
+  .usage-pill[hidden] { display: none; }
+  .callout.rename-expected { margin-top: 8px; padding: 6px 10px; }
+  .callout.rename-expected label.inline { margin: 0; }
+  .callout > :first-child { margin-top: 0; }
+  .callout > :last-child { margin-bottom: 0; }
+  .callout ul { margin: 4px 0; padding-left: 20px; }
+  /* the checks picker of a generatechecks case: the picked checks as pills, then the search */
+  .check-picker-field { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; padding: 3px 4px; border: 1px solid #bbb; border-radius: 4px; background: #fff; cursor: text; anchor-name: --expected-checks; }
+  .check-picker-field:focus-within { border-color: #0b5cad; box-shadow: 0 0 0 1px #0b5cad; }
+  .check-picker-pills { display: contents; }
+  .check-picker-field input[type=text] { flex: 1; min-width: 160px; width: auto; padding: 2px 4px; border: 0; outline: 0; }
+  button.check-pill { gap: 4px; padding: 1px 4px 1px 8px; border-color: #0b5cad; border-radius: 10px; background: #eef5fc; color: #0b5cad; font-size: 12px; }
+  button.check-pill:hover { background: #dbeafb; }
+  button.check-pill.missing { border-color: #cf222e; background: #ffebe9; color: #cf222e; }
+  button.check-pill.disabled { border-style: dashed; }
+  .check-pill-note { font-weight: 600; }
+  .check-pill-note::before { content: "· "; }
+  .check-pill-note[hidden] { display: none; }
+  /* a popover in the top layer above the modal, so the modal keeps its height, anchored under the field and
+     above it when it does not fit; without anchor positioning expected-checks-picker #place puts it there */
+  .check-picker-list { position: fixed; inset: auto; max-height: 240px; overflow-y: auto; margin: 0; padding: 4px 0; list-style: none; border: 1px solid #ddd; border-radius: 4px; background: #fff; box-shadow: 0 4px 12px rgba(0, 0, 0, .15); }
+  @supports (anchor-name: --a) {
+    .check-picker-list { position-anchor: --expected-checks; top: anchor(bottom); left: anchor(left); width: anchor-size(width); margin-top: 2px; position-try-fallbacks: flip-block; }
+    #page_options { position-anchor: --page-picker; }
+  }
+  .check-picker-option { display: flex; align-items: center; gap: 8px; padding: 4px 10px; cursor: pointer; }
+  .check-picker-option:hover, .check-picker-option.active { background: #eef5fc; }
+  .check-picker-option .check-box { display: inline-flex; flex: none; align-items: center; justify-content: center; width: 14px; height: 14px; border: 1px solid #888; border-radius: 3px; color: #fff; font-size: 11px; line-height: 1; }
+  .check-picker-option[aria-selected=true] .check-box { border-color: #0b5cad; background: #0b5cad; }
+  .check-picker-title { flex: 1; }
+  .check-picker-option .badge[hidden] { display: none; }
+  .check-picker-empty { padding: 6px 10px; color: #666; }
+</style>

@@ -1,0 +1,23 @@
+<% status = test_case.status(result) %>
+
+<div class="result result-<%= status %>" data-status="<%= status %>" data-cost="<%= result.cost %>" data-prompt-playground-target="outcome">
+  <strong class="result-status"><%= { "pass" => "✔ Prešiel", "fail" => "✘ Neprešiel", "error" => "✘ Chyba" }[status] %></strong>
+  <span class="result-meta">
+    · <%= result.model %> · <%= result.duration %> s
+    <% if result.usage %>
+      · <%= number_with_delimiter(result.usage.input_tokens) %> + <%= number_with_delimiter(result.usage.output_tokens) %> tokenov
+      · <%= result.cost ? usd(result.cost) : "cena neznáma" %>
+    <% end %>
+  </span>
+
+  <% if result.error %>
+    <p><%= result.error %></p>
+  <% else %>
+    <%= render "admin/prompt_test_cases/#{test_case.prompt.name}/output", test_case:, output: result.output %>
+
+    <details>
+      <summary>Odpoveď modelu</summary>
+      <pre><%= JSON.pretty_generate(result.output) %></pre>
+    </details>
+  <% end %>
+</div>

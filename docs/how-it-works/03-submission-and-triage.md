@@ -74,6 +74,153 @@ While the request runs, Turbo disables the clicked button and shows
 a warning. This prevents repeat clicks on that button, not concurrent requests
 from separate tabs or clients.
 
+The AI checks come from `Ai::IssueChecks`: the `generatechecks` prompt, sent
+to `gemini-2.5-flash` with the draft's title, description and address. The
+photo suggestions come from `Ai::DraftSuggestions`: the `generatesuggestions`
+prompt with the draft's photos.
+
+### AI prompts
+
+The portal sends three prompts to Gemini: `generatechecks` and
+`generatesuggestions` (this wizard) and `moderatecomments`
+([06](06-comments-likes-routing.md#comment-moderation-ai)). They are stored
+in the portal. Each prompt (`ai_prompts`) has:
+
+- one **draft** (`ai_prompt_drafts`, `Ai::PromptDraft`): the working copy,
+  shared by all admins, saved as they type. The only text that changes in place.
+- **versions** (`ai_prompt_versions`, `Ai::PromptVersion`): saved copies of the
+  text, never changed. Their `kind` says how they came to be: `named` by an
+  admin, a `backup` of the draft before something overwrote it (`cause`:
+  `restore`, `discard` or `conflict`), `published` (the draft at its
+  publication, when no version held it yet) or `imported`.
+- **publications** (`ai_prompt_publications`, `Ai::PromptPublication`): a
+  version made live, by whom and with what note.
+
+The version of the latest publication is the **live** one, which
+`Ai::Prompt.get` returns with `{{ CATEGORIES_TABLE }}` filled in. `Ai::Prompt::KINDS` lists the prompts by
+the class that sends each one (`Ai::IssueChecks`, `Ai::DraftSuggestions`,
+`Ai::CommentModeration`), which also gives its label and its test case class. Until 2026-12 they were pages in the
+forum's AI category. The `ImportAiPromptsFromCms` migration published each
+page's content as the first version (`imported`) and the draft. The pages are still on the forum
+but nothing reads them.
+
+The checks of `generatechecks` (title, info and link for the citizen, action,
+rules for the model) are in its text, under `## Checks dictionary`,
+separated by `---` lines. The playground edits that prompt only in its
+**Kontroly** view: the intro above the heading and the list of checks, each
+edited in a modal. Its **Text** view is read-only. The view writes every edit
+into the text, so a check change is saved in the draft, tested, diffed and
+published like any other edit of the text. A check keeps its lines in the text unless it
+is edited, and the view puts the `---` line between checks, and a blank line
+between the fields of a check (so markdown does not join them into one
+paragraph), where it is missing. It writes the published version that way too:
+one written otherwise becomes a change of the draft as the page loads, to be
+published. The view lists what the wizard would not handle (a check without a
+title, an action other than `back` or `confirm`, a title twice), and the publish
+modal repeats it, but it does not stop publishing. **More Info** links a check
+to a published page of the CMS root category (`/<slug>`, the CMS may change it):
+the check modal searches all of them by title or path and opens the picked one
+in a new tab, to see it is the right one. A check linking a page the CMS does not have is
+marked, and a warning above the page says some are. Every check has an
+`Enabled: true` or `Enabled: false` line under its title: the **Aktívna** box,
+the last field of its modal (ticked for a new check). The view adds
+`Enabled: true` to a check without the line, like the `---` and blank lines. A
+**disabled** check stays in the text, the view shows it struck through, with a
+red "vypnutá" badge. `Ai::IssueChecks.request` sends the prompt without the
+disabled checks (`without_disabled_checks`, a check without the line counts as
+enabled), in the wizard and in the playground's test runs alike, so the model
+never returns them. Disabling is a change of the text like any other: it takes
+effect when published. A text whose dictionary has
+a line the view does not understand (from an older version) cannot be edited:
+another version has to be restored or the changes discarded.
+
+Admins edit the prompts at `/admin/prompt_playground/<prompt>`. Every prompt
+has a read-only **Markdown** view too, its text rendered as markdown (HTML in
+it shown as text) to see that it reads as intended.
+
+```mermaid
+flowchart LR
+  A[Edit the draft and its checks<br/>saved on the server as typed,<br/>shared by all admins] --> B[Run the test cases<br/>with a chosen model]
+  B --> A
+  A --> C[History<br/>named versions, the draft before<br/>a restore, a discard or a conflict]
+  C --> R[Obnoviť do konceptu:<br/>a version becomes the draft]
+  R --> A
+  A --> D[Publikovať: the draft against the live version,<br/>confirm, refused when the draft or<br/>the live version changed since]
+  D --> E[The draft is published,<br/>becomes the live version]
+  E --> F[Jobs send it from the next request]
+```
+
+The prompt box is the draft. The page saves it a second after the last
+keystroke (`Ai::PromptDraft#save_typed!`, `Admin::PromptDraftsController`), with
+the `lock_version` of the draft it is based on. When another admin saved another text in the
+draft since, the save is refused (`ActiveRecord::StaleObjectError`, 409): the page shows who did and lets the admin keep their edit
+or take the saved draft, and the draft not kept is backed up as
+**prepísaná pri súbehu**. Every 10 seconds the page polls the draft and the
+live version: another admin's change shows up in the box when the admin has
+nothing unsaved, and a version published meanwhile becomes the one the draft
+is compared with. The label above the box says when the draft was saved, or
+which admin changed it last.
+
+The only status is the draft against the live version: **Nepublikované zmeny**
+(opens the diff) or **Rovnaký ako publikovaná verzia**. There is no automatic
+history: a version is added when an admin names the draft (**Uložiť verziu**,
+`Ai::PromptDraft#save_as_version!`), as a backup before the draft is replaced by a restored
+version or by the live version (**Zahodiť zmeny**, `Ai::PromptDraft#replace!`)
+or a conflict overwrites it, and at publishing. **História** lists the
+30 newest versions, shows the selected one against the draft (what restoring
+it changes) or against the version before it (what changed in it), and
+restores it into the draft. Going back to an older live version is restoring
+it, then publishing.
+
+**Publikovať** publishes the draft (`Ai::Prompt#publish!`): the dialog
+shows its diff against the live version and names the other admins who
+changed it since the last publication (`Ai::PromptDraft#editor_ids`). The draft becomes a
+new version unless the newest version holds it, and that version gets a
+publication. The draft stays, and nobody has changed it since that publication.
+
+A prompt with test cases has its own kind of them (`ai_prompt_test_cases`, one
+`Ai::PromptTestCases` class per prompt, stored in `type`), sent the way production sends it:
+
+| Prompt | Input | Passes when |
+|---|---|---|
+| `generatechecks` | title, description, address | the returned check titles are exactly the expected ones |
+| `moderatecomments` | issue title and description, comment | not ok: every expected criterion scores above 0.5, others may too. Ok: no criterion above 0.5 and the comment is not hidden |
+
+`generatesuggestions` has no test cases (`Ai::DraftSuggestions.test_case_class` is nil), as
+it is not settled how to judge its suggestions. Its page says so in place of
+the test cases; the draft, history and publishing work as for the others.
+
+A `generatechecks` case expects checks by their title, and the titles live in the
+draft, so they can change under the cases. The case form picks them with a
+search over the checks of the **draft** (as the checks view reads its text, a
+check just added included), never as free text: a check is added in the checks
+view first. Nothing picked means the issue goes through without a check. The
+checks view compares the draft with the cases as it changes: an expected title
+the draft has no check for (renamed or removed, by this admin or another, or
+gone after a discard or a restore), or whose check is disabled, is red on the
+case and in its form (a disabled one struck through), the
+publish modal lists those cases without stopping the publish, and each check
+shows how many cases expect it. When an admin renames a check the cases expect,
+the check modal offers to rename it in them too (ticked by default,
+`Admin::PromptTestCasesController#rename_expected`). The cases are saved right
+away and have no versions, so discarding the draft afterwards turns them red.
+A draft the checks view cannot read marks nothing.
+
+**Spustiť** on a case runs it in the request
+(`Admin::PromptTestCasesController#run`) and shows its result; **Spustiť
+všetky testy** does the same for every case. A page runs at most 3 cases at a
+time, the others wait, so the playground leaves the web server's threads to
+the portal. Results are not stored: a reload or a closed tab loses them. A
+case waits for Gemini at most `Ai::PromptTestCase::RUN_TIMEOUT` (120 s),
+below the proxy's `response_timeout` in `config/deploy.yml`.
+
+**Publikovať** sends the id of the live version and the `lock_version` of the draft the page
+showed. When another admin published a version or changed the draft since, the
+publish is refused, and the page shows the draft against the live version.
+
+Only the prompt text is published: the model stays `Gemini::DEFAULT_MODEL`
+in code.
+
 ### Stuck in Incoming
 
 Tickets are routed only by the `700 - Priradenie podnetu skupine <Obec> <Agent>`

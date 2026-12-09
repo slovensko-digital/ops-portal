@@ -31,7 +31,7 @@
 #  description                         :string           not null
 #  discussion_closed                   :boolean          default(FALSE), not null
 #  fulltext_extra                      :string
-#  issue_type                          :integer          default(1)
+#  issue_type                          :integer          default("issue")
 #  latitude                            :float
 #  legacy_data                         :jsonb
 #  likes_count                         :integer          default(0), not null

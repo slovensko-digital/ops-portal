@@ -1,0 +1,16 @@
+<% if output.is_a?(Hash) %>
+  <% flagged = test_case.flagged_criteria(output) %>
+  <ul class="scores">
+    <% Ai::CommentModeration::CRITERIA.each do |criterion, label| %>
+      <li class="<%= "flagged" if flagged.include?(criterion) %>"><%= label %>: <%= number_with_delimiter(output[criterion].to_f) %></li>
+    <% end %>
+  </ul>
+  <div>
+    Celkové skóre <%= number_with_delimiter(output["overall_score"].to_f) %>,
+    komentár by <%= test_case.hidden?(output) ? "sa skryl" : "zostal viditeľný" %>.
+  </div>
+  <% if !test_case.ok? && (missing = test_case.missing_criteria(output)).any? %>
+    <div>Neoznačené: <%= moderation_criteria_labels(missing) %></div>
+  <% end %>
+  <div>Zdôvodnenie: <%= output["reason"] %></div>
+<% end %>

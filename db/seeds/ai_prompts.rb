@@ -1,25 +1,11 @@
-c = Cms::Category.find_or_create_by!(id: ENV['CMS_AI_CATEGORY_ID']) do |c|
-  c.name = 'AI'
-  c.slug = 'ai'
+# The AI prompts, published from db/seeds/fixtures/ai_prompt_*.md. Prompts already present are left as they are.
+# Existing databases got them from the CMS, by the ImportAiPromptsFromCms migration.
+Ai::Prompt::KINDS.each_key do |name|
+  next if Ai::Prompt.exists?(name:)
+
+  Ai::Prompt.create_published!(
+    name:,
+    content: Rails.root.join("db/seeds/fixtures/ai_prompt_#{name}.md").read,
+    note: "Importované z db/seeds/fixtures"
+  )
 end
-
-c.pages.find_or_initialize_by(tags: "{prompt:generatechecks}").tap do |page|
-  page.title = "Generate Checks"
-  page.slug = "generate-checks"
-  page.text = "-"
-  page.raw = File.read(Rails.root + 'db/seeds/fixtures/ai_prompt_generatechecks.md')
-end.save!
-
-c.pages.find_or_initialize_by(tags: "{prompt:generatesuggestions}").tap do |page|
-  page.title = "Generate Suggestions"
-  page.slug = "generate-suggestions"
-  page.text = "-"
-  page.raw = File.read(Rails.root + 'db/seeds/fixtures/ai_prompt_generatesuggestions.md')
-end.save!
-
-c.pages.find_or_initialize_by(tags: "{prompt:moderatecomments}").tap do |page|
-  page.title = "Moderate Comments"
-  page.slug = "moderate-comments"
-  page.text = "-"
-  page.raw = File.read(Rails.root + 'db/seeds/fixtures/ai_prompt_moderatecomments.md')
-end.save!
