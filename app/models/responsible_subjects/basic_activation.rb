@@ -1,9 +1,10 @@
-# Activates a new municipality as a BASIC (pro: false) responsible subject in the portal and in Triage.
+# Activates a municipality as a BASIC (pro: false) responsible subject in the portal and in Triage.
 #
 # validate! checks everything up front and raises Invalid with all problems found, nothing is created
 # when anything is wrong. call then creates, in order:
-#   - portal: the municipality at the boundary in its district (kraj) and its responsible subject, both inactive, the responsible
-#     subject's email is the first user's,
+#   - portal: the municipality at the boundary in its district (kraj) and its responsible subject, both inactive, or
+#     reuses the existing inactive ones (see ResponsibleSubjects::MunicipalitySetup), the responsible subject's email is
+#     the first user's,
 #   - Triage: the responsible subject user, a group for the agent and an organization for the users, both
 #     named after the municipality, the 700 trigger assigning portal tickets from the municipality to the agent,
 #   - Triage: the users of the organization, each also created as User::ResponsibleSubject in the portal,
@@ -12,10 +13,6 @@
 #     the others are customers replying to issues,
 #   - portal: activates the municipality and the responsible subject.
 # Triage changes cannot be rolled back, a failure in the middle leaves the steps already done in place.
-#
-# use_existing_municipality: true, for local development only, activates the inactive municipality and responsible
-# subject named NAME that the dev seeds create instead of creating them, see ResponsibleSubjects::MunicipalitySetup.
-# The municipality's issues stay only in the portal, they are not sent to Triage.
 class ResponsibleSubjects::BasicActivation
   include ResponsibleSubjects::MunicipalitySetup
   include ResponsibleSubjects::OrganizationSetup
@@ -25,8 +22,7 @@ class ResponsibleSubjects::BasicActivation
 
   attr_reader :name, :district_name, :user_emails, :triage_agent_email
 
-  def initialize(boundary_id:, name:, district_name:, user_emails:, triage_agent_email:, client:, use_existing_municipality: false, log: ->(_message) { })
-    @use_existing_municipality = use_existing_municipality
+  def initialize(boundary_id:, name:, district_name:, user_emails:, triage_agent_email:, client:, log: ->(_message) { })
     @boundary_id = boundary_id
     @name = name.to_s.strip
     @district_name = district_name.to_s.strip
@@ -41,6 +37,18 @@ class ResponsibleSubjects::BasicActivation
     raise Invalid, errors.join("\n") if errors.any?
   end
 
+  def plan
+    [
+      *existing_records,
+      "Portal: #{existing_municipality ? "reuse" : "create"} municipality #{name}, #{district.name}, boundary #{boundary.id}, " \
+      "#{existing_responsible_subject ? "reuse" : "create"} responsible subject #{name}, BASIC, email #{email}",
+      "Triage: create responsible subject user, group #{name} for agent #{agent_name} and trigger #{trigger_name}",
+      "Triage: create organization #{name} with users:",
+      *user_emails.map { |user_email| "  #{user_email} (#{names_from_email(user_email).values.join(" ")}), #{roles_for(user_email).join(", ")}" },
+      "Portal: activate the municipality and the responsible subject"
+    ]
+  end
+
   def call
     validate!
 
@@ -50,10 +58,7 @@ class ResponsibleSubjects::BasicActivation
     create_trigger!(group_id, responsible_subject)
     create_organization_with_users!
 
-    ActiveRecord::Base.transaction do
-      municipality.update!(active: true)
-      responsible_subject.update!(active: true)
-    end
+    ActiveRecord::Base.transaction { activate_portal_records!(municipality, responsible_subject) }
     @log.call("Portal: municipality #{municipality.id} and responsible subject #{responsible_subject.id} activated")
 
     responsible_subject

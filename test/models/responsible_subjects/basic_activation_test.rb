@@ -98,8 +98,8 @@ class ResponsibleSubjects::BasicActivationTest < ActiveSupport::TestCase
     assert_invalid "Municipality boundary \"0\" does not exist", boundary_id: "0"
   end
 
-  test "validate! rejects a municipality or responsible subject that already exists in the portal" do
-    assert_invalid "Municipality Vinodol already exists", name: "Vinodol"
+  test "validate! rejects an active municipality and a responsible subject of a new municipality that already exists" do
+    assert_invalid "Municipality Vinodol (3) is already active", name: "Vinodol", district_name: "Nitriansky kraj", boundary_id: nil
     assert_invalid "Responsible subject MÚ Staré Mesto already exists", name: "MÚ Staré Mesto"
   end
 
@@ -179,19 +179,19 @@ class ResponsibleSubjects::BasicActivationTest < ActiveSupport::TestCase
 
   test "call changes nothing when invalid" do
     assert_no_difference -> { Municipality.count } do
-      assert_raises(ResponsibleSubjects::BasicActivation::Invalid) { build_activation(name: "Vinodol").call }
+      assert_raises(ResponsibleSubjects::BasicActivation::Invalid) { build_activation(name: "MÚ Staré Mesto").call }
     end
 
     assert_not_requested :post, zammad_url("users"), query: hash_including({})
   end
 
-  test "call with use_existing_municipality activates the existing inactive municipality and responsible subject" do
+  test "call reuses the existing inactive municipality and responsible subject" do
     municipality, existing = create_inactive_municipality
     stub_creation
 
     responsible_subject = nil
     assert_no_difference -> { Municipality.count } => 0, -> { ResponsibleSubject.count } => 0 do
-      responsible_subject = build_activation(use_existing_municipality: true, boundary_id: nil, district_name: nil).call
+      responsible_subject = build_activation(boundary_id: nil, district_name: nil).call
     end
 
     assert_equal existing, responsible_subject
@@ -207,37 +207,153 @@ class ResponsibleSubjects::BasicActivationTest < ActiveSupport::TestCase
     assert_equal 3, User::ResponsibleSubject.where(responsible_subject: responsible_subject).count
   end
 
-  test "call with use_existing_municipality links a boundary without a municipality" do
+  test "call activates an archived municipality, so it is no longer archived" do
+    municipality, = create_inactive_municipality
+    municipality.update!(archived: true)
+    stub_creation
+
+    build_activation.call
+
+    assert_predicate municipality.reload, :active?
+    assert_not municipality.archived?
+  end
+
+  test "call links a boundary without a municipality to the existing one" do
     municipality, = create_inactive_municipality
     municipality_boundaries(:unmatched_municipality).update!(municipality: nil)
     stub_creation
 
-    build_activation(use_existing_municipality: true).call
+    build_activation.call
 
     assert_equal municipality, municipality_boundaries(:unmatched_municipality).reload.municipality
   end
 
-  test "validate! with use_existing_municipality rejects a missing or active municipality or responsible subject" do
-    assert_invalid "Municipality Nižná does not exist, EXISTING_MUNICIPALITY activates only an existing one", use_existing_municipality: true
+  test "call creates the responsible subject of an existing municipality that has none" do
+    municipality, existing = create_inactive_municipality
+    existing.destroy!
+    stub_creation
 
+    responsible_subject = build_activation.call
+
+    assert_equal municipality, responsible_subject.municipality
+    assert_equal "Nižná", responsible_subject.subject_name
+    assert_predicate responsible_subject, :active?
+  end
+
+  test "plan describes the existing municipality, its responsible subject and its issues that are not in Triage" do
+    municipality, responsible_subject = create_inactive_municipality
+    issues(:one).update_columns(municipality_id: municipality.id, triage_external_id: nil, resolution_external_id: nil)
+    issues(:two).update_columns(responsible_subject_id: responsible_subject.id, triage_external_id: nil, resolution_external_id: nil)
+    issues(:legacy1).update_columns(municipality_id: municipality.id, state_id: issues_states(:archived).id,
+      triage_external_id: nil, resolution_external_id: nil)
+    issues(:legacy_discussion_closed).update_columns(municipality_id: municipality.id, state_id: issues_states(:archived).id,
+      triage_external_id: nil, resolution_external_id: nil)
+    issues(:praise).update_columns(municipality_id: municipality.id)
+
+    plan = build_activation.plan
+
+    assert_includes plan.first, "existing municipality Nižná (#{municipality.id}), Žilinský kraj, inactive, " \
+      "boundary #{municipality_boundaries(:unmatched_municipality).id}, 4 issues"
+    assert_includes plan.second, "existing responsible subject Nižná (#{responsible_subject.id}), #{responsible_subjects_types(:city).name}, inactive, PRO, " \
+      "email nizna@not-existing-domain.com, no portal users, 1 issues"
+    assert_includes plan.third, "Issues not in Triage: 4 (Archivovaný 2, V riešení 1, Čakajúci 1)"
+    assert_includes plan.third, "restrict public access to Triage and the Backoffices"
+    assert_includes plan.fourth, "reuse municipality Nižná"
+    assert_includes plan.fourth, "reuse responsible subject Nižná"
+  end
+
+  test "plan of a new municipality has nothing existing in it" do
+    plan = build_activation.plan
+
+    assert_includes plan.first, "Portal: create municipality Nižná, Žilinský kraj"
+    assert_not plan.any? { _1.include?("existing") }
+  end
+
+  test "validate! rejects an active existing municipality and responsible subject" do
     municipality, responsible_subject = create_inactive_municipality
     responsible_subject.update!(active: true, external_id: "58")
     municipality.update!(active: true)
-    error = assert_raises(ResponsibleSubjects::BasicActivation::Invalid) { build_activation(use_existing_municipality: true).validate! }
-    assert_includes error.message, "Municipality Nižná is already active"
+
+    error = assert_raises(ResponsibleSubjects::BasicActivation::Invalid) { build_activation.validate! }
+
+    assert_includes error.message, "Municipality Nižná (#{municipality.id}) is already active"
     assert_includes error.message, "Responsible subject Nižná is already active"
     assert_includes error.message, "Responsible subject Nižná already has Triage user 58"
-
-    responsible_subject.destroy!
-    assert_invalid "Responsible subject Nižná of municipality Nižná does not exist", use_existing_municipality: true
   end
 
-  test "validate! with use_existing_municipality rejects a boundary of another municipality or another district" do
+  test "validate! rejects a responsible subject named differently than the municipality" do
+    _, responsible_subject = create_inactive_municipality
+    responsible_subject.update!(subject_name: "Obec Nižná")
+
+    assert_invalid "Responsible subject \"Obec Nižná\" (#{responsible_subject.id}) of municipality Nižná is not named Nižná"
+  end
+
+  test "validate! rejects a municipality with several responsible subjects or another responsible subject named NAME" do
+    municipality, = create_inactive_municipality
+    ResponsibleSubject.create!(subject_name: "Obec Nižná", municipality: municipality, responsible_subjects_type: responsible_subjects_types(:city), active: false)
+    assert_invalid "Municipality Nižná has several Mesto responsible subjects: Nižná"
+
+    ResponsibleSubject.where(subject_name: "Obec Nižná").update_all(municipality_id: nil, subject_name: "Nižná")
+    assert_invalid "Responsible subject Nižná (#{ResponsibleSubject.last.id}) already exists, it is not the one of municipality Nižná"
+  end
+
+  test "validate! rejects a responsible subject named NAME of the municipality that is not of type Mesto" do
+    _, responsible_subject = create_inactive_municipality
+    responsible_subject.update!(responsible_subjects_type: responsible_subjects_types(:other))
+
+    assert_invalid "Responsible subject Nižná (#{responsible_subject.id}) of municipality Nižná is of type \"Iný subjekt\", only Mesto is supported"
+  end
+
+  test "call leaves the other responsible subjects of the municipality as they are and lists them in the plan" do
+    municipality, existing = create_inactive_municipality
+    police = ResponsibleSubject.create!(subject_name: "Mestská polícia Nižná", municipality: municipality,
+      responsible_subjects_type: responsible_subjects_types(:other), active: true)
+    stub_creation
+
+    activation = build_activation
+    assert_includes activation.plan, "Portal: other responsible subject of the municipality, left as it is: " \
+      "Mestská polícia Nižná (#{police.id}), Iný subjekt, active, BASIC, email none, no portal users, 0 issues, created #{police.created_at.to_date}"
+
+    assert_equal existing, activation.call
+    assert_predicate police.reload, :active?
+    assert_not_equal "starosta@nizna.sk", police.email
+  end
+
+  test "validate! rejects a municipality with city parts" do
+    municipality, = create_inactive_municipality
+    municipality.update!(has_municipality_districts: true)
+
+    assert_invalid "Municipality Nižná (#{municipality.id}) has city parts"
+  end
+
+  test "validate! looks the municipality up by NAME in DISTRICT and rejects several it cannot tell apart" do
+    municipality, = create_inactive_municipality
+    other = Municipality.create!(name: "Nižná", district: districts(:bb_kraj), active: false)
+
+    assert_invalid "Several municipalities are named Nižná: Nižná (#{municipality.id})", district_name: nil
+    assert_invalid "pass the DISTRICT of the one to activate", district_name: nil
+    assert_equal municipality, build_activation.existing_municipality
+    assert_equal other, build_activation(district_name: "Banskobystrický kraj").existing_municipality
+
+    Municipality.create!(name: "Nižná", district: districts(:za_kraj), active: false)
+    assert_invalid "Several municipalities are named Nižná in Žilinský kraj"
+  end
+
+  test "validate! rejects a boundary of another municipality or another than the existing municipality's" do
     create_inactive_municipality
 
-    assert_invalid "already belongs to municipality Trenčín", use_existing_municipality: true, boundary_id: municipality_boundaries(:trencin).id
-    assert_invalid "Municipality Nižná is in district #{districts(:za_kraj).name}, not Banskobystrický kraj",
-      use_existing_municipality: true, district_name: "Banskobystrický kraj"
+    assert_invalid "already belongs to municipality Trenčín", boundary_id: municipality_boundaries(:trencin).id
+
+    other_boundary = MunicipalityBoundary.create!(boundary_kind: "municipality", boundary: municipality_boundaries(:unmatched_municipality).boundary)
+    assert_invalid "Municipality Nižná already has boundary #{municipality_boundaries(:unmatched_municipality).id}, not #{other_boundary.id}",
+      boundary_id: other_boundary.id
+  end
+
+  test "validate! rejects an existing municipality without a boundary when BOUNDARY_ID is missing" do
+    create_inactive_municipality
+    municipality_boundaries(:unmatched_municipality).update!(municipality: nil)
+
+    assert_invalid "Municipality Nižná has no boundary, pass BOUNDARY_ID", boundary_id: nil
   end
 
   test "names_from_email splits meno.priezvisko, otherwise uses the municipality name as the last name" do
@@ -262,7 +378,7 @@ class ResponsibleSubjects::BasicActivationTest < ActiveSupport::TestCase
     )
   end
 
-  # what the dev seeds create, the boundary already matched by municipality_boundaries:import_all
+  # what the dev seeds create (archived on production), the boundary already matched by municipality_boundaries:import_all
   def create_inactive_municipality
     municipality = Municipality.create!(name: "Nižná", district: districts(:za_kraj), latitude: 48.5, longitude: 17.5, active: false)
     municipality_boundaries(:unmatched_municipality).update!(municipality: municipality)

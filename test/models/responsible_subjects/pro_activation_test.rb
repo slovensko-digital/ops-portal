@@ -46,7 +46,7 @@ class ResponsibleSubjects::ProActivationTest < ActiveSupport::TestCase
     assert_requested :post, zammad_url("users"), query: hash_including({}), times: 1
   end
 
-  test "call with use_existing_municipality activates the existing inactive municipality and responsible subject as PRO" do
+  test "call reuses the existing inactive municipality and responsible subject as PRO" do
     municipality = Municipality.create!(name: "Nižná", district: districts(:za_kraj), latitude: 48.5, longitude: 17.5, active: false)
     municipality_boundaries(:unmatched_municipality).update!(municipality: municipality)
     existing = ResponsibleSubject.create!(
@@ -56,7 +56,7 @@ class ResponsibleSubjects::ProActivationTest < ActiveSupport::TestCase
     stub_creation
 
     assert_no_difference -> { ResponsibleSubject.count } do
-      build_activation(use_existing_municipality: true, boundary_id: nil, district_name: nil).call
+      build_activation(boundary_id: nil, district_name: nil).call
     end
 
     assert_predicate municipality.reload, :active?
