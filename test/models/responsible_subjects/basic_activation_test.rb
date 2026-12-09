@@ -339,6 +339,32 @@ class ResponsibleSubjects::BasicActivationTest < ActiveSupport::TestCase
     assert_invalid "Several municipalities are named Nižná in Žilinský kraj"
   end
 
+  test "validate! finds the municipality whatever the case of NAME and asks for its exact name" do
+    municipality, = create_inactive_municipality
+
+    activation = build_activation(name: "nižná")
+
+    assert_equal municipality, activation.existing_municipality
+    assert_invalid "Municipality Nižná (#{municipality.id}) is named differently than \"nižná\", pass NAME=\"Nižná\"", name: "nižná"
+  end
+
+  test "validate! rejects a new municipality when a responsible subject of its name exists whatever the case" do
+    assert_invalid "Responsible subject mú staré mesto already exists", name: "mú staré mesto"
+  end
+
+  test "plan lists a municipality of the same name in another district and creates a new one" do
+    other = Municipality.create!(name: "Nižná", district: districts(:bb_kraj), active: false)
+
+    activation = build_activation
+    activation.validate!
+
+    assert_nil activation.existing_municipality
+    assert_equal [ other ], activation.municipalities_in_other_districts
+    assert_includes activation.plan.first, "Portal: municipality of the same name in another district, left as it is: " \
+      "Nižná (#{other.id}), Banskobystrický kraj, inactive"
+    assert_includes activation.plan.second, "Portal: create municipality Nižná, Žilinský kraj"
+  end
+
   test "validate! rejects a boundary of another municipality or another than the existing municipality's" do
     create_inactive_municipality
 

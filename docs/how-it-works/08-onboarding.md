@@ -54,8 +54,9 @@ What it refuses, and why:
 
 ### Existing municipality
 
-The municipality named NAME in DISTRICT is reused when it exists and is not
-active. On production these are the archived ones, there are no inactive
+The municipality named NAME in DISTRICT (case-insensitive, `nižná` finds
+Nižná, the task then asks for its exact name, which Triage gets) is reused
+when it exists and is not active. On production these are the archived ones, there are no inactive
 ones that are not archived. Locally the dev seeds leave Banská Bystrica,
 Trnava, Nitra, Malacky and Pezinok inactive with their RS. Its RS of type
 `Mesto` (of the municipality as a whole, not of a city part) is reused too, or
@@ -76,6 +77,10 @@ ones in state Archivovaný and opens them to comments and changes, and `SyncIssu
 create their tickets outside import mode on their next sync. They may need
 importing into Triage (`import_mode`) instead: restrict public access to
 Triage and the Backoffices before going on. The task doesn't import them.
+
+When a municipality named NAME exists only in another DISTRICT (a mistyped
+kraj, or another municipality of the same name), the plan lists it and the
+task asks to confirm creating a new one.
 
 `bin/activate-seeded-municipalities` runs it with `YES=1` for every seeded
 inactive municipality, see "Seeded data" in the README. The seeded issues are

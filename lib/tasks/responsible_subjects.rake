@@ -29,9 +29,13 @@ namespace :responsible_subjects do
     true
   end
 
-  # asks to confirm only when an existing municipality is reused
+  # asks to confirm only when a municipality named NAME exists, reused or in another district
   existing_municipality_question = lambda do |activation|
-    "Municipality #{activation.name} exists, check above that it is the one to activate." if activation.existing_municipality
+    if activation.existing_municipality
+      "Municipality #{activation.name} exists, check above that it is the one to activate."
+    elsif activation.municipalities_in_other_districts.any?
+      "Municipality #{activation.name} exists in another district, check above that a new one is to be created in #{activation.district.name}."
+    end
   end
 
   backoffice_arguments = lambda do
@@ -74,8 +78,8 @@ namespace :responsible_subjects do
                               defaults to the existing municipality's own
       NAME                    name of the municipality and its responsible subject, e.g. Nižná
       DISTRICT                name of the district (kraj) of the municipality, e.g. Žilinský kraj, the existing
-                              municipality is looked up by NAME in it. Defaults to the existing municipality's own
-                              when NAME is unique
+                              municipality is looked up by NAME in it, case-insensitive. Defaults to the existing
+                              municipality's own when NAME is unique
       USERS                   emails of people who log in to the portal on behalf of the responsible subject,
                               comma separated, the first one is the responsible subject's email and is notified
                               about the municipality's tickets, the others reply to issues
@@ -109,7 +113,8 @@ namespace :responsible_subjects do
     Then lists the changes. When the municipality exists, it shows the municipality and its responsible subject with
     their issues that are not in Triage, and asks to confirm reusing them. Those issues are public and open to comments
     and changes once the municipality is active, they may need importing into Triage (import_mode): restrict public
-    access to Triage and the Backoffices first.
+    access to Triage and the Backoffices first. When a municipality named NAME exists only in another district, it
+    shows it and asks to confirm creating a new one in DISTRICT.
 
     Then creates:
       Portal  municipality NAME in DISTRICT at the boundary (inactive), responsible subject NAME of type Mesto with the
