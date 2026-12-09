@@ -12,10 +12,8 @@ namespace :responsible_subjects do
     abort "Nothing was changed:\n#{e.message.gsub(/^/, "  - ")}"
   end
 
-  # prints the plan, true when the caller is to go on
-  confirm = lambda do |change, question|
-    puts change.plan.map { "  #{_1}" }
-
+  # true when the caller is to go on
+  ask = lambda do |question|
     if ENV["DRY_RUN"].present?
       puts "Valid, nothing was changed (DRY_RUN)."
       next false
@@ -27,6 +25,21 @@ namespace :responsible_subjects do
     print "#{question} Make the changes above? [y/N] "
     abort "Nothing was changed." unless $stdin.gets.to_s.strip.casecmp?("y")
     true
+  end
+
+  # prints the plan, true when the caller is to go on
+  confirm = lambda do |change, question|
+    puts change.plan.map { "  #{_1}" }
+    ask.call(question)
+  end
+
+  # prints the activation's checklist, existing and new records, even when something stops it, then its problems
+  review = lambda do |activation, question|
+    puts activation.plan
+    problems = activation.problems
+    abort "\nNothing was changed, the problems:\n#{problems.join("\n").gsub(/^/, "  - ")}" if problems.any?
+
+    ask.call(question)
   end
 
   # asks to confirm only when a municipality named NAME exists, reused or in another district
@@ -86,6 +99,8 @@ namespace :responsible_subjects do
                                  incoming issues from the municipality
       DRY_RUN=1               only validate and list the changes, change nothing
       YES=1                   do not ask to confirm reusing an existing municipality
+      IMPORTED=1              the existing municipality's issues created since 2020-01-01 that are not in Triage are
+                              imported into Triage (import_mode), required when it has any
 
     Environment:
       TRIAGE_ZAMMAD_ADMIN_API_TOKEN  required, a Triage Zammad API token of an admin, with at least the
@@ -109,10 +124,16 @@ namespace :responsible_subjects do
       - the agent does not exist or is not an agent, an email address is invalid,
       - a Triage role the task assigns does not exist.
 
-    Then lists the changes. When the municipality exists, it shows the municipality and its responsible subject with
-    their issues that are not in Triage, and asks to confirm reusing them. Those issues are public and open to comments
-    and changes once the municipality is active, they may need importing into Triage (import_mode): restrict public
-    access to Triage and the Backoffices first. When a municipality named NAME exists only in another district, it
+    It prints a checklist of every record it touches in the portal and in Triage before the problems, even when
+    something stops it: whether the record exists or is new, and what happens to it (reuse, create, link, keep,
+    left as it is), ✗ when it stops the activation. The boundary line names the municipality the boundary is linked
+    to and any other municipality whose location lies in it. When the municipality exists, it shows the municipality
+    and its responsible subject with their issues that are not in Triage by their original state (archived_state of
+    an archived one), and asks to confirm reusing them. Those created since 2020-01-01 have to be imported into
+    Triage (import_mode) first, this task doesn't and stops until IMPORTED=1 says they are: restrict public access to
+    Triage and the Backoffices first. Older ones
+    stay only in the portal. Those in another state than Archivovaný are public and open to comments and changes
+    once the municipality is active. When a municipality named NAME exists only in another district, it
     shows it and asks to confirm creating a new one in DISTRICT.
 
     Then creates:
@@ -150,11 +171,11 @@ namespace :responsible_subjects do
       user_emails: ENV["USERS"],
       triage_agent_email: ENV["TRIAGE_ZAMMAD_AGENT_EMAIL"],
       client: triage_admin_client.call,
+      issues_imported: ENV["IMPORTED"].present?,
       log: ->(message) { puts message }
     )
 
-    validate.call(activation)
-    next unless confirm.call(activation, existing_municipality_question.call(activation))
+    next unless review.call(activation, existing_municipality_question.call(activation))
 
     activation.call
     puts "Done."
@@ -184,7 +205,7 @@ namespace :responsible_subjects do
         DRY_RUN=1
 
     Arguments:
-      BOUNDARY_ID, NAME, DISTRICT, TRIAGE_ZAMMAD_AGENT_EMAIL, DRY_RUN and YES as in
+      BOUNDARY_ID, NAME, DISTRICT, TRIAGE_ZAMMAD_AGENT_EMAIL, DRY_RUN, YES and IMPORTED as in
       responsible_subjects:activate_basic
     #{BACKOFFICE_ARGUMENTS_HELP.gsub(/^/, "  ").rstrip}
 
@@ -225,12 +246,12 @@ namespace :responsible_subjects do
       district_name: ENV["DISTRICT"],
       triage_agent_email: ENV["TRIAGE_ZAMMAD_AGENT_EMAIL"],
       client: triage_admin_client.call,
+      issues_imported: ENV["IMPORTED"].present?,
       log: ->(message) { puts message },
       **backoffice_arguments.call
     )
 
-    validate.call(activation)
-    next unless confirm.call(activation, existing_municipality_question.call(activation))
+    next unless review.call(activation, existing_municipality_question.call(activation))
 
     print_backoffice_environment.call(activation, activation.call)
   end

@@ -1,7 +1,8 @@
 # Activates a municipality as a PRO (pro: true) responsible subject, with its own Backoffice, in the portal and in
 # Triage. A BASIC responsible subject becomes PRO by ProUpgrade.
 #
-# validate! checks everything up front and raises Invalid with all problems found, nothing is created when anything is
+# plan lists every record it touches, existing or new (see ResponsibleSubjects::Checklist), problems lists what stops
+# it. validate! checks everything up front and raises Invalid with all problems found, nothing is created when anything is
 # wrong. call then creates, in order:
 #   - portal: the municipality at the boundary in its district (kraj) and its responsible subject, both inactive, or
 #     the existing inactive ones (see ResponsibleSubjects::MunicipalitySetup),
@@ -23,7 +24,8 @@ class ResponsibleSubjects::ProActivation
 
   def initialize(boundary_id:, name:, district_name:, triage_agent_email:, backoffice_url:, connector_webhook_url:,
     backoffice_api_token:, backoffice_webhook_secret:, client:, receive_customer_activities: false,
-    log: ->(_message) { })
+    issues_imported: false, log: ->(_message) { })
+    @issues_imported = issues_imported
     @boundary_id = boundary_id
     @name = name.to_s.strip
     @district_name = district_name.to_s.strip
@@ -37,20 +39,26 @@ class ResponsibleSubjects::ProActivation
     @log = log
   end
 
+  def problems
+    portal_errors + triage_errors
+  end
+
   def validate!
-    errors = portal_errors + triage_errors
-    raise Invalid, errors.join("\n") if errors.any?
+    raise Invalid, problems.join("\n") if problems.any?
   end
 
   def plan
+    tenant = Connector::Tenant.find_by(name: name) if name.present?
     [
-      *existing_records,
-      "Portal: #{existing_municipality ? "reuse" : "create"} municipality #{name}, #{district.name}, boundary #{boundary.id}, " \
-      "#{existing_responsible_subject ? "reuse" : "create"} responsible subject #{name}, PRO, no email",
-      "Triage: create responsible subject user, group #{name} for agent #{agent_name} and trigger #{trigger_name}",
-      connect_backoffice_plan(nil),
-      "Portal: activate the municipality and the responsible subject as PRO"
-    ]
+      *portal_checklist("no email, PRO"),
+      if tenant
+        checklist_line("Client and Tenant", "exists", "Connector::Tenant #{name} (#{tenant.id}, #{tenant.status})", PROBLEM)
+      else
+        checklist_line("Client and Tenant", "new", "#{name}, Backoffice #{backoffice_url}, webhook #{connector_webhook_url}", "create")
+      end,
+      *triage_checklist(existing_responsible_subject),
+      (checklist_line("organization", "exists", "#{name} (#{triage_organization.id})", "✗ already exists") if triage_organization)
+    ].compact
   end
 
   def call
@@ -88,7 +96,12 @@ class ResponsibleSubjects::ProActivation
 
   def triage_errors
     errors = agent_errors + new_triage_setup_errors
-    errors << "Triage organization #{name} already exists" if name.present? && @client.find_organization_by_name(name)
+    errors << "Triage organization #{name} already exists" if triage_organization
     errors
+  end
+
+  def triage_organization
+    @triage_organization = @client.find_organization_by_name(name) if !defined?(@triage_organization) && name.present?
+    @triage_organization
   end
 end

@@ -250,31 +250,115 @@ class ResponsibleSubjects::BasicActivationTest < ActiveSupport::TestCase
 
   test "plan describes the existing municipality, its responsible subject and its issues that are not in Triage" do
     municipality, responsible_subject = create_inactive_municipality
-    issues(:one).update_columns(municipality_id: municipality.id, triage_external_id: nil, resolution_external_id: nil)
-    issues(:two).update_columns(responsible_subject_id: responsible_subject.id, triage_external_id: nil, resolution_external_id: nil)
-    issues(:legacy1).update_columns(municipality_id: municipality.id, state_id: issues_states(:archived).id,
-      triage_external_id: nil, resolution_external_id: nil)
-    issues(:legacy_discussion_closed).update_columns(municipality_id: municipality.id, state_id: issues_states(:archived).id,
-      triage_external_id: nil, resolution_external_id: nil)
-    issues(:praise).update_columns(municipality_id: municipality.id)
+    not_in_triage = { triage_external_id: nil, resolution_external_id: nil }
+    archived = issues_states(:archived).id
+    # archived as on production, its original state is archived_state
+    issues(:one).update_columns(municipality_id: municipality.id, state_id: archived, archived_state_id: issues_states(:resolved).id,
+      created_at: Time.zone.local(2020, 1, 1), **not_in_triage)
+    issues(:two).update_columns(responsible_subject_id: responsible_subject.id, state_id: archived, archived_state_id: issues_states(:waiting).id,
+      created_at: Time.zone.local(2023, 5, 1), **not_in_triage)
+    issues(:legacy1).update_columns(municipality_id: municipality.id, state_id: archived, archived_state_id: issues_states(:resolved).id,
+      created_at: Time.zone.local(2019, 12, 31, 23, 59), **not_in_triage)
+    # not archived, public once the municipality is active
+    issues(:legacy_discussion_closed).update_columns(municipality_id: municipality.id, created_at: Time.zone.local(2018, 3, 1), **not_in_triage)
+    # in Triage
+    issues(:praise).update_columns(municipality_id: municipality.id, state_id: archived, created_at: Time.zone.local(2024, 1, 1))
 
     plan = build_activation.plan
 
-    assert_includes plan.first, "existing municipality Nižná (#{municipality.id}), Žilinský kraj, inactive, " \
-      "boundary #{municipality_boundaries(:unmatched_municipality).id}, 4 issues"
-    assert_includes plan.second, "existing responsible subject Nižná (#{responsible_subject.id}), #{responsible_subjects_types(:city).name}, inactive, PRO, " \
-      "email nizna@not-existing-domain.com, no portal users, 1 issues"
-    assert_includes plan.third, "Issues not in Triage: 4 (Archivovaný 2, V riešení 1, Čakajúci 1)"
-    assert_includes plan.third, "restrict public access to Triage and the Backoffices"
-    assert_includes plan.fourth, "reuse municipality Nižná"
-    assert_includes plan.fourth, "reuse responsible subject Nižná"
+    assert_line plan, "municipality", "exists", "Nižná (#{municipality.id}), Žilinský kraj, inactive, " \
+      "boundary #{municipality_boundaries(:unmatched_municipality).id}, 4 issues", "→ reuse, activated at the end"
+    assert_line plan, "boundary", "exists", "#{municipality_boundaries(:unmatched_municipality).id}, linked to Nižná (#{municipality.id}), Žilinský kraj → keep"
+    assert_line plan, "responsible subject", "exists", "Nižná (#{responsible_subject.id}), #{responsible_subjects_types(:city).name}, inactive, PRO, " \
+      "email nizna@not-existing-domain.com, no portal users, 1 issues", "→ reuse, email starosta@nizna.sk, BASIC, activated at the end"
+    assert_line plan, "issues to import", "exists", "2 created since 2020-01-01, not in Triage, original states Vyriešený 1, Čakajúci 1",
+      "→ ✗ import them into Triage (import_mode) first, then pass IMPORTED=1"
+    assert_line plan, "issues before 2020", "exists", "2 created before 2020-01-01, not in Triage, original states V riešení 1, Vyriešený 1",
+      "→ not imported, stay only in the portal"
+    assert_line plan, "issues not archived", "exists", "1 in another state than Archivovaný, not in Triage, original states V riešení 1",
+      "→ ⚠ public and open to comments and changes once it is active"
+    assert_includes build_activation.problems, "2 issues of municipality Nižná created since 2020-01-01 are not in Triage, import them " \
+      "(import_mode, restrict public access to Triage and the Backoffices first) and pass IMPORTED=1"
+
+    assert_line build_activation(issues_imported: true).plan, "issues to import", "exists", "2 created since 2020-01-01", "→ imported into Triage (IMPORTED=1)"
+    assert_empty build_activation(issues_imported: true).problems
   end
 
-  test "plan of a new municipality has nothing existing in it" do
+  test "call refuses an existing municipality with issues to import into Triage until IMPORTED=1" do
+    municipality, = create_inactive_municipality
+    issues(:one).update_columns(municipality_id: municipality.id, triage_external_id: nil, resolution_external_id: nil,
+      state_id: issues_states(:archived).id, archived_state_id: issues_states(:resolved).id, created_at: Time.zone.local(2020, 1, 1))
+    stub_creation
+
+    assert_raises(ResponsibleSubjects::BasicActivation::Invalid) { build_activation.call }
+    assert_not_requested :post, zammad_url("users"), query: hash_including({})
+
+    build_activation(issues_imported: true).call
+    assert_predicate municipality.reload, :active?
+  end
+
+  test "plan of a new municipality lists every record as new" do
     plan = build_activation.plan
 
-    assert_includes plan.first, "Portal: create municipality Nižná, Žilinský kraj"
-    assert_not plan.any? { _1.include?("existing") }
+    assert_equal [ "Portal", "Triage" ], plan.reject { _1.start_with?(" ") }
+    assert_line plan, "municipality", "new", "Nižná, Žilinský kraj → create, activated at the end"
+    assert_line plan, "boundary", "exists", "#{municipality_boundaries(:unmatched_municipality).id}, not linked to any municipality → link to Nižná"
+    assert_line plan, "responsible subject", "new", "Nižná, Mesto → create, email starosta@nizna.sk, BASIC, activated at the end"
+    assert_line plan, "responsible subject user", "new", "Nižná, role Zodpovedný Subjekt → create"
+    assert_line plan, "group", "new", "Nižná, email podnety@triaz.odkazprestarostu.sk, role Portal Tech Account → create"
+    assert_line plan, "agent", "exists", "Agent Smith (3), agent@example.org → gets group Nižná"
+    assert_line plan, "700 trigger", "new", "700 - Priradenie podnetu skupine Nižná Agent Smith → create"
+    assert_line plan, "organization", "new", "Nižná → create"
+    assert_line plan, "user", "new", "starosta@nizna.sk (starosta Nižná), Externý zodpovedný subjekt → create in Triage and the portal"
+    assert_line plan, "user", "new", "jan.novak@nizna.sk (Jan Novak), Customer → create in Triage and the portal"
+    assert_not plan.any? { _1.include?("✗") }
+  end
+
+  test "plan marks the Triage group, organization and 700 trigger that already exist" do
+    stub_zammad(:get, "groups", body: [ { id: 1, name: "Incoming" }, { id: 12, name: "Nižná" } ])
+    stub_zammad(:get, "organizations/search", body: [ { id: 6, name: "Nižná" } ])
+    stub_zammad(:get, "triggers", body: [ {
+      id: 37, name: "700 - Priradenie podnetu skupine Nižná Jozef Mak", active: false,
+      condition: { "ticket.address_municipality" => { "operator" => "is", "value" => [ "Nižná" ] } }
+    } ])
+
+    activation = build_activation
+
+    assert_line activation.plan, "group", "exists", "Nižná (12) → ✗ already exists"
+    assert_line activation.plan, "organization", "exists", "Nižná (6) → ✗ already exists"
+    assert_line activation.plan, "700 trigger", "exists", "700 - Priradenie podnetu skupine Nižná Jozef Mak (37, inactive) → ✗ already exists"
+    assert_includes activation.problems, "Triage group Nižná already exists"
+  end
+
+  test "plan shows the municipality a boundary is linked to, even when the activation is refused" do
+    activation = build_activation(boundary_id: municipality_boundaries(:trencin).id)
+
+    assert_line activation.plan, "boundary", "exists", "#{municipality_boundaries(:trencin).id}, linked to Trenčín (18), " \
+      "#{municipalities(:trencin).district.name} → ✗ belongs to another municipality"
+    assert_includes activation.problems, "Municipality boundary #{municipality_boundaries(:trencin).id} already belongs to municipality Trenčín (18)"
+  end
+
+  test "plan warns about a boundary that contains the location of another municipality" do
+    other = Municipality.create!(name: "Vyšná", district: districts(:bb_kraj), latitude: 48.5, longitude: 17.5, active: false)
+
+    assert_line build_activation.plan, "boundary", "exists", "not linked to any municipality, contains the location of Vyšná (#{other.id}), " \
+      "Banskobystrický kraj → link to Nižná ⚠ check it is the boundary of Nižná"
+  end
+
+  test "plan without DISTRICT lists the municipalities named NAME to pick it from" do
+    municipality, = create_inactive_municipality
+
+    activation = build_activation(district_name: "", boundary_id: nil)
+
+    assert_line activation.plan, "municipality", "?", "Nižná, DISTRICT missing → ✗ see the problems below"
+    assert_line activation.plan, "same name", "exists", "Nižná (#{municipality.id}), Žilinský kraj", "→ pass its DISTRICT to activate it"
+  end
+
+  test "plan marks a portal user that is already a responsible subject user and one that is a citizen" do
+    activation = build_activation(user_emails: "#{users(:responsible_subject).email}, #{users(:two).email}")
+
+    assert_line activation.plan, "user", "exists", "#{users(:responsible_subject).email}", "→ ✗ already a responsible subject user"
+    assert_line activation.plan, "user", "exists", "portal citizen #{users(:two).id} → create in Triage, the portal user becomes a responsible subject user"
   end
 
   test "validate! rejects an active existing municipality and responsible subject" do
@@ -319,8 +403,8 @@ class ResponsibleSubjects::BasicActivationTest < ActiveSupport::TestCase
     stub_creation
 
     activation = build_activation
-    assert_includes activation.plan, "Portal: other responsible subject of the municipality, left as it is: " \
-      "Mestská polícia Nižná (#{police.id}), Iný subjekt, active, BASIC, email none, no portal users, 0 issues, created #{police.created_at.to_date}"
+    assert_line activation.plan, "other responsible subject", "exists", "Mestská polícia Nižná (#{police.id}), Iný subjekt, active, BASIC, " \
+      "email none, no portal users, 0 issues, created #{police.created_at.to_date} → left as it is"
 
     assert_equal existing, activation.call
     assert_predicate police.reload, :active?
@@ -366,9 +450,8 @@ class ResponsibleSubjects::BasicActivationTest < ActiveSupport::TestCase
 
     assert_nil activation.existing_municipality
     assert_equal [ other ], activation.municipalities_in_other_districts
-    assert_includes activation.plan.first, "Portal: municipality of the same name in another district, left as it is: " \
-      "Nižná (#{other.id}), Banskobystrický kraj, inactive"
-    assert_includes activation.plan.second, "Portal: create municipality Nižná, Žilinský kraj"
+    assert_line activation.plan, "same name, other district", "exists", "Nižná (#{other.id}), Banskobystrický kraj, inactive", "→ left as it is"
+    assert_line activation.plan, "municipality", "new", "Nižná, Žilinský kraj → create"
   end
 
   test "validate! rejects a boundary of another municipality or another than the existing municipality's" do
@@ -419,6 +502,12 @@ class ResponsibleSubjects::BasicActivationTest < ActiveSupport::TestCase
       responsible_subjects_type: responsible_subjects_types(:city), pro: true, active: false
     )
     [ municipality, responsible_subject ]
+  end
+
+  # a checklist line of the record in the state whose description and action include every part
+  def assert_line(plan, record, state, *parts)
+    lines = plan.select { _1.start_with?("  #{record.ljust(27)}#{state.ljust(8)}") }
+    assert lines.any? { |line| parts.all? { line.include?(_1) } }, "No #{record} #{state} line with #{parts.inspect} in:\n#{plan.join("\n")}"
   end
 
   def assert_invalid(message, **overrides)

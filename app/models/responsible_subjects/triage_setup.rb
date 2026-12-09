@@ -5,6 +5,8 @@
 #
 # Expects name, triage_agent_email and @client (ZammadApiClient with an admin token).
 module ResponsibleSubjects::TriageSetup
+  include ResponsibleSubjects::Checklist
+
   GROUP_EMAIL_ADDRESS = "podnety@triaz.odkazprestarostu.sk"
   PORTAL_TECH_ACCOUNT_ROLE = "Portal Tech Account"
   AGENT_ROLE = "Agent"
@@ -19,6 +21,46 @@ module ResponsibleSubjects::TriageSetup
   end
 
   private
+
+  # the responsible subject user, the group, the agent and the 700 trigger, existing or new, see
+  # ResponsibleSubjects::Checklist
+  def triage_checklist(responsible_subject)
+    [
+      "Triage",
+      if responsible_subject&.external_id.present?
+        checklist_line("responsible subject user", "exists", "Triage user #{responsible_subject.external_id}", PROBLEM)
+      else
+        checklist_line("responsible subject user", "new", "#{name}, role Zodpovedný Subjekt", "create")
+      end,
+      if triage_group
+        checklist_line("group", "exists", "#{name} (#{triage_group.id})", "✗ already exists")
+      else
+        checklist_line("group", "new", "#{name}, email #{GROUP_EMAIL_ADDRESS}, role #{PORTAL_TECH_ACCOUNT_ROLE}", "create")
+      end,
+      agent_checklist,
+      *trigger_checklist
+    ]
+  end
+
+  def agent_checklist
+    return checklist_line("agent", "missing", triage_agent_email.presence || "TRIAGE_ZAMMAD_AGENT_EMAIL not given", PROBLEM) if agent.nil?
+
+    action = agent_errors.any? ? PROBLEM : "gets group #{name}"
+    checklist_line("agent", "exists", "#{agent_name} (#{agent.id}), #{triage_agent_email}", action)
+  end
+
+  def trigger_checklist
+    return [ checklist_line("700 trigger", "new", agent ? trigger_name : "#{TRIGGER_NAME_PREFIX} #{name}", "create") ] if triggers_for_municipality.empty?
+
+    triggers_for_municipality.map do |trigger|
+      checklist_line("700 trigger", "exists", "#{trigger["name"]} (#{trigger["id"]}#{", inactive" unless trigger["active"]})", "✗ already exists")
+    end
+  end
+
+  def triage_group
+    @triage_group = @client.find_group_by_name(name) if !defined?(@triage_group) && name.present?
+    @triage_group
+  end
 
   def agent_errors
     if agent.nil?
@@ -37,7 +79,7 @@ module ResponsibleSubjects::TriageSetup
     errors << "Triage role #{PORTAL_TECH_ACCOUNT_ROLE} does not exist" unless @client.find_role_by_name(PORTAL_TECH_ACCOUNT_ROLE)
     return errors if name.blank?
 
-    errors << "Triage group #{name} already exists" if @client.find_group_by_name(name)
+    errors << "Triage group #{name} already exists" if triage_group
     triggers_for_municipality.each do |trigger|
       errors << "Triage trigger #{trigger["name"].inspect} (#{trigger["id"]}) already exists"
     end
@@ -47,7 +89,7 @@ module ResponsibleSubjects::TriageSetup
   # for a municipality activated before, its group and 700 trigger stay as they are
   def existing_triage_setup_errors
     errors = []
-    errors << "Triage group #{name} does not exist" unless @client.find_group_by_name(name)
+    errors << "Triage group #{name} does not exist" unless triage_group
     errors << "Triage 700 trigger for #{name} does not exist" if triggers_for_municipality.empty?
     errors
   end
@@ -112,7 +154,9 @@ module ResponsibleSubjects::TriageSetup
   end
 
   def triggers_for_municipality
-    @client.get_triggers.select { |trigger| trigger_for_municipality?(trigger) }
+    return [] if name.blank?
+
+    @triggers_for_municipality ||= @client.get_triggers.select { |trigger| trigger_for_municipality?(trigger) }
   end
 
   # trigger names end with the agent's name, so "... Nižná Myšľa Jozef Mak" cannot be told from

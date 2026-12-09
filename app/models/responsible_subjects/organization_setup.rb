@@ -6,6 +6,8 @@
 #
 # Expects name, user_emails and @client (ZammadApiClient with an admin token).
 module ResponsibleSubjects::OrganizationSetup
+  include ResponsibleSubjects::Checklist
+
   CUSTOMER_ROLE = "Customer"
   EXTERNAL_RESPONSIBLE_SUBJECT_ROLE = "Externý zodpovedný subjekt"
 
@@ -27,6 +29,45 @@ module ResponsibleSubjects::OrganizationSetup
   end
 
   private
+
+  # the organization and its users, existing or new, see ResponsibleSubjects::Checklist
+  def organization_checklist
+    [
+      if triage_organization
+        checklist_line("organization", "exists", "#{name} (#{triage_organization.id})", "✗ already exists")
+      else
+        checklist_line("organization", "new", name, "create")
+      end,
+      *user_emails.map { user_checklist(_1) }
+    ]
+  end
+
+  def user_checklist(user_email)
+    description = "#{user_email} (#{names_from_email(user_email).values.join(" ")}), #{roles_for(user_email).join(", ")}"
+    triage_user = triage_users[user_email]
+    portal_user = User.find_by(email: user_email)
+
+    if triage_user
+      checklist_line("user", "exists", "#{description}, Triage user #{triage_user.id}, organization #{triage_user.organization.inspect}", "✗ already exists in Triage")
+    elsif portal_user.is_a?(User::ResponsibleSubject)
+      checklist_line("user", "exists", "#{description}, portal user of responsible subject #{portal_user.responsible_subject&.subject_name.inspect}",
+        "✗ already a responsible subject user")
+    elsif portal_user
+      checklist_line("user", "exists", "#{description}, portal citizen #{portal_user.id}", "create in Triage, the portal user becomes a responsible subject user")
+    else
+      checklist_line("user", "new", description, "create in Triage and the portal")
+    end
+  end
+
+  def triage_organization
+    @triage_organization = @client.find_organization_by_name(name) if !defined?(@triage_organization) && name.present?
+    @triage_organization
+  end
+
+  # { email => Triage user or nil }
+  def triage_users
+    @triage_users ||= user_emails.index_with { @client.find_user_by_email(_1) }
+  end
 
   def parse_user_emails(user_emails)
     Array(user_emails).flat_map { _1.to_s.split(",") }.map(&:strip).compact_blank

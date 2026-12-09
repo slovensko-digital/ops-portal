@@ -6,7 +6,7 @@
 bin/rails responsible_subjects:activate_basic \
   BOUNDARY_ID=… NAME="Rajec" DISTRICT="Žilinský" \
   USERS="podatelna@rajec.sk,jan.novak@rajec.sk" \
-  TRIAGE_ZAMMAD_AGENT_EMAIL=volunteer@… [DRY_RUN=1] [YES=1]
+  TRIAGE_ZAMMAD_AGENT_EMAIL=volunteer@… [DRY_RUN=1] [YES=1] [IMPORTED=1]
 ```
 
 Needs `TRIAGE_ZAMMAD_ADMIN_API_TOKEN`. Code:
@@ -17,13 +17,13 @@ is not tested.
 
 ```mermaid
 flowchart TD
-  V{validate! all checks,<br/>nothing written} -->|errors| X[print errors, abort]
-  V --> P[print plan: existing municipality, RS,<br/>their issues not in Triage]
-  P -->|DRY_RUN| S[stop]
-  P -->|existing municipality| Q{confirm y/N<br/>or YES=1}
+  P[print checklist: every record,<br/>exists or new, ✗ when it stops it] --> V{all checks,<br/>nothing written}
+  V -->|problems| X[print problems, abort]
+  V -->|DRY_RUN| S[stop]
+  V -->|existing municipality| Q{confirm y/N<br/>or YES=1}
   Q -->|no| S
   Q --> A
-  P -->|new municipality| A[Portal tx: Municipality NAME inactive + boundary,<br/>RS subject_name NAME, pro false, inactive,<br/>or the existing ones]
+  V -->|new municipality| A[Portal tx: Municipality NAME inactive + boundary,<br/>RS subject_name NAME, pro false, inactive,<br/>or the existing ones]
   A --> B[Triage: RS user ops-rs-id, role Zodpovedný Subjekt]
   B --> C[Triage: group NAME, email podnety@triaz…,<br/>group added to Portal Tech Account]
   C --> D[Triage: organization NAME]
@@ -67,18 +67,51 @@ police) are listed in the plan and left as they are. `DISTRICT` is required, `BO
 own. Step A links the boundary, sets the RS email to the first of USERS and
 `pro` false; step H also sets `archived` false. The rest is the same.
 
-Before changing anything the task prints the municipality and its RS (ids,
-district, state, legacy id, boundary, portal users, Clients, issue counts)
-and asks to confirm that it's the one to activate, `YES=1` skips the
-question, `DRY_RUN=1` only prints. It also prints how many of their issues
-are not in Triage (no `triage_external_id` and no `resolution_external_id`),
-with their states, e.g. `Issues not in Triage: 37 (Archivovaný 30, Čakajúci
-7)`. While the municipality is archived or its RS inactive these issues are
-hidden (`Issue#archived?`, `Issue.not_archived`); activating shows all but the
-ones in state Archivovaný and opens them to comments and changes, and `SyncIssueToTriageJob` would
-create their tickets outside import mode on their next sync. They may need
-importing into Triage (`import_mode`) instead: restrict public access to
-Triage and the Backoffices before going on. The task doesn't import them.
+Before changing anything the task prints a checklist of every record it
+touches, even when something stops it: one line per record with `exists` or
+`new` and what happens to it (`reuse`, `create`, `link`, `keep`, `left as it
+is`), `✗` when it stops the activation, the problems are listed after it.
+
+```
+Portal
+  municipality               exists  Zázrivá (7), Žilinský kraj, inactive, archived, boundary 1184, 10 issues, … → reuse, activated and no longer archived at the end
+  boundary                   exists  1184, linked to Zázrivá (7), Žilinský kraj → keep
+  responsible subject        exists  Zázrivá (30), Mesto, inactive, BASIC, email …, no portal users, 8 issues, … → reuse, email podatelna@…, BASIC, activated at the end
+  issues to import           exists  6 created since 2020-01-01, not in Triage, original states Neriešený 1, V riešení 1, … → ✗ import them into Triage (import_mode) first, then pass IMPORTED=1
+  issues before 2020         exists  4 created before 2020-01-01, not in Triage, original states Vyriešený 2, … → not imported, stay only in the portal
+Triage
+  responsible subject user   new     Zázrivá, role Zodpovedný Subjekt → create
+  group                      exists  Zázrivá (8) → ✗ already exists
+  agent                      exists  Dobrovoľník Testovací (6), dobrovolnik@example.org → gets group Zázrivá
+  700 trigger                exists  700 - Priradenie podnetu skupine Zázrivá Dobrovoľník Testovací (37, inactive) → ✗ already exists
+  organization               exists  Zázrivá (6) → ✗ already exists
+  user                       new     podatelna@zazriva.example.com (podatelna Zázrivá), Externý zodpovedný subjekt → create in Triage and the portal
+```
+
+The boundary line names the municipality the boundary is linked to, and any
+other municipality whose location lies in it, the boundary may be theirs.
+Without DISTRICT it lists every municipality named NAME to pick it from. The
+municipality and its RS lines show ids, district, state, legacy id, boundary,
+portal users, Clients and issue counts. When an existing municipality is
+reused the task asks to confirm that it's the one to activate, `YES=1` skips
+the question, `DRY_RUN=1` only prints.
+
+It also counts the issues of the municipality and its RS that are not in
+Triage (no `triage_external_id` and no `resolution_external_id`) by their
+original state. On production all issues of an archived municipality are in
+state Archivovaný, the state they had is `archived_state_id`. Those created
+since 1 January 2020 (`created_at`, `MunicipalitySetup::TRIAGE_IMPORT_FROM`)
+have to be imported into Triage (`import_mode`) first, restrict public access
+to Triage and the Backoffices while importing; older ones are not imported and
+stay only in the portal. The task doesn't import them: it refuses such a
+municipality until `IMPORTED=1` says they are imported.
+`bin/activate-seeded-municipalities` passes `IMPORTED=1`, the seeded issues
+stay only in the portal. Issues in another state than Archivovaný are
+hidden only while the municipality is archived or its RS inactive
+(`Issue#archived?`, `Issue.not_archived`): activating makes them public and
+open to comments and changes, and `SyncIssueToTriageJob` would create their
+tickets outside import mode on their next sync, the checklist lists them as
+`issues not archived`.
 
 When a municipality named NAME exists only in another DISTRICT (a mistyped
 kraj, or another municipality of the same name), the plan lists it and the
