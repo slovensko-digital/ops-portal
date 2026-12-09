@@ -20,4 +20,5 @@ if Rails.env.development? || ENV["SEED_SAMPLE_DATA"] == "1"
 
   require_relative "seeds/users"
   require_relative "seeds/issues"
+  require_relative "seeds/archived_municipalities"
 end

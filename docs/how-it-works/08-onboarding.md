@@ -58,7 +58,9 @@ The municipality named NAME in DISTRICT (case-insensitive, `nižná` finds
 Nižná, the task then asks for its exact name, which Triage gets) is reused
 when it exists and is not active. On production these are the archived ones, there are no inactive
 ones that are not archived. Locally the dev seeds leave Banská Bystrica,
-Trnava, Nitra, Malacky and Pezinok inactive with their RS. Its RS of type
+Trnava, Nitra, Malacky and Pezinok inactive with their RS, and archive Zázrivá,
+Svätý Jur, Liptovská Teplička, Jarok and Nižná like production does, with old
+issues not in Triage, one case each (`db/seeds/archived_municipalities.rb`). Its RS of type
 `Mesto` (of the municipality as a whole, not of a city part) is reused too, or
 created when it has none. Its RS of other types (`Iný subjekt`, e.g. the city
 police) are listed in the plan and left as they are. `DISTRICT` is required, `BOUNDARY_ID` defaults to the municipality's

@@ -5,7 +5,8 @@
 #
 #   1. checks that the local Triage is up and that TRIAGE_ZAMMAD_ADMIN_API_TOKEN works, asks for the
 #      token when it doesn't, and that the seeds left inactive municipalities, before anything is changed
-#      (Bratislava is seeded active, Banská Bystrica, Trnava, Nitra, Malacky and Pezinok inactive)
+#      (Bratislava is seeded active, Banská Bystrica, Trnava, Nitra, Malacky and Pezinok inactive, the archived ones of
+#      db/seeds/archived_municipalities.rb stay archived for activating by hand)
 #   2. bin/rails municipality_boundaries:download_and_import_municipalities (from the local geojson file), the
 #      activations find a municipality's boundary by it, then download_and_import_districts (Bratislava's city
 #      parts from the Overpass API), which only warns when Overpass fails, the activations don't need it

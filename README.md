@@ -322,6 +322,14 @@ After `bin/activate-seeded-municipalities`:
 | Malacky | PRO when its Backoffice runs, otherwise BASIC | group and 700 trigger, no organization when PRO |
 | Trnava | PRO with `--backoffices=malacky,trnava` (activated BASIC, then upgraded), otherwise BASIC | group and 700 trigger, no organization when PRO |
 | Bratislava and its city parts | BASIC, seeded active | nothing, `activate_basic` doesn't support city parts yet |
+| Zázrivá, Svätý Jur, Liptovská Teplička, Jarok, Nižná (Trnavský kraj) | archived and inactive like on production, with old issues not in Triage, activate them by hand: `bin/rails responsible_subjects:activate_basic NAME=… DISTRICT=… USERS=… TRIAGE_ZAMMAD_AGENT_EMAIL=dobrovolnik@example.org` | nothing |
+
+The archived municipalities are the cases of activating an existing one (`db/seeds/archived_municipalities.rb`):
+Zázrivá is reused with its RS, Svätý Jur also has its city police, which is left as it is, Liptovská Teplička has no
+RS and gets one, Jarok's RS is named `Obec Jarok` and is refused until renamed, and `NAME=Nižná DISTRICT="Žilinský
+kraj"` with the Tvrdošín boundary asks to confirm creating a new Nižná next to the archived one. A database seeded
+before they were added gets them by `bin/rails runner 'load "db/seeds/archived_municipalities.rb"'` and
+`bin/rails municipality_boundaries:match_municipalities_by_location`.
 
 New issues in an activated municipality go to the volunteer's group in Triage. The seeded issues stay only in the
 portal, the seeds don't send them to Triage.
