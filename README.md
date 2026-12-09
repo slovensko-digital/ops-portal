@@ -322,7 +322,7 @@ After `bin/activate-seeded-municipalities`:
 | Malacky | PRO when its Backoffice runs, otherwise BASIC | group and 700 trigger, no organization when PRO |
 | Trnava | PRO with `--backoffices=malacky,trnava` (activated BASIC, then upgraded), otherwise BASIC | group and 700 trigger, no organization when PRO |
 | Bratislava and its city parts | BASIC, seeded active | nothing, `activate_basic` doesn't support city parts yet |
-| Zázrivá, Svätý Jur, Liptovská Teplička, Jarok, Nižná (Trnavský kraj) | archived and inactive like on production, with old issues not in Triage, activate them by hand: `bin/rails responsible_subjects:activate_basic NAME=… DISTRICT=… USERS=… TRIAGE_ZAMMAD_AGENT_EMAIL=dobrovolnik@example.org` | nothing |
+| Zázrivá, Svätý Jur, Liptovská Teplička, Jarok, Nižná (Trnavský kraj) | archived and inactive like on production, with old issues not in Triage (all Archivovaný, before and since 2020), activate them by hand: `bin/rails responsible_subjects:activate_basic NAME=… DISTRICT=… USERS=… TRIAGE_ZAMMAD_AGENT_EMAIL=dobrovolnik@example.org` | nothing |
 
 The archived municipalities are the cases of activating an existing one (`db/seeds/archived_municipalities.rb`):
 Zázrivá is reused with its RS, Svätý Jur also has its city police, which is left as it is, Liptovská Teplička has no

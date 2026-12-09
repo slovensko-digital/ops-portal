@@ -1,40 +1,46 @@
 # Archived municipalities, the way production keeps the ones of the old portal: archived and inactive, their
-# responsible subjects inactive, their old issues imported but not in Triage. Each is a case of
+# responsible subjects inactive, their old issues imported but not in Triage, all in state Archivovaný with the state
+# they had as archived_state. Those created since 2020 have to be imported into Triage when the municipality is
+# activated (ResponsibleSubjects::MunicipalitySetup::TRIAGE_IMPORT_FROM), older ones not. Each is a case of
 # responsible_subjects:activate_basic and activate_pro reusing an existing municipality, see
 # docs/how-it-works/08-onboarding.md. bin/activate-seeded-municipalities leaves them archived.
 #
 # The coordinates are a point inside each municipality's boundary, municipality_boundaries:import_all or
 # match_municipalities_by_location links the boundary by it.
 #
-# Issues are created only for a municipality that has none.
+# Issues are created only for a municipality that has none. Each is [ its original state, the year it was created ],
+# :in_triage marks one that is in Triage already, which the activation doesn't count.
 
 ARCHIVED_SEED_MUNICIPALITIES = [
-  # reused with its responsible subject, issues of every kind: archived ones, old ones that become public when it is
-  # activated and one that is in Triage already, so it isn't counted
+  # reused with its responsible subject, issues before and since 2020 in many original states, one in Triage already
   { name: "Zázrivá", region: "Žilinský kraj", latitude: 49.2810, longitude: 19.1607, streets: [ "Ráztoky", "Havrania", "Biela" ],
     responsible_subjects: [ { id: 30, type: "Mesto", subject_name: "Zázrivá" } ],
-    issues: { "archived" => 6, "waiting" => 2, "in_progress" => 1, "resolved" => 1 }, in_triage: "resolved" },
+    issues: [
+      [ "resolved", 2017 ], [ "unresolved", 2018 ], [ "closed", 2019 ], [ "resolved", 2019 ],
+      [ "resolved", 2020 ], [ "in_progress", 2021 ], [ "waiting", 2022 ], [ "sent_to_responsible", 2023 ],
+      [ "resolved", 2024, :in_triage ], [ "unresolved", 2025 ], [ "rejected", 2025 ]
+    ] },
   # its city police (Iný subjekt) is listed in the plan and left as it is
   { name: "Svätý Jur", region: "Bratislavský kraj", latitude: 48.2480, longitude: 17.2001, streets: [ "Prostredná", "Pezinská", "Krajná" ],
     responsible_subjects: [
       { id: 31, type: "Mesto", subject_name: "Svätý Jur" },
       { id: 32, type: "Iný subjekt", subject_name: "Mestská polícia Svätý Jur" }
     ],
-    issues: { "archived" => 4, "unresolved" => 1 } },
+    issues: [ [ "resolved", 2016 ], [ "closed", 2019 ], [ "unresolved", 2021 ], [ "resolved", 2022 ], [ "in_progress", 2024 ] ] },
   # no responsible subject, the activation creates it
   { name: "Liptovská Teplička", region: "Prešovský kraj", latitude: 48.9532, longitude: 20.0684, streets: [ "Hlavná", "Školská" ],
     responsible_subjects: [],
-    issues: { "archived" => 2 } },
+    issues: [ [ "resolved", 2018 ], [ "closed", 2019 ] ] },
   # responsible subject named differently than the municipality, the activation refuses it until it is renamed
   { name: "Jarok", region: "Nitriansky kraj", latitude: 48.2705, longitude: 17.9590, streets: [ "Hlavná", "Lúčna" ],
     responsible_subjects: [ { id: 33, type: "Mesto", subject_name: "Obec Jarok" } ],
-    issues: { "archived" => 3 } },
+    issues: [ [ "resolved", 2019 ], [ "unresolved", 2020 ], [ "waiting", 2023 ] ] },
   # Nižná near Piešťany, another Nižná is near Tvrdošín in Žilinský kraj (49.3184, 19.5069), which isn't seeded:
   # NAME=Nižná DISTRICT="Žilinský kraj" asks to confirm creating a new one. No responsible subject, a Nižná one would
   # make the new municipality's responsible subject a duplicate.
   { name: "Nižná", region: "Trnavský kraj", latitude: 48.5279, longitude: 17.6534, streets: [ "Hlavná", "Pod Kalváriou" ],
     responsible_subjects: [],
-    issues: { "archived" => 2 } }
+    issues: [ [ "unresolved", 2018 ], [ "resolved", 2021 ] ] }
 ].freeze
 
 ARCHIVED_ISSUE_TITLES = [
@@ -89,15 +95,13 @@ municipalities.each do |municipality, data|
   next if Issue.where(municipality: municipality).exists?
 
   responsible_subject = ResponsibleSubject.find_by(municipality: municipality, responsible_subjects_type: types.fetch("Mesto"))
-  data[:issues].flat_map { |state_key, count| [ state_key ] * count }.each_with_index do |state_key, n|
+  data[:issues].each_with_index do |(state_key, year, in_triage), n|
     category_name, subcategory_name, subtype_name, title, description = ARCHIVED_ISSUE_TITLES[n % ARCHIVED_ISSUE_TITLES.size]
     category = categories.fetch(category_name)
     subcategory = category.subcategories.find { _1.name == subcategory_name }
     street = data[:streets][n % data[:streets].size]
-    # the old portal's, 2019 to 2025
-    created_at = Time.zone.local(2019 + rng.rand(7), rng.rand(1..12), rng.rand(1..28), rng.rand(7..20))
-    # in Triage already, the activation doesn't count it
-    sent_to_triage = state_key == data[:in_triage]
+    created_at = Time.zone.local(year, rng.rand(1..12), rng.rand(1..28), rng.rand(7..20))
+    sent_to_triage = in_triage == :in_triage
 
     issue = Issue.new(
       issue_type: :issue,
@@ -107,8 +111,8 @@ municipalities.each do |municipality, data|
       category: category,
       subcategory: subcategory,
       subtype: subtype_name && subcategory&.subtypes&.find { _1.name == subtype_name },
-      state: states.fetch(state_key),
-      archived_state: state_key == "archived" ? states.fetch(%w[resolved unresolved closed][n % 3]) : nil,
+      state: states.fetch("archived"),
+      archived_state: states.fetch(state_key),
       municipality: municipality,
       responsible_subject: state_key == "waiting" ? nil : responsible_subject,
       latitude: data[:latitude] + (rng.rand - 0.5) * 0.004,
