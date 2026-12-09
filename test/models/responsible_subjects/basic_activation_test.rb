@@ -105,7 +105,15 @@ class ResponsibleSubjects::BasicActivationTest < ActiveSupport::TestCase
 
   test "validate! rejects a district that does not exist" do
     assert_invalid "District \"Liptovský kraj\" does not exist, use one of: Banskobystrický kraj", district_name: "Liptovský kraj"
-    assert_invalid "District \"\" does not exist", district_name: ""
+  end
+
+  test "validate! rejects a missing DISTRICT even when only one municipality is named NAME" do
+    create_inactive_municipality
+
+    activation = build_activation(district_name: "", boundary_id: nil)
+
+    assert_nil activation.existing_municipality
+    assert_invalid "DISTRICT is missing, use one of: Banskobystrický kraj", district_name: "", boundary_id: nil
   end
 
   test "validate! rejects invalid and duplicate emails" do
@@ -191,7 +199,7 @@ class ResponsibleSubjects::BasicActivationTest < ActiveSupport::TestCase
 
     responsible_subject = nil
     assert_no_difference -> { Municipality.count } => 0, -> { ResponsibleSubject.count } => 0 do
-      responsible_subject = build_activation(boundary_id: nil, district_name: nil).call
+      responsible_subject = build_activation(boundary_id: nil).call
     end
 
     assert_equal existing, responsible_subject
@@ -330,13 +338,11 @@ class ResponsibleSubjects::BasicActivationTest < ActiveSupport::TestCase
     municipality, = create_inactive_municipality
     other = Municipality.create!(name: "Nižná", district: districts(:bb_kraj), active: false)
 
-    assert_invalid "Several municipalities are named Nižná: Nižná (#{municipality.id})", district_name: nil
-    assert_invalid "pass the DISTRICT of the one to activate", district_name: nil
     assert_equal municipality, build_activation.existing_municipality
     assert_equal other, build_activation(district_name: "Banskobystrický kraj").existing_municipality
 
     Municipality.create!(name: "Nižná", district: districts(:za_kraj), active: false)
-    assert_invalid "Several municipalities are named Nižná in Žilinský kraj"
+    assert_invalid "Several municipalities are named Nižná in Žilinský kraj: Nižná (#{municipality.id})"
   end
 
   test "validate! finds the municipality whatever the case of NAME and asks for its exact name" do

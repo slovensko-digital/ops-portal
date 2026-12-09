@@ -128,7 +128,7 @@ Dir.chdir APP_ROOT do
   end
 
   municipalities = IO.popen([ "bin/rails", "runner", <<~RUBY ], &:readlines).map { _1.chomp.split("\t") }
-    Municipality.where(active: false, archived: false).order(:name).each { puts [ _1.name, _1.name.parameterize ].join("\t") }
+    Municipality.where(active: false, archived: false).order(:name).each { puts [ _1.name, _1.name.parameterize, _1.district.name ].join("\t") }
   RUBY
   abort "No inactive municipalities to activate, seed a fresh database first: bin/rails db:reset" if municipalities.empty?
 
@@ -146,7 +146,7 @@ Dir.chdir APP_ROOT do
       "Import them later: bin/rails municipality_boundaries:download_and_import_districts"
   end
 
-  municipalities.each do |name, slug|
+  municipalities.each do |name, slug, district|
     backoffice = backoffices.find { _1["name"] == name }
     backoffice_arguments = [
       "BACKOFFICE_URL=#{backoffice_url(backoffice)}",
@@ -155,12 +155,12 @@ Dir.chdir APP_ROOT do
     ] if backoffice
 
     if backoffice && !backoffice["upgrade"]
-      run! "bin/rails", "responsible_subjects:activate_pro", "YES=1", "NAME=#{name}",
+      run! "bin/rails", "responsible_subjects:activate_pro", "YES=1", "NAME=#{name}", "DISTRICT=#{district}",
         "TRIAGE_ZAMMAD_AGENT_EMAIL=#{TRIAGE_AGENT_EMAIL}", *backoffice_arguments
       next
     end
 
-    run! "bin/rails", "responsible_subjects:activate_basic", "YES=1", "NAME=#{name}",
+    run! "bin/rails", "responsible_subjects:activate_basic", "YES=1", "NAME=#{name}", "DISTRICT=#{district}",
       "USERS=podatelna@#{slug}.example.com,jan.novak@#{slug}.example.com", "TRIAGE_ZAMMAD_AGENT_EMAIL=#{TRIAGE_AGENT_EMAIL}"
     run! "bin/rails", "responsible_subjects:upgrade_to_pro", "NAME=#{name}", "YES=1", *backoffice_arguments if backoffice
   end

@@ -77,9 +77,8 @@ namespace :responsible_subjects do
       BOUNDARY_ID             id of the municipality boundary (not a district), see /admin/municipality_boundaries,
                               defaults to the existing municipality's own
       NAME                    name of the municipality and its responsible subject, e.g. Nižná
-      DISTRICT                name of the district (kraj) of the municipality, e.g. Žilinský kraj, the existing
-                              municipality is looked up by NAME in it, case-insensitive. Defaults to the existing
-                              municipality's own when NAME is unique
+      DISTRICT                name of the district (kraj) of the municipality, e.g. Žilinský kraj, required, the
+                              existing municipality is looked up by NAME in it, case-insensitive
       USERS                   emails of people who log in to the portal on behalf of the responsible subject,
                               comma separated, the first one is the responsible subject's email and is notified
                               about the municipality's tickets, the others reply to issues

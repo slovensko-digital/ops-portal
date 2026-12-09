@@ -61,7 +61,7 @@ ones that are not archived. Locally the dev seeds leave Banská Bystrica,
 Trnava, Nitra, Malacky and Pezinok inactive with their RS. Its RS of type
 `Mesto` (of the municipality as a whole, not of a city part) is reused too, or
 created when it has none. Its RS of other types (`Iný subjekt`, e.g. the city
-police) are listed in the plan and left as they are. `BOUNDARY_ID` and `DISTRICT` default to the municipality's
+police) are listed in the plan and left as they are. `DISTRICT` is required, `BOUNDARY_ID` defaults to the municipality's
 own. Step A links the boundary, sets the RS email to the first of USERS and
 `pro` false; step H also sets `archived` false. The rest is the same.
 

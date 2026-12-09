@@ -56,7 +56,7 @@ class ResponsibleSubjects::ProActivationTest < ActiveSupport::TestCase
     stub_creation
 
     assert_no_difference -> { ResponsibleSubject.count } do
-      build_activation(boundary_id: nil, district_name: nil).call
+      build_activation(boundary_id: nil).call
     end
 
     assert_predicate municipality.reload, :active?

@@ -3,7 +3,8 @@
 #
 # The municipality named NAME (case-insensitive) in DISTRICT is reused when it exists and is not active (on production the archived
 # ones, locally the ones the dev seeds leave inactive), with its responsible subject when it has one, whatever is
-# missing is created. BOUNDARY_ID and DISTRICT default to the existing municipality's own. Its responsible subject is
+# missing is created. DISTRICT is required, names repeat across Slovakia. BOUNDARY_ID defaults to the existing
+# municipality's own. Its responsible subject is
 # the one of type Mesto, only municipalities without city parts are supported; others of the municipality (Iný subjekt,
 # e.g. its city police) are left as they are. It has to be named NAME too: Triage finds the organization and its users
 # by the responsible subject's name, and the group and the 700 trigger by the municipality's.
@@ -27,11 +28,7 @@ module ResponsibleSubjects::MunicipalitySetup
   end
 
   def district
-    @district ||= if district_name.present?
-      District.where("lower(name) = lower(?)", district_name).first
-    else
-      existing_municipality&.district
-    end
+    @district ||= District.where("lower(name) = lower(?)", district_name).first if district_name.present?
   end
 
   # the municipality named NAME in DISTRICT, nil when there is none or more than one
@@ -47,7 +44,7 @@ module ResponsibleSubjects::MunicipalitySetup
 
   # municipalities named NAME in other districts (kraje) than DISTRICT, which the activation doesn't touch
   def municipalities_in_other_districts
-    @municipalities_in_other_districts ||= if name.blank? || district_name.blank? || district.nil?
+    @municipalities_in_other_districts ||= if name.blank? || district.nil?
       []
     else
       municipalities_named_name.where.not(id: existing_municipalities.map(&:id)).order(:id).to_a
@@ -80,12 +77,10 @@ module ResponsibleSubjects::MunicipalitySetup
   end
 
   def existing_municipalities
-    @existing_municipalities ||= if name.blank? || (district_name.present? && district.nil?)
+    @existing_municipalities ||= if name.blank? || district.nil?
       []
     else
-      scope = municipalities_named_name
-      scope = scope.where(district: district) if district_name.present?
-      scope.order(:id).to_a
+      municipalities_named_name.where(district: district).order(:id).to_a
     end
   end
 
@@ -125,9 +120,8 @@ module ResponsibleSubjects::MunicipalitySetup
     errors.concat(boundary_errors)
 
     if existing_municipalities.many?
-      errors << "Several municipalities are named #{name}#{" in #{district.name}" if district_name.present?}: " \
-                "#{existing_municipalities.map { describe_municipality(_1) }.join("; ")}, this task cannot tell them apart" \
-                "#{", pass the DISTRICT of the one to activate" if district_name.blank?}"
+      errors << "Several municipalities are named #{name} in #{district.name}: " \
+                "#{existing_municipalities.map { describe_municipality(_1) }.join("; ")}, this task cannot tell them apart"
     elsif existing_municipality
       errors.concat(existing_municipality_errors)
     elsif name.present? && responsible_subjects_named_name.exists?
@@ -135,7 +129,11 @@ module ResponsibleSubjects::MunicipalitySetup
     end
 
     errors << "Responsible subject type #{RESPONSIBLE_SUBJECT_TYPE} does not exist" unless responsible_subjects_type
-    errors << "District #{district_name.inspect} does not exist, use one of: #{District.order(:name).pluck(:name).join(", ")}" unless district
+    if district_name.blank?
+      errors << "DISTRICT is missing, use one of: #{District.order(:name).pluck(:name).join(", ")}"
+    elsif district.nil?
+      errors << "District #{district_name.inspect} does not exist, use one of: #{District.order(:name).pluck(:name).join(", ")}"
+    end
 
     errors
   end
