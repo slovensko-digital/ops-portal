@@ -39,10 +39,26 @@ class ResponsibleSubjects::BasicActivationTest < ActiveSupport::TestCase
       body: { "groups" => { "Incoming" => "full", "Nižná" => "full" } }
     assert_requested :post, zammad_url("triggers"), body: hash_including(
       "name" => "700 - Priradenie podnetu skupine Nižná Agent Smith",
-      "condition" => hash_including(
-        "ticket.action" => { "operator" => "is", "value" => "create" },
-        "ticket.address_municipality" => { "operator" => "is", "value" => [ "Nižná" ] }
-      ),
+      "condition" => {
+        "operator" => "OR",
+        "conditions" => [
+          {
+            "operator" => "AND",
+            "conditions" => [
+              { "name" => "ticket.action", "operator" => "is", "value" => "create" },
+              { "name" => "ticket.process_type", "operator" => "is", "value" => [ "portal_issue_verification", "portal_issue_triage" ] },
+              { "name" => "ticket.address_municipality", "operator" => "is", "value" => [ "Nižná" ] }
+            ]
+          },
+          {
+            "operator" => "AND",
+            "conditions" => [
+              { "name" => "ticket.responsible_subject", "operator" => "has changed", "value" => [] },
+              { "name" => "ticket.responsible_subject", "operator" => "is", "value" => [ { "label" => "Nižná", "value" => responsible_subject.id } ] }
+            ]
+          }
+        ]
+      },
       "perform" => {
         "ticket.group_id" => { "value" => 9 },
         "ticket.owner_id" => { "pre_condition" => "specific", "value" => 3 },
@@ -112,6 +128,24 @@ class ResponsibleSubjects::BasicActivationTest < ActiveSupport::TestCase
     assert_includes error.message, "Triage group Nižná already exists"
     assert_includes error.message, "Triage organization Nižná already exists"
     assert_includes error.message, "Triage trigger \"700 - Priradenie podnetu skupine Nižná Iná Agentka\" (70) already exists"
+    assert_not_includes error.message, "Nižná Myšľa"
+  end
+
+  test "validate! rejects a trigger with an expert mode condition on the municipality" do
+    stub_zammad(:get, "triggers", body: [
+      { id: 72, name: "700 - Priradenie podnetu skupine Nižná Iná Agentka",
+        condition: { operator: "OR", conditions: [
+          { operator: "AND", conditions: [ { name: "ticket.address_municipality", operator: "is", value: [ "Nižná" ] } ] }
+        ] } },
+      { id: 73, name: "700 - Priradenie podnetu skupine Nižná Myšľa Agent Smith",
+        condition: { operator: "OR", conditions: [
+          { operator: "AND", conditions: [ { name: "ticket.address_municipality", operator: "is", value: [ "Nižná Myšľa" ] } ] }
+        ] } }
+    ])
+
+    error = assert_raises(ResponsibleSubjects::BasicActivation::Invalid) { build_activation.validate! }
+
+    assert_includes error.message, "Triage trigger \"700 - Priradenie podnetu skupine Nižná Iná Agentka\" (72) already exists"
     assert_not_includes error.message, "Nižná Myšľa"
   end
 

@@ -1,6 +1,7 @@
 # The Triage setup of a municipality shared by BasicActivation, ProActivation, ProUpgrade and ProDowngrade: the responsible subject user, the
 # group of the agent (volunteer) who reviews the municipality's tickets, and the 700 trigger assigning new portal
-# tickets from the municipality to the group, the agent and the responsible subject.
+# tickets from the municipality, and tickets moved to the responsible subject later, to the group, the agent and the
+# responsible subject. So the same agent always handles the responsible subject's tickets.
 #
 # Expects name, triage_agent_email and @client (ZammadApiClient with an admin token).
 module ResponsibleSubjects::TriageSetup
@@ -75,12 +76,27 @@ module ResponsibleSubjects::TriageSetup
   def trigger_attributes(group_id, responsible_subject)
     {
       name: trigger_name,
+      # Zammad expert mode: a new ticket from the municipality, or a ticket whose responsible subject was changed to it
       condition: {
-        "ticket.process_type" => { "operator" => "is", "value" => [ "portal_issue_verification", "portal_issue_triage" ] },
-        "ticket.origin" => { "operator" => "is", "value" => [ "portal" ] },
-        # Zammad matches the action only as a string, the trigger never fires with [ "create" ]
-        "ticket.action" => { "operator" => "is", "value" => "create" },
-        "ticket.address_municipality" => { "operator" => "is", "value" => [ name ] }
+        "operator" => "OR",
+        "conditions" => [
+          {
+            "operator" => "AND",
+            "conditions" => [
+              # Zammad matches the action only as a string, the trigger never fires with [ "create" ]
+              { "name" => "ticket.action", "operator" => "is", "value" => "create" },
+              { "name" => "ticket.process_type", "operator" => "is", "value" => [ "portal_issue_verification", "portal_issue_triage" ] },
+              { "name" => "ticket.address_municipality", "operator" => "is", "value" => [ name ] }
+            ]
+          },
+          {
+            "operator" => "AND",
+            "conditions" => [
+              { "name" => "ticket.responsible_subject", "operator" => "has changed", "value" => [] },
+              { "name" => "ticket.responsible_subject", "operator" => "is", "value" => [ { "label" => name, "value" => responsible_subject.id } ] }
+            ]
+          }
+        ]
       },
       perform: {
         "ticket.group_id" => { "value" => group_id },
@@ -103,7 +119,17 @@ module ResponsibleSubjects::TriageSetup
   # a Nižná trigger by its name, its condition on the municipality can
   def trigger_for_municipality?(trigger)
     (agent.present? && trigger["name"] == trigger_name) ||
-      Array(trigger.dig("condition", "ticket.address_municipality", "value")).include?(name)
+      municipality_condition_values(trigger["condition"]).include?(name)
+  end
+
+  # older triggers have a flat condition ({ "ticket.address_municipality" => { "value" => [...] } }),
+  # newer ones the nested expert mode condition ({ "operator" => "OR", "conditions" => [...] })
+  def municipality_condition_values(condition)
+    return [] if !condition.is_a?(Hash)
+    return condition["conditions"].flat_map { |nested| municipality_condition_values(nested) } if condition.key?("conditions")
+    return Array(condition["value"]) if condition["name"] == "ticket.address_municipality"
+
+    Array(condition.dig("ticket.address_municipality", "value"))
   end
 
   def agent_name
