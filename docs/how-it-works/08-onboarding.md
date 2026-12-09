@@ -24,7 +24,7 @@ flowchart TD
   B --> C[Triage: group NAME, email podnety@triaz…,<br/>group added to Portal Tech Account]
   C --> D[Triage: organization NAME]
   D --> E[Triage: volunteer gets group NAME]
-  E --> F[Triage: trigger 700 - Priradenie podnetu skupine NAME Agent<br/>address_municipality is NAME → group, owner, RS]
+  E --> F[Triage: trigger 700 - Priradenie podnetu skupine NAME Agent<br/>new ticket with address_municipality NAME,<br/>or RS changed to RS NAME → group, owner, RS]
   F --> G[Triage: users. First = Externý zodpovedný subjekt, others Customer,<br/>org NAME → UpdatePortalUserFromTriageJob → portal User::ResponsibleSubject]
   G --> H[Portal tx: municipality + RS active]
 ```
