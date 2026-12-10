@@ -425,7 +425,7 @@ class ResponsibleSubjects::BasicActivationTest < ActiveSupport::TestCase
                 active    true
         ✓ boundary
             #{boundary_id}
-            ↗ http://example.com/admin/municipality_boundaries/#{boundary_id}
+            ↗ http://example.com/admin/municipality_boundaries?boundary=#{boundary_id}
             → link to Nižná
                 municipality  none → the new Nižná
         + responsible subject
@@ -494,7 +494,7 @@ class ResponsibleSubjects::BasicActivationTest < ActiveSupport::TestCase
       assert_equal "https://triage.preview.example/#manage/users/1/id%3A3", checklist_entry(build_activation, "agent").link
     end
     assert_equal "https://example.org/#manage/users/1/id%3A3", checklist_entry(build_activation, "agent").link
-    assert_equal "http://example.com/admin/municipality_boundaries/#{boundary_id}", checklist_entry(build_activation, "boundary").link
+    assert_equal "http://example.com/admin/municipality_boundaries?boundary=#{boundary_id}", checklist_entry(build_activation, "boundary").link
   end
 
   test "plan ends with the problems that stop the activation" do

@@ -149,9 +149,9 @@ module ResponsibleSubjects::Checklist
     attributes.filter_map { |attribute, value| Change.new(attribute.to_s, record.public_send(attribute), value) if record.public_send(attribute) != value }
   end
 
-  # the page of the portal, e.g. portal_link(:admin_user_url, user)
-  def portal_link(route, *arguments)
-    Rails.application.routes.url_helpers.public_send(route, *arguments, **ActionMailer::Base.default_url_options)
+  # the page of the portal, e.g. portal_link(:admin_user_url, user), params: those of its URL
+  def portal_link(route, *arguments, **params)
+    Rails.application.routes.url_helpers.public_send(route, *arguments, **params, **ActionMailer::Base.default_url_options)
   end
 
   # the record in the Triage admin, target: users, groups, trigger, organizations or roles

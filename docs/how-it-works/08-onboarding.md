@@ -120,7 +120,7 @@ Portal
           archived  true → false
   ✓ boundary
       1184
-      ↗ http://localhost:3000/admin/municipality_boundaries/1184
+      ↗ http://localhost:3000/admin/municipality_boundaries?boundary=1184
       → keep, already linked to Zázrivá (7)
   ✓ responsible subject
       Zázrivá (30), Mesto, BASIC, 10 issues

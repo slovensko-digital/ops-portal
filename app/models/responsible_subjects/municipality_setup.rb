@@ -137,7 +137,7 @@ module ResponsibleSubjects::MunicipalitySetup
     else
       []
     end
-    checklist_heading("boundary", checklist_entry(status, description, link: portal_link(:admin_municipality_boundary_url, boundary),
+    checklist_heading("boundary", checklist_entry(status, description, link: portal_link(:admin_municipality_boundaries_url, boundary: boundary.id),
       action:, changes:))
   end
 
