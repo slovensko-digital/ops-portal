@@ -313,6 +313,17 @@ class IssuesController < ApplicationController
         ),
 
         SearchEngine::Controls::Hidden.new(
+          param_name: :na_overenie,
+          filter_label: "Podnety na overenie do 500 m",
+          filter: ->(scope, params) do
+            coordinates = params[:na_overenie].to_s.split(",", -1)
+            next scope.none unless coordinates.size == 2
+
+            scope.eligible_verification_candidates(*coordinates)
+          end
+        ),
+
+        SearchEngine::Controls::Hidden.new(
           param_name: :pin,
           filter_label: "vzdialenosť do 500m",
           filter: ->(scope, params) do

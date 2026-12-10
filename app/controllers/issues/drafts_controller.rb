@@ -61,6 +61,7 @@ class Issues::DraftsController < ApplicationController
   end
 
   def thanks
+    @submitted_issue = current_user.issues.issue.find_by(id: params[:issue_id]) if params[:issue_id].present?
   end
 
   private

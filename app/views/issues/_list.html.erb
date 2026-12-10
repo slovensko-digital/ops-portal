@@ -14,7 +14,12 @@
       <%= image_tag "krabica.png", alt: "" %>
     </figure>
 
-    <div class="notice">Vybraným filtrom nevyhovujú žiadne dopyty. Skúste vyhľadávanie upraviť.
+    <div class="notice"><% if @search_results.search_params[:na_overenie].present? %>
+      Pre zvolenú polohu a filtre sa nenašli podnety na overenie. Skúste vybrať inú polohu alebo upraviť filtre.
+      <%= link_to "Vybrať inú polohu", root_path %>
+    <% else %>
+      Vybraným filtrom nevyhovujú žiadne dopyty. Skúste vyhľadávanie upraviť.
+    <% end %>
     </div>
   </section>
 <% end %>
