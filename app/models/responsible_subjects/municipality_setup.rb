@@ -24,6 +24,14 @@ module ResponsibleSubjects::MunicipalitySetup
   RESPONSIBLE_SUBJECT_TYPE = "Mesto"
   # issues created since then are imported into Triage when their municipality is activated
   TRIAGE_IMPORT_FROM = Date.new(2020, 1, 1)
+  # an archived issue's original state is its archived_state
+  ORIGINAL_STATE_JOIN = <<~SQL.squish
+    JOIN issues_states original_states ON original_states.id = CASE
+      WHEN issues.state_id = (SELECT id FROM issues_states WHERE key = 'archived')
+      THEN COALESCE(issues.archived_state_id, issues.state_id)
+      ELSE issues.state_id
+    END
+  SQL
 
   def boundary
     @boundary ||= if @boundary_id.present?
@@ -207,7 +215,7 @@ module ResponsibleSubjects::MunicipalitySetup
   # "6 created since 2020: Vyriešený 2, Čakajúci 1, …" by their original state, nil when there are none. links: one
   # line with the link of each issue
   def issues_entry(issues, which, status, action, links: false)
-    with_original_state = issues.joins("JOIN issues_states original_states ON original_states.id = #{original_state_id_sql}")
+    with_original_state = issues.joins(ORIGINAL_STATE_JOIN)
     by_state = with_original_state.group("original_states.name").count
     return if by_state.empty?
 
@@ -221,12 +229,6 @@ module ResponsibleSubjects::MunicipalitySetup
       []
     end
     checklist_entry(status, "#{count} #{which}: #{states.join(", ")}", action:, details:)
-  end
-
-  # an archived issue's original state is its archived_state
-  def original_state_id_sql
-    archived_id = Issues::State.find_by(key: "archived")&.id.to_i
-    "CASE WHEN issues.state_id = #{archived_id} THEN COALESCE(issues.archived_state_id, issues.state_id) ELSE issues.state_id END"
   end
 
   def existing_municipalities
