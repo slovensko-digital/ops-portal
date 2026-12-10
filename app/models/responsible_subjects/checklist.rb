@@ -141,7 +141,7 @@ module ResponsibleSubjects::Checklist
 
   # of an existing record in Triage, changes: what the activation sets on it
   def reuse_action(changes)
-    changes.any? ? "reuse, set as the activation would create it" : "reuse, as the activation would create it"
+    changes.any? ? "reuse, set as the activation would create it" : "reuse, no changes will happen"
   end
 
   # the attributes of record that the activation changes

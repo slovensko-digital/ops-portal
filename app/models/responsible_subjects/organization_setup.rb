@@ -49,7 +49,7 @@ module ResponsibleSubjects::OrganizationSetup
       after = members + user_emails.reject { |user_email| members.any? { user_email.casecmp?(_1.to_s) } }
       changes = organization_changes + (members == after ? [] : [ Change.new("members", members, after) ])
       checklist_entry(fixes.any? ? :fix : :ok, "#{name} (#{triage_organization.id})", link: triage_link(:organizations, triage_organization.id),
-        action: reuse_action(organization_changes), changes:, fixes:)
+        action: reuse_action(changes), changes:, fixes:)
     elsif name.present?
       checklist_entry(:new, action: "create", changes: [ Value.new("name", name), Value.new("members", user_emails) ])
     end

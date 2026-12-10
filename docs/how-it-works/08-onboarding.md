@@ -144,7 +144,7 @@ Triage
   ✓ group
       Zázrivá (8)
       ↗ http://localhost:8080/#manage/groups/1/id%3A8
-      → reuse, as the activation would create it
+      → reuse, no changes will happen
   ✓ agent
       Dobrovoľník Testovací (6), dobrovolnik@example.org
       ↗ http://localhost:8080/#manage/users/1/id%3A6
@@ -157,7 +157,7 @@ Triage
   ✓ organization
       Zázrivá (6)
       ↗ http://localhost:8080/#manage/organizations/1/id%3A6
-      → reuse, as the activation would create it
+      → reuse, set as the activation would create it
           members  none → podatelna@zazriva.example.com
   + user
       podatelna@zazriva.example.com

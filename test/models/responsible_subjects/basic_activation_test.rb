@@ -161,14 +161,14 @@ class ResponsibleSubjects::BasicActivationTest < ActiveSupport::TestCase
 
     assert_empty activation.problems
     assert_equal "Nižná, Žilinský kraj: ⚠ ready, then change 2 things by hand in Triage", plan.first
-    assert_entry activation, "group", "Nižná (9)", :ok, "reuse, as the activation would create it", changes: []
+    assert_entry activation, "group", "Nižná (9)", :ok, "reuse, no changes will happen", changes: []
     assert_entry activation, "agent", "Agent Smith (3)", :ok, "gets access to the existing group", changes: [ "access to group Nižná none → full" ]
     assert_entry activation, "700 trigger", "Nižná Agent Smith (70)", :ok, "reuse, set as the activation would create it", changes: [ "active false → true" ]
     assert_entry activation, "700 trigger", "Nižná Iná Agentka (71), active", :fix, "another 700 trigger of Nižná, the activation leaves it as it is",
       fixes: [ "still assigns tickets from Nižná, resolve it (delete or deactivate it), trigger 70 is the one the activation sets up" ]
     assert_entry activation, "700 trigger", "Nižná Iná Agentka (73), inactive", :left, "inactive, left as it is"
     assert_not plan.any? { _1.include?("Nižná Myšľa") }
-    assert_entry activation, "organization", "Nižná (5)", :fix, "reuse, as the activation would create it",
+    assert_entry activation, "organization", "Nižná (5)", :fix, "reuse, set as the activation would create it",
       changes: [ "members starosta@nizna.sk, stary.starosta@nizna.sk → starosta@nizna.sk, stary.starosta@nizna.sk, jan.novak@nizna.sk, podatelna@nizna.sk" ],
       fixes: [ "take stary.starosta@nizna.sk (81) out of it, or add them to USERS" ]
     assert_entry activation, "user", "starosta@nizna.sk, Triage user 80", :ok, "reuse, a member of organization Nižná",
