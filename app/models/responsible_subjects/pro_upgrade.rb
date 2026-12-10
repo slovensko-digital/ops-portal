@@ -7,19 +7,16 @@
 #   - Triage: keeps the responsible subject user, the group of the agent and the 700 trigger as they are,
 #   - Triage: takes the users of the organization named after the municipality out of it, the role
 #     Externý zodpovedný subjekt becomes Customer, so Triage stops emailing them about the municipality's
-#     tickets, then deletes the organization. The users themselves stay in Triage and in the portal, where
-#     Triage::UpdatePortalUserFromTriageJob makes them citizens, they are no longer in the organization,
+#     tickets, then deletes the organization, see ResponsibleSubjects::OrganizationRemoval,
 #   - portal: creates the Client and the Connector::Tenant of the Backoffice, or enables those disabled by a
 #     downgrade, and sets the responsible subject PRO.
 # Triage changes cannot be rolled back, a failure in the middle leaves the steps already done in place.
 class ResponsibleSubjects::ProUpgrade
   include ResponsibleSubjects::TriageSetup
   include ResponsibleSubjects::BackofficeConnection
+  include ResponsibleSubjects::OrganizationRemoval
 
   class Invalid < StandardError; end
-
-  CUSTOMER_ROLE = ResponsibleSubjects::OrganizationSetup::CUSTOMER_ROLE
-  EXTERNAL_RESPONSIBLE_SUBJECT_ROLE = ResponsibleSubjects::OrganizationSetup::EXTERNAL_RESPONSIBLE_SUBJECT_ROLE
 
   attr_reader :name, :backoffice_url, :connector_webhook_url, :backoffice_api_token, :backoffice_webhook_secret
 
@@ -60,7 +57,7 @@ class ResponsibleSubjects::ProUpgrade
   def call
     validate!
 
-    remove_organization if organization
+    remove_organization!(organization, organization_users) if organization
 
     tenant = ActiveRecord::Base.transaction do
       tenant = connect_backoffice!(responsible_subject)
@@ -114,31 +111,6 @@ class ResponsibleSubjects::ProUpgrade
   end
 
   def organization_users
-    @organization_users ||= Array(@client.get_organization(organization.id)["member_ids"]).map { @client.find_user(_1) }.compact
-  end
-
-  def remove_organization
-    organization_users.each do |user|
-      roles = Array(user.roles).map { _1 == EXTERNAL_RESPONSIBLE_SUBJECT_ROLE ? CUSTOMER_ROLE : _1 }.uniq
-      @client.update_user!(user.id, organization_id: nil, roles: roles)
-      # Triage sends the same as its user.updated webhook, which does not reach a portal that is down. perform, not
-      # perform_now: its retry would enqueue the job with the client, which can't be serialized
-      Triage::UpdatePortalUserFromTriageJob.new.perform(user.id, triage_zammad_client: @client)
-      @log.call("Triage and portal: #{user_label(user)} taken out of organization #{name}, roles #{roles.join(", ")}")
-    end
-
-    @client.delete_organization!(organization.id)
-    @log.call("Triage: organization #{name} (#{organization.id}) deleted")
-  rescue RuntimeError => e
-    # e.g. tickets still belong to the organization, its users are out of it already, so Triage emails nobody
-    @log.call("Triage: organization #{name} (#{organization.id}) not deleted, delete it by hand: #{e.message}")
-  end
-
-  def user_label(user)
-    [ user.email.presence || user.login, "(#{user.id}, #{Array(user.roles).join(", ")})" ].join(" ")
-  end
-
-  def external_responsible_subject?(user)
-    Array(user.roles).include?(EXTERNAL_RESPONSIBLE_SUBJECT_ROLE)
+    @organization_users ||= fetch_organization_users(organization)
   end
 end

@@ -33,22 +33,33 @@ namespace :responsible_subjects do
     ask.call(question)
   end
 
-  # prints the activation's checklist, existing and new records, even when something stops it, then its problems
+  # prints the activation's checklist, ending with its problems, even when something stops it
   review = lambda do |activation, question|
-    puts activation.plan
-    problems = activation.problems
-    abort "\nNothing was changed, the problems:\n#{problems.join("\n").gsub(/^/, "  - ")}" if problems.any?
+    puts activation.plan, ""
+    abort "Nothing was changed." if activation.problems.any?
 
     ask.call(question)
   end
 
-  # asks to confirm only when a municipality named NAME exists, reused or in another district
-  existing_municipality_question = lambda do |activation|
+  # asks to confirm only when a municipality named NAME exists, reused or in another district, or Triage needs fixing
+  activation_question = lambda do |activation|
+    questions = []
     if activation.existing_municipality
-      "Municipality #{activation.name} exists, check above that it is the one to activate."
+      questions << "Municipality #{activation.name} exists, check above that it is the one to activate."
     elsif activation.municipalities_in_other_districts.any?
-      "Municipality #{activation.name} exists in another district, check above that a new one is to be created in #{activation.district.name}."
+      questions << "Municipality #{activation.name} exists in another district, check above that a new one is to be created in #{activation.district.name}."
     end
+    questions << "Some things are to be changed by hand in Triage after it, see above." if activation.triage_fixes.any?
+    questions.join(" ").presence
+  end
+
+  # what to change by hand in Triage after the activation, with the ids of the records it created
+  print_triage_fixes = lambda do |activation|
+    fixes = activation.triage_fixes
+    next if fixes.empty?
+
+    puts "Change by hand in Triage:"
+    puts fixes.map { "  - #{_1}#{"  ↗ #{_1.link}" if _1.link}" }
   end
 
   backoffice_arguments = lambda do
@@ -118,23 +129,36 @@ namespace :responsible_subjects do
         user or is named differently than NAME (Triage finds the organization by the responsible subject's name and
         the group and the trigger by the municipality's), another responsible subject, of any type, is named NAME.
         Its responsible subjects of other types (Iný subjekt) are listed and left as they are,
-      - a group, organization or 700 trigger for NAME exists in Triage,
-      - any of USERS exists in Triage, or is a responsible subject user in the portal,
+      - any of USERS exists in Triage, unless a member of the existing organization NAME, or is a responsible subject
+        user in the portal, unless of the reused responsible subject,
       - the district does not exist,
       - the agent does not exist or is not an agent, an email address is invalid,
       - a Triage role the task assigns does not exist.
 
-    It prints a checklist of every record it touches in the portal and in Triage before the problems, even when
-    something stops it: whether the record exists or is new, and what happens to it (reuse, create, link, keep,
-    left as it is), ✗ when it stops the activation. The boundary line names the municipality the boundary is linked
-    to and any other municipality whose location lies in it. When the municipality exists, it shows the municipality
-    and its responsible subject with their issues that are not in Triage by their original state (archived_state of
-    an archived one), and asks to confirm reusing them. Those created since 2020-01-01 have to be imported into
-    Triage (import_mode) first, this task doesn't and stops until IMPORTED=1 says they are: restrict public access to
-    Triage and the Backoffices first. Older ones
-    stay only in the portal. Those in another state than Archivovaný are public and open to comments and changes
-    once the municipality is active. When a municipality named NAME exists only in another district, it
-    shows it and asks to confirm creating a new one in DISTRICT.
+    It prints a checklist even when something stops it: the verdict first (✗ cannot be activated, ⚠ ready, then
+    change things by hand in Triage, ✓ ready), then every record it touches in the portal and in Triage under a
+    heading of its kind (municipality, boundary, responsible subject, issues not in Triage, group, agent, 700 trigger,
+    organization, users), whether it is new (+), reused (✓), left as it is (·), to check or change by hand (⚠) or
+    stops the activation (✗), what the activation does with it, the attributes it changes (old → new, the values of
+    a new record), those to change by hand in Triage (⚠ by hand) and a link to the record in the portal or Triage of
+    the environment. It ends with the problems that stop the activation and what to change by hand in Triage after it.
+
+    The boundary names any other municipality whose location lies in it. When the municipality exists, it shows the
+    municipality and its responsible subject with their issues that are not in Triage by their original state
+    (archived_state of an archived one), and asks to confirm reusing them. Those created since 2020-01-01 have to be
+    imported into Triage (import_mode) first, this task doesn't and stops until IMPORTED=1 says they are: restrict
+    public access to Triage and the Backoffices first. Older ones stay only in the portal. Those in another state
+    than Archivovaný are public and open to comments and changes once the municipality is active. When a municipality
+    named NAME exists only in another district, it shows it and asks to confirm creating a new one in DISTRICT.
+
+    A group, 700 trigger or organization NAME that an earlier activation left in Triage is reused (Triage can't
+    delete groups and organizations) and set as the task would create it: the checklist shows what is there now and
+    what it changes (e.g. an inactive trigger, a trigger of another responsible subject). The agent and the Portal
+    Tech Account role get full access to the group. What it doesn't do is listed to change by hand in Triage, asked to
+    confirm and listed again after the activation, a warning, not a problem: the municipality's other active 700
+    triggers (e.g. of another volunteer), which still assign its tickets, to delete or deactivate, taking members of
+    the organization who are not among USERS out of it. activate_pro takes the users out of an organization left
+    there and deletes it, or deactivates it when Triage refuses to delete it.
 
     Then creates:
       Portal  municipality NAME in DISTRICT at the boundary (inactive), responsible subject NAME of type Mesto with the
@@ -175,10 +199,11 @@ namespace :responsible_subjects do
       log: ->(message) { puts message }
     )
 
-    next unless review.call(activation, existing_municipality_question.call(activation))
+    next unless review.call(activation, activation_question.call(activation))
 
     activation.call
     puts "Done."
+    print_triage_fixes.call(activation)
   end
 
 
@@ -251,9 +276,10 @@ namespace :responsible_subjects do
       **backoffice_arguments.call
     )
 
-    next unless review.call(activation, existing_municipality_question.call(activation))
+    next unless review.call(activation, activation_question.call(activation))
 
     print_backoffice_environment.call(activation, activation.call)
+    print_triage_fixes.call(activation)
   end
 
   UPGRADE_TO_PRO_HELP = <<~HELP.freeze

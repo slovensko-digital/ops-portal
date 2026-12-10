@@ -1,8 +1,10 @@
 require "test_helper"
 require "test_helpers/zammad_helper"
+require "test_helpers/checklist_helper"
 
 class ResponsibleSubjects::BasicActivationTest < ActiveSupport::TestCase
   include ZammadHelper
+  include ChecklistHelper
 
   setup do
     @client = ZammadApiClient.new(url: ENV.fetch("TRIAGE_ZAMMAD_URL"), http_token: "token")
@@ -121,27 +123,132 @@ class ResponsibleSubjects::BasicActivationTest < ActiveSupport::TestCase
     assert_invalid "USERS contains duplicate emails", user_emails: "jan.novak@nizna.sk, Jan.Novak@nizna.sk"
   end
 
-  test "validate! rejects a Triage group, organization or trigger that already exists" do
-    stub_zammad(:get, "groups", body: [ { id: 9, name: "Nižná" } ])
-    stub_zammad(:get, "organizations/search", body: [ { id: 5, name: "Nižná" } ])
-    stub_zammad(:get, "triggers", body: [
-      { id: 70, name: "700 - Priradenie podnetu skupine Nižná Iná Agentka",
-        condition: { "ticket.address_municipality" => { operator: "is", value: [ "Nižná" ] } } },
-      { id: 71, name: "700 - Priradenie podnetu skupine Nižná Myšľa Agent Smith",
-        condition: { "ticket.address_municipality" => { operator: "is", value: [ "Nižná Myšľa" ] } } }
+  test "call reuses the Triage group, 700 trigger and organization left by an earlier activation and lists what to change by hand" do
+    _, existing = create_inactive_municipality
+    trigger = build_activation.send(:trigger_attributes, 9, existing.id).merge(id: 70, active: false)
+    stub_zammad(:get, "groups", body: [
+      { id: 1, name: "Incoming" },
+      { id: 9, name: "Nižná", active: true, email_address_id: 1, follow_up_possible: "yes", follow_up_assignment: true }
     ])
+    stub_zammad(:get, "roles", body: [
+      { id: 8, name: "Portal Tech Account", group_ids: { "1" => [ "full" ], "9" => [ "full" ] } },
+      { id: 3, name: "Customer", group_ids: {} },
+      { id: 7, name: "Externý zodpovedný subjekt", group_ids: {} }
+    ])
+    stub_zammad(:get, "triggers", body: [
+      trigger,
+      { id: 71, name: "700 - Priradenie podnetu skupine Nižná Iná Agentka", active: true,
+        condition: { "ticket.address_municipality" => { operator: "is", value: [ "Nižná" ] } } },
+      { id: 72, name: "700 - Priradenie podnetu skupine Nižná Myšľa Agent Smith",
+        condition: { "ticket.address_municipality" => { operator: "is", value: [ "Nižná Myšľa" ] } } },
+      { id: 73, name: "700 - Priradenie podnetu skupine Nižná Iná Agentka", active: false,
+        condition: { "ticket.address_municipality" => { operator: "is", value: [ "Nižná" ] } } }
+    ])
+    stub_zammad(:get, "organizations/search", body: [
+      { id: 5, name: "Nižná", active: true, shared: false, domain_assignment: false, vip: false, member_ids: [ 80, 81 ] }
+    ])
+    { 80 => "starosta@nizna.sk", 81 => "stary.starosta@nizna.sk" }.each do |id, email|
+      stub_zammad(:get, "users/#{id}", fixture: "zammad/user_organization_member", overrides: { id: id, login: email, email: email, organization: "Nižná" })
+    end
+    stub_zammad(:get, "users/search", body: [ zammad_fixture("zammad/user_organization_member").merge("id" => 80, "email" => "starosta@nizna.sk") ])
+      .with(query: hash_including("query" => "starosta@nizna.sk"))
+    stub_creation
+    stub_zammad(:put, "users/80", body: { id: 80 })
+    stub_zammad(:put, "triggers/70", body: { id: 70 })
 
-    error = assert_raises(ResponsibleSubjects::BasicActivation::Invalid) { build_activation.validate! }
+    activation = build_activation
+    plan = activation.plan
 
-    assert_includes error.message, "Triage group Nižná already exists"
-    assert_includes error.message, "Triage organization Nižná already exists"
-    assert_includes error.message, "Triage trigger \"700 - Priradenie podnetu skupine Nižná Iná Agentka\" (70) already exists"
-    assert_not_includes error.message, "Nižná Myšľa"
+    assert_empty activation.problems
+    assert_equal "Nižná, Žilinský kraj: ⚠ ready, then change 2 things by hand in Triage", plan.first
+    assert_entry activation, "group", "Nižná (9)", :ok, "reuse, as the activation would create it", changes: []
+    assert_entry activation, "agent", "Agent Smith (3)", :ok, "gets access to the existing group", changes: [ "access to group Nižná none → full" ]
+    assert_entry activation, "700 trigger", "Nižná Agent Smith (70)", :ok, "reuse, set as the activation would create it", changes: [ "active false → true" ]
+    assert_entry activation, "700 trigger", "Nižná Iná Agentka (71), active", :fix, "another 700 trigger of Nižná, the activation leaves it as it is",
+      fixes: [ "still assigns tickets from Nižná, resolve it (delete or deactivate it), trigger 70 is the one the activation sets up" ]
+    assert_entry activation, "700 trigger", "Nižná Iná Agentka (73), inactive", :left, "inactive, left as it is"
+    assert_not plan.any? { _1.include?("Nižná Myšľa") }
+    assert_entry activation, "organization", "Nižná (5)", :fix, "reuse, as the activation would create it",
+      changes: [ "members starosta@nizna.sk, stary.starosta@nizna.sk → starosta@nizna.sk, stary.starosta@nizna.sk, jan.novak@nizna.sk, podatelna@nizna.sk" ],
+      fixes: [ "take stary.starosta@nizna.sk (81) out of it, or add them to USERS" ]
+    assert_entry activation, "user", "starosta@nizna.sk, Triage user 80", :ok, "reuse, a member of organization Nižná",
+      changes: [ "roles Customer → Externý zodpovedný subjekt" ]
+
+    assert_equal existing, activation.call
+
+    assert_not_requested :post, zammad_url("groups"), query: hash_including({})
+    assert_not_requested :post, zammad_url("triggers")
+    assert_not_requested :post, zammad_url("organizations"), query: hash_including({})
+    assert_requested :put, zammad_url("users/3"), query: hash_including({}), body: { "groups" => { "Incoming" => "full", "Nižná" => "full" } }
+    assert_requested :put, zammad_url("triggers/70"), body: hash_including("active" => true, "name" => "700 - Priradenie podnetu skupine Nižná Agent Smith")
+    assert_requested :put, zammad_url("users/80"), body: hash_including("organization_id" => 5, "roles" => [ "Externý zodpovedný subjekt" ])
+    assert_equal [
+      "700 trigger \"700 - Priradenie podnetu skupine Nižná Iná Agentka\" (71): still assigns tickets from Nižná, resolve it " \
+        "(delete or deactivate it), trigger 70 is the one the activation sets up",
+      "organization Nižná (5): take stary.starosta@nizna.sk (81) out of it, or add them to USERS"
+    ], activation.triage_fixes.map(&:to_s)
+    assert_equal "https://example.org/#manage/trigger/1/id%3A71", activation.triage_fixes.first.link
   end
 
-  test "validate! rejects a trigger with an expert mode condition on the municipality" do
+  test "call sets the reused group and 700 trigger as it would create them, the plan shows what is there and what changes" do
+    _, existing = create_inactive_municipality
+    trigger = build_activation.send(:trigger_attributes, 9, 999).deep_stringify_keys
+    stub_zammad(:get, "triggers", body: [ trigger.merge("id" => 70, "name" => "700 - Nižná") ])
+    stub_zammad(:get, "groups", body: [
+      { id: 1, name: "Incoming" },
+      { id: 9, name: "Nižná", active: false, email_address_id: 2, follow_up_possible: "new_ticket", follow_up_assignment: false }
+    ])
+    stub_creation
+    stub_zammad(:put, "groups/9", body: { id: 9 })
+    stub_zammad(:put, "triggers/70", body: { id: 70 })
+
+    activation = build_activation
+
+    assert_entry activation, "group", "Nižná (9)", :ok, "reuse, set as the activation would create it", changes: [
+      "email address id 2 → podnety@triaz.odkazprestarostu.sk (id 1)",
+      "follow-up possible new_ticket → yes",
+      "assignment after follow-up false → true",
+      "active false → true",
+      "access of role Portal Tech Account none → full"
+    ]
+    assert_entry activation, "700 trigger", "700 - Nižná (70)", :ok, "reuse, set as the activation would create it", changes: [
+      "name 700 - Nižná → 700 - Priradenie podnetu skupine Nižná Agent Smith",
+      "condition: responsible subject is Nižná (999) → Nižná (#{existing.id})",
+      "action: set responsible subject Nižná (999) → Nižná (#{existing.id})"
+    ]
+    assert_empty activation.triage_fixes
+    assert_equal "Nižná, Žilinský kraj: ✓ ready", activation.plan.first
+
+    activation.call
+
+    assert_requested :put, zammad_url("groups/9"),
+      body: { "email_address_id" => 1, "follow_up_possible" => "yes", "follow_up_assignment" => true, "active" => true }
+    assert_requested :put, zammad_url("roles/8"), body: { "group_ids" => { "1" => [ "full" ], "9" => [ "full" ] } }
+    assert_requested :put, zammad_url("users/3"), query: hash_including({}), body: { "groups" => { "Incoming" => "full", "Nižná" => "full" } }
+    assert_requested :put, zammad_url("triggers/70"), body: hash_including(
+      "name" => "700 - Priradenie podnetu skupine Nižná Agent Smith",
+      "perform" => hash_including("ticket.responsible_subject" => { "value" => { "value" => existing.id, "label" => "Nižná" } })
+    )
+    assert_not_requested :post, zammad_url("groups"), query: hash_including({})
+    assert_not_requested :post, zammad_url("triggers")
+  end
+
+  test "plan shows the whole conditions of a 700 trigger that differ in more than the responsible subject, now and after" do
+    _, existing = create_inactive_municipality
+    stub_zammad(:get, "triggers", body: [ { id: 70, name: "700 - Priradenie podnetu skupine Nižná Agent Smith", active: true,
+      condition: { "ticket.address_municipality" => { operator: "is", value: [ "Nižná" ] } } } ])
+
+    changes = checklist_entry(build_activation, "700 trigger").changes.map(&:to_s)
+
+    assert_equal "conditions ticket.address_municipality is Nižná → (ticket.action is create AND ticket.process_type is " \
+      "portal_issue_verification, portal_issue_triage AND ticket.address_municipality is Nižná) OR " \
+      "(ticket.responsible_subject has changed AND ticket.responsible_subject is Nižná (#{existing.id}))", changes.first
+    assert_includes changes, "action: set group none → the new group"
+  end
+
+  test "plan finds the 700 trigger by an expert mode condition on the municipality" do
     stub_zammad(:get, "triggers", body: [
-      { id: 72, name: "700 - Priradenie podnetu skupine Nižná Iná Agentka",
+      { id: 72, name: "700 - Priradenie podnetu skupine Nižná Iná Agentka", active: true,
         condition: { operator: "OR", conditions: [
           { operator: "AND", conditions: [ { name: "ticket.address_municipality", operator: "is", value: [ "Nižná" ] } ] }
         ] } },
@@ -151,10 +258,10 @@ class ResponsibleSubjects::BasicActivationTest < ActiveSupport::TestCase
         ] } }
     ])
 
-    error = assert_raises(ResponsibleSubjects::BasicActivation::Invalid) { build_activation.validate! }
+    activation = build_activation
 
-    assert_includes error.message, "Triage trigger \"700 - Priradenie podnetu skupine Nižná Iná Agentka\" (72) already exists"
-    assert_not_includes error.message, "Nižná Myšľa"
+    assert_entry activation, "700 trigger", "700 - Priradenie podnetu skupine Nižná Iná Agentka (72)", :ok, "reuse, set as the activation would create it"
+    assert_not activation.plan.any? { _1.include?("Nižná Myšľa") }
   end
 
   test "validate! rejects a user that already exists in Triage" do
@@ -264,24 +371,30 @@ class ResponsibleSubjects::BasicActivationTest < ActiveSupport::TestCase
     # in Triage
     issues(:praise).update_columns(municipality_id: municipality.id, state_id: archived, created_at: Time.zone.local(2024, 1, 1))
 
-    plan = build_activation.plan
+    activation = build_activation
 
-    assert_line plan, "municipality", "exists", "Nižná (#{municipality.id}), Žilinský kraj, inactive, " \
-      "boundary #{municipality_boundaries(:unmatched_municipality).id}, 4 issues", "→ reuse, activated at the end"
-    assert_line plan, "boundary", "exists", "#{municipality_boundaries(:unmatched_municipality).id}, linked to Nižná (#{municipality.id}), Žilinský kraj → keep"
-    assert_line plan, "responsible subject", "exists", "Nižná (#{responsible_subject.id}), #{responsible_subjects_types(:city).name}, inactive, PRO, " \
-      "email nizna@not-existing-domain.com, no portal users, 1 issues", "→ reuse, email starosta@nizna.sk, BASIC, activated at the end"
-    assert_line plan, "issues to import", "exists", "2 created since 2020-01-01, not in Triage, original states Vyriešený 1, Čakajúci 1",
-      "→ ✗ import them into Triage (import_mode) first, then pass IMPORTED=1"
-    assert_line plan, "issues before 2020", "exists", "2 created before 2020-01-01, not in Triage, original states V riešení 1, Vyriešený 1",
-      "→ not imported, stay only in the portal"
-    assert_line plan, "issues not archived", "exists", "1 in another state than Archivovaný, not in Triage, original states V riešení 1",
-      "→ ⚠ public and open to comments and changes once it is active"
-    assert_includes build_activation.problems, "2 issues of municipality Nižná created since 2020-01-01 are not in Triage, import them " \
+    assert_equal "Nižná, Žilinský kraj: ✗ cannot be activated, 1 problem", activation.plan.first
+    assert_entry activation, "municipality", "Nižná (#{municipality.id}), 4 issues", :ok, "reuse", changes: [ "active false → true" ]
+    assert_entry activation, "boundary", municipality_boundaries(:unmatched_municipality).id.to_s, :ok,
+      "keep, already linked to Nižná (#{municipality.id})", changes: []
+    assert_entry activation, "responsible subject", "Nižná (#{responsible_subject.id}), Mesto, PRO, 1 issues", :ok, "reuse", changes: [
+      "email nizna@not-existing-domain.com → starosta@nizna.sk", "pro true → false", "active false → true", "external_id none → the new Triage user"
+    ]
+    to_import = assert_entry activation, "issues not in Triage", "2 created since 2020: Vyriešený 1, Čakajúci 1", :stop,
+      "import them into Triage first (import_mode), then pass IMPORTED=1"
+    assert_equal [
+      "↗ http://example.com/dopyty/#{issues(:one).id}  Vyriešený, 2020",
+      "↗ http://example.com/dopyty/#{issues(:two).id}  Čakajúci, 2023"
+    ], to_import.details
+    assert_entry activation, "issues not in Triage", "2 created before 2020: V riešení 1, Vyriešený 1", :left, "stay only in the portal"
+    assert_entry activation, "issues not in Triage", "1 in another state than Archivovaný: V riešení 1", :fix,
+      "check them, they are public and open to comments and changes once the municipality is active"
+    assert_includes activation.problems, "2 issues of municipality Nižná created since 2020-01-01 are not in Triage, import them " \
       "(import_mode, restrict public access to Triage and the Backoffices first) and pass IMPORTED=1"
 
-    assert_line build_activation(issues_imported: true).plan, "issues to import", "exists", "2 created since 2020-01-01", "→ imported into Triage (IMPORTED=1)"
-    assert_empty build_activation(issues_imported: true).problems
+    imported = build_activation(issues_imported: true)
+    assert_entry imported, "issues not in Triage", "2 created since 2020", :ok, "imported into Triage (IMPORTED=1)"
+    assert_empty imported.problems
   end
 
   test "call refuses an existing municipality with issues to import into Triage until IMPORTED=1" do
@@ -297,52 +410,113 @@ class ResponsibleSubjects::BasicActivationTest < ActiveSupport::TestCase
     assert_predicate municipality.reload, :active?
   end
 
-  test "plan of a new municipality lists every record as new" do
-    plan = build_activation.plan
+  test "plan of a new municipality lists every record as new, with the values it gets" do
+    boundary_id = municipality_boundaries(:unmatched_municipality).id
 
-    assert_equal [ "Portal", "Triage" ], plan.reject { _1.start_with?(" ") }
-    assert_line plan, "municipality", "new", "Nižná, Žilinský kraj → create, activated at the end"
-    assert_line plan, "boundary", "exists", "#{municipality_boundaries(:unmatched_municipality).id}, not linked to any municipality → link to Nižná"
-    assert_line plan, "responsible subject", "new", "Nižná, Mesto → create, email starosta@nizna.sk, BASIC, activated at the end"
-    assert_line plan, "responsible subject user", "new", "Nižná, role Zodpovedný Subjekt → create"
-    assert_line plan, "group", "new", "Nižná, email podnety@triaz.odkazprestarostu.sk, role Portal Tech Account → create"
-    assert_line plan, "agent", "exists", "Agent Smith (3), agent@example.org → gets group Nižná"
-    assert_line plan, "700 trigger", "new", "700 - Priradenie podnetu skupine Nižná Agent Smith → create"
-    assert_line plan, "organization", "new", "Nižná → create"
-    assert_line plan, "user", "new", "starosta@nizna.sk (starosta Nižná), Externý zodpovedný subjekt → create in Triage and the portal"
-    assert_line plan, "user", "new", "jan.novak@nizna.sk (Jan Novak), Customer → create in Triage and the portal"
-    assert_not plan.any? { _1.include?("✗") }
+    assert_equal <<~PLAN, "#{build_activation.plan.join("\n")}\n"
+      Nižná, Žilinský kraj: ✓ ready
+
+      Portal
+        + municipality
+            → create
+                name      Nižná
+                district  Žilinský kraj
+                location  a point inside boundary #{boundary_id}
+                active    true
+        ✓ boundary
+            #{boundary_id}
+            ↗ http://example.com/admin/municipality_boundaries/#{boundary_id}
+            → link to Nižná
+                municipality  none → the new Nižná
+        + responsible subject
+            → create
+                subject_name  Nižná
+                type          Mesto
+                email         starosta@nizna.sk
+                pro           false
+                external_id   the new Triage user
+                active        true
+
+      Triage
+        + responsible subject user
+            → create
+                name  Nižná
+                role  Zodpovedný Subjekt
+        + group
+            → create
+                name                                Nižná
+                email address                       podnety@triaz.odkazprestarostu.sk
+                access of role Portal Tech Account  full
+        ✓ agent
+            Agent Smith (3), agent@example.org
+            ↗ https://example.org/#manage/users/1/id%3A3
+            → gets access to the new group
+                access to group Nižná  none → full
+        + 700 trigger
+            700 - Priradenie podnetu skupine Nižná Agent Smith
+            → create
+                conditions                       (ticket.action is create AND ticket.process_type is portal_issue_verification, portal_issue_triage AND ticket.address_municipality is Nižná) OR (ticket.responsible_subject has changed AND ticket.responsible_subject is the new responsible subject)
+                action: set group                the new group
+                action: set owner                Agent Smith (3)
+                action: set responsible subject  the new responsible subject
+        + organization
+            → create
+                name     Nižná
+                members  starosta@nizna.sk, jan.novak@nizna.sk, podatelna@nizna.sk
+        + users
+            + starosta@nizna.sk
+              → create in Triage and the portal
+                  name          starosta Nižná
+                  organization  Nižná
+                  roles         Externý zodpovedný subjekt
+                  portal user   responsible subject user of Nižná
+            + jan.novak@nizna.sk
+              → create in Triage and the portal
+                  name          Jan Novak
+                  organization  Nižná
+                  roles         Customer
+                  portal user   responsible subject user of Nižná
+            + podatelna@nizna.sk
+              → create in Triage and the portal
+                  name          podatelna Nižná
+                  organization  Nižná
+                  roles         Customer
+                  portal user   responsible subject user of Nižná
+
+      #{ResponsibleSubjects::Checklist::LEGEND}
+    PLAN
   end
 
-  test "plan marks the Triage group, organization and 700 trigger that already exist" do
-    stub_zammad(:get, "groups", body: [ { id: 1, name: "Incoming" }, { id: 12, name: "Nižná" } ])
-    stub_zammad(:get, "organizations/search", body: [ { id: 6, name: "Nižná" } ])
-    stub_zammad(:get, "triggers", body: [ {
-      id: 37, name: "700 - Priradenie podnetu skupine Nižná Jozef Mak", active: false,
-      condition: { "ticket.address_municipality" => { "operator" => "is", "value" => [ "Nižná" ] } }
-    } ])
+  test "plan links the records to the portal and Triage of the environment" do
+    boundary_id = municipality_boundaries(:unmatched_municipality).id
 
-    activation = build_activation
+    with_env("TRIAGE_ZAMMAD_PUBLIC_URL" => "https://triage.preview.example/") do
+      assert_equal "https://triage.preview.example/#manage/users/1/id%3A3", checklist_entry(build_activation, "agent").link
+    end
+    assert_equal "https://example.org/#manage/users/1/id%3A3", checklist_entry(build_activation, "agent").link
+    assert_equal "http://example.com/admin/municipality_boundaries/#{boundary_id}", checklist_entry(build_activation, "boundary").link
+  end
 
-    assert_line activation.plan, "group", "exists", "Nižná (12) → ✗ already exists"
-    assert_line activation.plan, "organization", "exists", "Nižná (6) → ✗ already exists"
-    assert_line activation.plan, "700 trigger", "exists", "700 - Priradenie podnetu skupine Nižná Jozef Mak (37, inactive) → ✗ already exists"
-    assert_includes activation.problems, "Triage group Nižná already exists"
+  test "plan ends with the problems that stop the activation" do
+    plan = build_activation(boundary_id: municipality_boundaries(:trencin).id).plan
+
+    assert_equal "Nižná, Žilinský kraj: ✗ cannot be activated, 1 problem", plan.first
+    assert_equal [ "Stops the activation:", "  - Municipality boundary #{municipality_boundaries(:trencin).id} already belongs to municipality Trenčín (18)" ],
+      plan.last(2)
   end
 
   test "plan shows the municipality a boundary is linked to, even when the activation is refused" do
     activation = build_activation(boundary_id: municipality_boundaries(:trencin).id)
 
-    assert_line activation.plan, "boundary", "exists", "#{municipality_boundaries(:trencin).id}, linked to Trenčín (18), " \
-      "#{municipalities(:trencin).district.name} → ✗ belongs to another municipality"
+    assert_entry activation, "boundary", municipality_boundaries(:trencin).id.to_s, :stop, "already belongs to municipality Trenčín (18)"
     assert_includes activation.problems, "Municipality boundary #{municipality_boundaries(:trencin).id} already belongs to municipality Trenčín (18)"
   end
 
   test "plan warns about a boundary that contains the location of another municipality" do
     other = Municipality.create!(name: "Vyšná", district: districts(:bb_kraj), latitude: 48.5, longitude: 17.5, active: false)
 
-    assert_line build_activation.plan, "boundary", "exists", "not linked to any municipality, contains the location of Vyšná (#{other.id}), " \
-      "Banskobystrický kraj → link to Nižná ⚠ check it is the boundary of Nižná"
+    assert_entry build_activation, "boundary", "contains the location of Vyšná (#{other.id}), Banskobystrický kraj", :fix,
+      "link to Nižná, check it is the boundary of Nižná, not of the municipality it contains"
   end
 
   test "plan without DISTRICT lists the municipalities named NAME to pick it from" do
@@ -350,15 +524,17 @@ class ResponsibleSubjects::BasicActivationTest < ActiveSupport::TestCase
 
     activation = build_activation(district_name: "", boundary_id: nil)
 
-    assert_line activation.plan, "municipality", "?", "Nižná, DISTRICT missing → ✗ see the problems below"
-    assert_line activation.plan, "same name", "exists", "Nižná (#{municipality.id}), Žilinský kraj", "→ pass its DISTRICT to activate it"
+    assert_entry activation, "municipality", "Nižná, DISTRICT missing", :stop, "DISTRICT is missing"
+    assert_entry activation, "named Nižná", "Nižná (#{municipality.id}), Žilinský kraj", :left, "pass DISTRICT=\"Žilinský kraj\" to activate it"
   end
 
   test "plan marks a portal user that is already a responsible subject user and one that is a citizen" do
     activation = build_activation(user_emails: "#{users(:responsible_subject).email}, #{users(:two).email}")
 
-    assert_line activation.plan, "user", "exists", "#{users(:responsible_subject).email}", "→ ✗ already a responsible subject user"
-    assert_line activation.plan, "user", "exists", "portal citizen #{users(:two).id} → create in Triage, the portal user becomes a responsible subject user"
+    assert_entry activation, "user", users(:responsible_subject).email, :stop, "already a responsible subject user of"
+    citizen = assert_entry activation, "user", "#{users(:two).email}, portal user #{users(:two).id}", :new, "create in Triage"
+    assert_includes citizen.changes.map(&:to_s), "portal user citizen → responsible subject user of Nižná"
+    assert_equal "http://example.com/admin/users/#{users(:two).id}", citizen.link
   end
 
   test "validate! rejects an active existing municipality and responsible subject" do
@@ -403,8 +579,7 @@ class ResponsibleSubjects::BasicActivationTest < ActiveSupport::TestCase
     stub_creation
 
     activation = build_activation
-    assert_line activation.plan, "other responsible subject", "exists", "Mestská polícia Nižná (#{police.id}), Iný subjekt, active, BASIC, " \
-      "email none, no portal users, 0 issues, created #{police.created_at.to_date} → left as it is"
+    assert_entry activation, "responsible subject", "Mestská polícia Nižná (#{police.id}), Iný subjekt, BASIC, active, 0 issues", :left, "left as it is"
 
     assert_equal existing, activation.call
     assert_predicate police.reload, :active?
@@ -450,8 +625,8 @@ class ResponsibleSubjects::BasicActivationTest < ActiveSupport::TestCase
 
     assert_nil activation.existing_municipality
     assert_equal [ other ], activation.municipalities_in_other_districts
-    assert_line activation.plan, "same name, other district", "exists", "Nižná (#{other.id}), Banskobystrický kraj, inactive", "→ left as it is"
-    assert_line activation.plan, "municipality", "new", "Nižná, Žilinský kraj → create"
+    assert_entry activation, "named Nižná in another district", "Nižná (#{other.id}), Banskobystrický kraj", :left, "left as it is"
+    assert_entry activation, "municipality", nil, :new, "create"
   end
 
   test "validate! rejects a boundary of another municipality or another than the existing municipality's" do
@@ -502,12 +677,6 @@ class ResponsibleSubjects::BasicActivationTest < ActiveSupport::TestCase
       responsible_subjects_type: responsible_subjects_types(:city), pro: true, active: false
     )
     [ municipality, responsible_subject ]
-  end
-
-  # a checklist line of the record in the state whose description and action include every part
-  def assert_line(plan, record, state, *parts)
-    lines = plan.select { _1.start_with?("  #{record.ljust(27)}#{state.ljust(8)}") }
-    assert lines.any? { |line| parts.all? { line.include?(_1) } }, "No #{record} #{state} line with #{parts.inspect} in:\n#{plan.join("\n")}"
   end
 
   def assert_invalid(message, **overrides)

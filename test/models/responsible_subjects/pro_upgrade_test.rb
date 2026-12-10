@@ -52,14 +52,16 @@ class ResponsibleSubjects::ProUpgradeTest < ActiveSupport::TestCase
     ], build_upgrade.organization_changes
   end
 
-  test "call goes on when Triage refuses to delete the organization" do
+  test "call deactivates the organization when Triage refuses to delete it and goes on" do
     stub_zammad(:delete, "organizations/5", status: 422, body: { error: "Can't delete, object has references." })
+    stub_zammad(:put, "organizations/5", body: { id: 5, active: false })
     log = []
 
     build_upgrade(log: ->(message) { log << message }).call
 
     assert @responsible_subject.reload.pro
-    assert log.any? { _1.start_with?("Triage: organization Nižná (5) not deleted, delete it by hand") }
+    assert_requested :put, zammad_url("organizations/5"), body: { "active" => false }
+    assert log.any? { _1.start_with?("Triage: organization Nižná (5) not deleted, deactivated") }
   end
 
   test "call enables the Client and the Tenant disabled by a downgrade, keeping the Tenant's id" do

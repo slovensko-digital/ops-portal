@@ -3,6 +3,11 @@
 # tickets from the municipality, and tickets moved to the responsible subject later, to the group, the agent and the
 # responsible subject. So the same agent always handles the responsible subject's tickets.
 #
+# An activation reuses the group and the 700 trigger a municipality activated before left in Triage, groups can't be
+# deleted in Triage: it sets them as it would create them (group_update, trigger_changes), gives the agent and the
+# Portal Tech Account role access to the group. The municipality's other active 700 triggers (e.g. of another agent)
+# still assign its tickets, they are a warning to resolve by hand, triage_setup_fixes lists them.
+#
 # Expects name, triage_agent_email and @client (ZammadApiClient with an admin token).
 module ResponsibleSubjects::TriageSetup
   include ResponsibleSubjects::Checklist
@@ -11,6 +16,19 @@ module ResponsibleSubjects::TriageSetup
   PORTAL_TECH_ACCOUNT_ROLE = "Portal Tech Account"
   AGENT_ROLE = "Agent"
   TRIGGER_NAME_PREFIX = "700 - Priradenie podnetu skupine"
+  # the names of the 700 trigger's actions in the checklist
+  TRIGGER_ACTIONS = {
+    "ticket.group_id" => "set group",
+    "ticket.owner_id" => "set owner",
+    "ticket.responsible_subject" => "set responsible subject"
+  }.freeze
+  # the names of the group's attributes in the checklist
+  GROUP_ATTRIBUTE_NAMES = {
+    active: "active",
+    email_address_id: "email address",
+    follow_up_possible: "follow-up possible",
+    follow_up_assignment: "assignment after follow-up"
+  }.freeze
 
   def agent
     @agent ||= @client.find_user_by_email(triage_agent_email) if triage_agent_email.present?
@@ -22,39 +40,249 @@ module ResponsibleSubjects::TriageSetup
 
   private
 
-  # the responsible subject user, the group, the agent and the 700 trigger, existing or new, see
-  # ResponsibleSubjects::Checklist
-  def triage_checklist(responsible_subject)
+  # the responsible subject user, the group, the agent and the 700 trigger, existing or new, with what the activation
+  # changes and what to change by hand, see ResponsibleSubjects::Checklist
+  def triage_headings(responsible_subject)
     [
-      "Triage",
-      if responsible_subject&.external_id.present?
-        checklist_line("responsible subject user", "exists", "Triage user #{responsible_subject.external_id}", PROBLEM)
-      else
-        checklist_line("responsible subject user", "new", "#{name}, role Zodpovedný Subjekt", "create")
-      end,
-      if triage_group
-        checklist_line("group", "exists", "#{name} (#{triage_group.id})", "✗ already exists")
-      else
-        checklist_line("group", "new", "#{name}, email #{GROUP_EMAIL_ADDRESS}, role #{PORTAL_TECH_ACCOUNT_ROLE}", "create")
-      end,
-      agent_checklist,
-      *trigger_checklist
+      responsible_subject_user_heading(responsible_subject),
+      group_heading,
+      agent_heading,
+      trigger_heading
     ]
   end
 
-  def agent_checklist
-    return checklist_line("agent", "missing", triage_agent_email.presence || "TRIAGE_ZAMMAD_AGENT_EMAIL not given", PROBLEM) if agent.nil?
-
-    action = agent_errors.any? ? PROBLEM : "gets group #{name}"
-    checklist_line("agent", "exists", "#{agent_name} (#{agent.id}), #{triage_agent_email}", action)
+  def responsible_subject_user_heading(responsible_subject)
+    entry = if responsible_subject&.external_id.present?
+      checklist_entry(:stop, "Triage user #{responsible_subject.external_id}", link: triage_link(:users, responsible_subject.external_id),
+        action: "the responsible subject already has it")
+    else
+      checklist_entry(:new, action: "create", changes: [ Value.new("name", name), Value.new("role", "Zodpovedný Subjekt") ])
+    end
+    checklist_heading("responsible subject user", entry)
   end
 
-  def trigger_checklist
-    return [ checklist_line("700 trigger", "new", agent ? trigger_name : "#{TRIGGER_NAME_PREFIX} #{name}", "create") ] if triggers_for_municipality.empty?
-
-    triggers_for_municipality.map do |trigger|
-      checklist_line("700 trigger", "exists", "#{trigger["name"]} (#{trigger["id"]}#{", inactive" unless trigger["active"]})", "✗ already exists")
+  def group_heading
+    entry = if triage_group
+      changes = group_changes + role_access_changes
+      checklist_entry(:ok, "#{name} (#{triage_group.id})", link: triage_link(:groups, triage_group.id), action: reuse_action(changes), changes:)
+    elsif name.present?
+      checklist_entry(:new, action: "create", changes: [
+        Value.new("name", name),
+        Value.new("email address", GROUP_EMAIL_ADDRESS),
+        Value.new("access of role #{PORTAL_TECH_ACCOUNT_ROLE}", "full")
+      ])
     end
+    checklist_heading("group", entry)
+  end
+
+  def agent_heading
+    entry = if agent.nil? || agent_errors.any?
+      checklist_entry(:stop, ("#{agent_name} (#{agent.id}), #{triage_agent_email}" if agent) || triage_agent_email.presence || "TRIAGE_ZAMMAD_AGENT_EMAIL missing",
+        link: (triage_link(:users, agent.id) if agent), action: agent_errors)
+    else
+      description = "#{agent_name} (#{agent.id}), #{triage_agent_email}"
+      link = triage_link(:users, agent.id)
+      if triage_group && agent_has_group?
+        checklist_entry(:ok, description, link:, action: "no changes, has full access to group #{name}")
+      else
+        checklist_entry(:ok, description, link:, action: triage_group ? "gets access to the existing group" : "gets access to the new group",
+          changes: [ Change.new("access to group #{name}", (agent_group_access if triage_group), "full") ])
+      end
+    end
+    checklist_heading("agent", entry)
+  end
+
+  def trigger_heading
+    entries = if existing_trigger.nil?
+      if agent
+        attributes = trigger_attributes(triage_group&.id || "the new group", existing_responsible_subject&.id || "the new responsible subject")
+        [ checklist_entry(:new, trigger_name, action: "create", changes: [
+          Value.new("conditions", describe_trigger_condition(attributes[:condition])),
+          *attributes[:perform].map { |key, value| Value.new("action: #{TRIGGER_ACTIONS.fetch(key, key)}", trigger_action_label(key, value)) }
+        ]) ]
+      end
+    else
+      triggers_for_municipality.map do |trigger|
+        description = "#{trigger["name"]} (#{trigger["id"]})"
+        link = triage_link(:trigger, trigger["id"])
+        if trigger == existing_trigger
+          changes = trigger_changes(nil, nil)
+          checklist_entry(:ok, description, link:, action: reuse_action(changes), changes:)
+        else
+          other_trigger_entry(trigger, link)
+        end
+      end
+    end
+    checklist_heading("700 trigger", entries)
+  end
+
+  # what to resolve by hand in Triage (ResponsibleSubjects::Checklist::Fix): the municipality's other active 700
+  # triggers, the activation leaves them as they are
+  def triage_setup_fixes
+    other_trigger_fixes
+  end
+
+  # the attributes of the existing group that differ from those of a new one, the activation sets them
+  def group_update
+    return {} unless triage_group
+
+    { email_address_id: triage_email_address&.dig("id"), **ZammadApiClient::GROUP_ATTRIBUTES }
+      .reject { |attribute, value| value.nil? || triage_group.public_send(attribute) == value }
+  end
+
+  def group_changes
+    group_update.map do |attribute, value|
+      if attribute == :email_address_id
+        Change.new("email address", "id #{triage_group.email_address_id || "none"}", "#{GROUP_EMAIL_ADDRESS} (id #{value})")
+      else
+        Change.new(GROUP_ATTRIBUTE_NAMES.fetch(attribute), triage_group.public_send(attribute), value)
+      end
+    end
+  end
+
+  # the Portal Tech Account role, which the portal's API token has, needs full access to an existing group too
+  def role_access_changes
+    return [] if triage_group.nil? || portal_tech_account_role.nil? || role_has_group?
+
+    [ Change.new("access of role #{PORTAL_TECH_ACCOUNT_ROLE}", portal_tech_account_role.dig("group_ids", triage_group.id.to_s), "full") ]
+  end
+
+  def role_has_group?
+    Array(portal_tech_account_role&.dig("group_ids", triage_group.id.to_s)).include?("full")
+  end
+
+  def agent_has_group?
+    Array(agent_group_access).include?("full")
+  end
+
+  def agent_group_access
+    agent.groups.to_h.transform_keys(&:to_s)[name]
+  end
+
+  # the existing 700 trigger the activation reuses: the one named trigger_name, otherwise the first of the municipality
+  def existing_trigger
+    triggers_for_municipality.find { _1["name"] == trigger_name } || triggers_for_municipality.first
+  end
+
+  # the municipality's 700 triggers other than the reused one, e.g. of another agent
+  def other_triggers
+    triggers_for_municipality - [ existing_trigger ].compact
+  end
+
+  # an active one still assigns the municipality's tickets, a warning to resolve by hand, the activation leaves it as
+  # it is, an inactive one is only listed
+  def other_trigger_entry(trigger, link)
+    owner = trigger_action_label("ticket.owner_id", trigger.dig("perform", "ticket.owner_id"))
+    description = [ "#{trigger["name"]} (#{trigger["id"]})", (trigger["active"] ? "active" : "inactive"), ("owner #{owner}" if owner) ].compact.join(", ")
+    if trigger["active"]
+      checklist_entry(:fix, description, link:, action: "another 700 trigger of #{name}, the activation leaves it as it is",
+        fixes: other_trigger_fixes.select { _1.link == link })
+    else
+      checklist_entry(:left, description, link:, action: "another 700 trigger of #{name}, inactive, left as it is")
+    end
+  end
+
+  def other_trigger_fixes
+    other_triggers.select { _1["active"] }.map do
+      Fix.new("700 trigger #{_1["name"].inspect} (#{_1["id"]})", triage_link(:trigger, _1["id"]),
+        Step.new("still assigns tickets from #{name}, resolve it (delete or deactivate it), trigger #{existing_trigger["id"]} is the one the activation sets up"))
+    end
+  end
+
+  # what differs in the existing 700 trigger from the one the activation would create, it sets it as it would create
+  # it. responsible_subject_id and group_id: the ones the trigger points to, nil before they exist, the existing
+  # responsible subject's (MunicipalitySetup) and group's then
+  def trigger_changes(responsible_subject_id, group_id)
+    return [] if existing_trigger.nil? || agent.nil?
+
+    responsible_subject_id ||= existing_responsible_subject&.id || "the new responsible subject"
+    group_id ||= triage_group&.id || "the new group"
+    expected = trigger_attributes(group_id, responsible_subject_id).deep_stringify_keys
+
+    changes = []
+    changes << Change.new("active", existing_trigger["active"], true) unless existing_trigger["active"]
+    changes << Change.new("name", existing_trigger["name"], trigger_name) if existing_trigger["name"] != trigger_name
+    changes.concat(trigger_condition_changes(expected["condition"]))
+    expected["perform"].each do |key, value|
+      current = existing_trigger.dig("perform", key)
+      changes << Change.new("action: #{TRIGGER_ACTIONS.fetch(key, key)}", trigger_action_label(key, current), trigger_action_label(key, value)) if current != value
+    end
+    %w[disable_notification activator execution_condition_mode].each do |key|
+      changes << Change.new(key, existing_trigger[key], expected[key]) if existing_trigger[key] != expected[key]
+    end
+    changes
+  end
+
+  # only the responsible subject when that is all that differs, otherwise the whole conditions
+  def trigger_condition_changes(expected)
+    current = existing_trigger["condition"]
+    return [] if current == expected
+
+    current_responsible_subject = trigger_condition_responsible_subject(current)
+    if current_responsible_subject && trigger_attributes(0, current_responsible_subject["value"]).deep_stringify_keys["condition"] == current
+      [ Change.new("condition: responsible subject is", responsible_subject_label(current_responsible_subject),
+        responsible_subject_label(trigger_condition_responsible_subject(expected))) ]
+    else
+      [ Change.new("conditions", describe_trigger_condition(current), describe_trigger_condition(expected)) ]
+    end
+  end
+
+  # "(ticket.action is create AND ticket.address_municipality is Nižná) OR (…)", of the nested expert mode condition
+  # and of the flat one of older triggers ({ "ticket.address_municipality" => { "operator" => "is", … } })
+  def describe_trigger_condition(condition)
+    condition = condition.deep_stringify_keys if condition.is_a?(Hash)
+    return condition.to_json unless condition.is_a?(Hash)
+
+    if condition.key?("conditions")
+      condition["conditions"].map do |nested|
+        described = describe_trigger_condition(nested)
+        nested.is_a?(Hash) && Array(nested["conditions"]).many? ? "(#{described})" : described
+      end.join(" #{condition["operator"]} ")
+    elsif condition.key?("name")
+      [ condition["name"], condition["operator"], describe_trigger_condition_value(condition["value"]) ].compact_blank.join(" ")
+    else
+      condition.map { |name, nested| [ name, nested["operator"], describe_trigger_condition_value(nested["value"]) ].compact_blank.join(" ") }.join(" AND ")
+    end
+  end
+
+  def describe_trigger_condition_value(value)
+    Array(value).map { _1.is_a?(Hash) ? responsible_subject_label(_1) : _1.to_s }.join(", ")
+  end
+
+  # { "label" => "Nižná", "value" => 30 } of the condition "ticket.responsible_subject is", nil when it has none
+  def trigger_condition_responsible_subject(condition)
+    return unless condition.is_a?(Hash)
+    return condition["conditions"].lazy.filter_map { trigger_condition_responsible_subject(_1) }.first if condition.key?("conditions")
+
+    Array(condition["value"]).first if condition["name"] == "ticket.responsible_subject" && condition["operator"] == "is"
+  end
+
+  def trigger_action_label(key, action)
+    return if action.nil?
+
+    case key
+    when "ticket.group_id" then action["value"] == triage_group&.id ? "#{name} (#{action["value"]})" : action["value"]
+    when "ticket.owner_id" then action["value"] == agent.id ? "#{agent_name} (#{agent.id})" : action["value"]
+    when "ticket.responsible_subject" then responsible_subject_label(action["value"])
+    else action.to_json
+    end
+  end
+
+  # "Nižná (30)" of { "label" => "Nižná", "value" => 30 }, the value alone when it is not an id yet
+  def responsible_subject_label(value)
+    return value.to_json unless value.is_a?(Hash)
+
+    value["value"].is_a?(Integer) ? "#{value["label"]} (#{value["value"]})" : value["value"].to_s
+  end
+
+  def triage_email_address
+    @triage_email_address = @client.find_email_address(GROUP_EMAIL_ADDRESS) unless defined?(@triage_email_address)
+    @triage_email_address
+  end
+
+  def portal_tech_account_role
+    @portal_tech_account_role = @client.find_role_by_name(PORTAL_TECH_ACCOUNT_ROLE) unless defined?(@portal_tech_account_role)
+    @portal_tech_account_role
   end
 
   def triage_group
@@ -72,17 +300,11 @@ module ResponsibleSubjects::TriageSetup
     end
   end
 
-  # for a municipality with no Triage setup yet
+  # for a municipality activated now, an existing group and 700 trigger are reused, see reuse_or_create_group!
   def new_triage_setup_errors
     errors = []
-    errors << "Triage email address #{GROUP_EMAIL_ADDRESS} does not exist" unless @client.find_email_address(GROUP_EMAIL_ADDRESS)
-    errors << "Triage role #{PORTAL_TECH_ACCOUNT_ROLE} does not exist" unless @client.find_role_by_name(PORTAL_TECH_ACCOUNT_ROLE)
-    return errors if name.blank?
-
-    errors << "Triage group #{name} already exists" if triage_group
-    triggers_for_municipality.each do |trigger|
-      errors << "Triage trigger #{trigger["name"].inspect} (#{trigger["id"]}) already exists"
-    end
+    errors << "Triage email address #{GROUP_EMAIL_ADDRESS} does not exist" unless triage_email_address
+    errors << "Triage role #{PORTAL_TECH_ACCOUNT_ROLE} does not exist" unless portal_tech_account_role
     errors
   end
 
@@ -99,6 +321,27 @@ module ResponsibleSubjects::TriageSetup
     @log.call("Triage: responsible subject user #{responsible_subject.external_id}")
   end
 
+  # the existing group's id, set as the activation would create it, or the new one's
+  def reuse_or_create_group!
+    return create_group! unless triage_group
+
+    if group_update.any?
+      @client.update_group!(triage_group.id, group_update)
+      @log.call("Triage: existing group #{triage_group.id} reused, #{group_changes.join(", ")}")
+    else
+      @log.call("Triage: existing group #{triage_group.id} reused")
+    end
+    unless role_has_group?
+      @client.add_group_to_role!(PORTAL_TECH_ACCOUNT_ROLE, triage_group.id)
+      @log.call("Triage: group #{triage_group.id} accessible to role #{PORTAL_TECH_ACCOUNT_ROLE}")
+    end
+    unless agent_has_group?
+      @client.add_user_to_group(agent.id, name)
+      @log.call("Triage: agent #{agent_name} added to the group")
+    end
+    triage_group.id
+  end
+
   def create_group!
     group_id = @client.create_group!(name, email_address_id: @client.find_email_address(GROUP_EMAIL_ADDRESS)["id"])
     @client.add_group_to_role!(PORTAL_TECH_ACCOUNT_ROLE, group_id)
@@ -110,12 +353,25 @@ module ResponsibleSubjects::TriageSetup
     group_id
   end
 
+  # the existing trigger set as the activation would create it, or a new one
+  def reuse_or_create_trigger!(group_id, responsible_subject)
+    return create_trigger!(group_id, responsible_subject) unless existing_trigger
+
+    changes = trigger_changes(responsible_subject.id, group_id)
+    if changes.any?
+      @client.update_trigger!(existing_trigger["id"], trigger_attributes(group_id, responsible_subject.id))
+      @log.call("Triage: existing trigger #{existing_trigger["id"]} reused, changed #{changes.map(&:attribute).join(", ")}")
+    else
+      @log.call("Triage: existing trigger #{existing_trigger["id"]} reused")
+    end
+  end
+
   def create_trigger!(group_id, responsible_subject)
-    @client.create_trigger!(trigger_attributes(group_id, responsible_subject))
+    @client.create_trigger!(trigger_attributes(group_id, responsible_subject.id))
     @log.call("Triage: trigger #{trigger_name}")
   end
 
-  def trigger_attributes(group_id, responsible_subject)
+  def trigger_attributes(group_id, responsible_subject_id)
     {
       name: trigger_name,
       # Zammad expert mode: a new ticket from the municipality, or a ticket whose responsible subject was changed to it
@@ -135,7 +391,7 @@ module ResponsibleSubjects::TriageSetup
             "operator" => "AND",
             "conditions" => [
               { "name" => "ticket.responsible_subject", "operator" => "has changed", "value" => [] },
-              { "name" => "ticket.responsible_subject", "operator" => "is", "value" => [ { "label" => name, "value" => responsible_subject.id } ] }
+              { "name" => "ticket.responsible_subject", "operator" => "is", "value" => [ { "label" => name, "value" => responsible_subject_id } ] }
             ]
           }
         ]
@@ -143,7 +399,7 @@ module ResponsibleSubjects::TriageSetup
       perform: {
         "ticket.group_id" => { "value" => group_id },
         "ticket.owner_id" => { "pre_condition" => "specific", "value" => agent.id },
-        "ticket.responsible_subject" => { "value" => { "value" => responsible_subject.id, "label" => name } }
+        "ticket.responsible_subject" => { "value" => { "value" => responsible_subject_id, "label" => name } }
       },
       disable_notification: true,
       note: "#{TRIGGER_NAME_PREFIX} #{name}",
