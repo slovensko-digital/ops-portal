@@ -28,16 +28,16 @@ flowchart TD
   B --> C[Triage: group NAME, email podnety@triaz…,<br/>group added to Portal Tech Account,<br/>or the existing one set like a new one]
   C --> D[Triage: organization NAME,<br/>or the existing one set like a new one]
   D --> E[Triage: volunteer gets group NAME]
-  E --> F[Triage: trigger 700 - Priradenie podnetu skupine NAME Agent<br/>new ticket with address_municipality NAME,<br/>or RS changed to RS NAME → group, owner, RS,<br/>or the existing one set like a new one]
+  E --> F[Triage: trigger 700 - Priradenie podnetu skupine NAME Agent<br/>new ticket with address_municipality NAME::city part or NAME,<br/>or RS changed to RS NAME → group, owner, RS,<br/>or the existing one set like a new one]
   F --> G[Triage: users. First = Externý zodpovedný subjekt, others Customer,<br/>org NAME → UpdatePortalUserFromTriageJob → portal User::ResponsibleSubject]
-  G --> H[Portal tx: municipality active, not archived + RS active]
+  G --> H[Portal tx: municipality and its city parts active, not archived + RS active]
 ```
 
 What it refuses, and why:
 
-- **An active municipality**, one with city parts, and several municipalities
-  named NAME in DISTRICT (names repeat across Slovakia, DISTRICT tells them
-  apart, see below).
+- **An active municipality**, one whose city parts have their own RS
+  (Bratislava, Košice), and several municipalities named NAME in DISTRICT
+  (names repeat across Slovakia, DISTRICT tells them apart, see below).
 - **An existing RS named differently than the municipality**, e.g. "Obec
   Nižná" of Nižná. Triage finds the organization and its users by the RS's
   name (`UpdatePortalUserFromTriageJob` links a user to the RS named like its
@@ -47,8 +47,7 @@ What it refuses, and why:
 - An existing municipality with several `Mesto` RS (not of a city part), an
   active RS or one with a Triage user (`external_id`).
 - **An RS named NAME of another type than `Mesto`**, of the municipality or
-  not. Only municipalities without city parts are supported, their RS is a
-  `Mesto`.
+  not. The municipality's RS is a `Mesto`.
 - Another RS with the same `subject_name`, emails already used by an RS user
   or existing in Triage, unless they are members of the reused organization.
 
@@ -65,8 +64,9 @@ each with its link, what is there now and what the activation changes
   full access of the Portal Tech Account role and of the agent,
 - 700 trigger: the one named like the trigger the task would create, otherwise
   the first with the municipality in its condition, set like a new one: active,
-  name, conditions (only the RS when that is all that differs, otherwise the
-  whole conditions now and after), actions (group, owner = agent, RS),
+  name, conditions (only the RS and the municipalities, e.g. the missing city
+  parts, when that is all that differs, otherwise the whole conditions now and
+  after), actions (group, owner = agent, RS),
   `disable_notification`, `activator`, `execution_condition_mode`,
 - organization: active, not shared, no domain assignment, not VIP
   (`ZammadApiClient::ORGANIZATION_ATTRIBUTES`). Members that are among USERS are
@@ -90,14 +90,34 @@ The municipality named NAME in DISTRICT (case-insensitive, `nižná` finds
 Nižná, the task then asks for its exact name, which Triage gets) is reused
 when it exists and is not active. On production these are the archived ones, there are no inactive
 ones that are not archived. Locally the dev seeds leave Banská Bystrica,
-Trnava, Nitra, Malacky and Pezinok inactive with their RS, and archive Zázrivá,
-Svätý Jur, Liptovská Teplička, Jarok and Nižná like production does, with old
+Trenčín (both with city parts), Trnava, Nitra, Malacky and Pezinok inactive with their RS, and archive Zázrivá,
+Svätý Jur, Liptovská Teplička, Jarok, Nižná and Žilina (with its city parts) like production does, with old
 issues not in Triage, one case each (`db/seeds/archived_municipalities.rb`). Its RS of type
 `Mesto` (of the municipality as a whole, not of a city part) is reused too, or
 created when it has none. Its RS of other types (`Iný subjekt`, e.g. the city
 police) are listed in the plan and left as they are. `DISTRICT` is required, `BOUNDARY_ID` defaults to the municipality's
 own. Step A links the boundary, sets the RS email to the first of USERS and
 `pro` false; step H also sets `archived` false. The rest is the same.
+
+### Municipality with city parts
+
+Banská Bystrica and Trenčín have city parts (`MunicipalityDistrict`), but one
+RS covers them all, so they are activated, upgraded and downgraded as a whole
+like any other municipality. The checklist lists the city parts, step H
+activates them with the municipality (`active` true, `archived` false). The
+portal sends Triage a ticket's municipality as `Mesto::Časť` when the issue has
+a city part (`ZammadApiClient#build_ticket_municipality`), so the 700 trigger
+matches each city part, then the municipality itself:
+
+```
+"ticket.address_municipality" => { "operator" => "is", "value" => [
+  "Trenčín::Trenčín - Juh", "Trenčín::Trenčín - Sever", "Trenčín::Trenčín - Stred", "Trenčín::Trenčín - Západ", "Trenčín"
+] }
+```
+
+A city part added after the activation is not in the trigger, add it by hand.
+A municipality whose city parts have their own RS (`Mestská časť`, Bratislava's
+`MÚ Staré Mesto`) is refused, the checklist marks those city parts ✗.
 
 Before changing anything the task prints a checklist, even when something
 stops it (`ResponsibleSubjects::Checklist`). The verdict comes first (`✗ cannot
@@ -218,8 +238,8 @@ What it doesn't handle:
   inactive municipality, and Triage has a partial setup. A re-run fails
   validation on the already-created group or organization. The cleanup is
   manual.
-- City parts (`Mesto::Časť`). The 700 condition is an exact match on the
-  municipality name.
+- City parts with their own RS (Bratislava, Košice), see
+  [Municipality with city parts](#municipality-with-city-parts).
 - PRO setup, see [`activate_pro`](#pro-municipality-responsible_subjectsactivate_pro) and
   [`upgrade_to_pro`](#basic-to-pro-responsible_subjectsupgrade_to_pro).
 
@@ -325,6 +345,9 @@ only these tasks make one PRO.
 
 Their 700 triggers and tickets go to other volunteers with the Triage rake tasks
 [`ops:owner_handover`](https://github.com/slovensko-digital/ops-triage-zammad/blob/main/zammad/lib/tasks/ops/owner_handover.rake).
+Locally, Triage has volunteers without municipalities to hand them over to:
+`jana.zelena@example.org`, `marek.kovac@example.org` and
+`eva.horvathova@example.org` (`dev/setup_users.rb` in ops-triage-zammad).
 
 ## Portal login
 

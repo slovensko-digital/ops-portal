@@ -318,16 +318,17 @@ After `bin/activate-seeded-municipalities`:
 
 | Municipality | Responsible subject | In Triage |
 |---|---|---|
-| Banská Bystrica, Nitra, Pezinok | BASIC | group and 700 trigger of the volunteer `dobrovolnik@example.org`, organization with `podatelna@<municipality>.example.com` and `jan.novak@<municipality>.example.com` |
+| Banská Bystrica, Trenčín, Nitra, Pezinok | BASIC, Banská Bystrica and Trenčín as a whole with their city parts | group and 700 trigger of the volunteer `dobrovolnik@example.org` (the trigger of Banská Bystrica and Trenčín also matches their city parts), organization with `podatelna@<municipality>.example.com` and `jan.novak@<municipality>.example.com` |
 | Malacky | PRO when its Backoffice runs, otherwise BASIC | group and 700 trigger, no organization when PRO |
 | Trnava | PRO with `--backoffices=malacky,trnava` (activated BASIC, then upgraded), otherwise BASIC | group and 700 trigger, no organization when PRO |
-| Bratislava and its city parts | BASIC, seeded active | nothing, `activate_basic` doesn't support city parts yet |
-| Zázrivá, Svätý Jur, Liptovská Teplička, Jarok, Nižná (Trnavský kraj) | archived and inactive like on production, with old issues not in Triage (all Archivovaný, before and since 2020), activate them by hand: `bin/rails responsible_subjects:activate_basic NAME=… DISTRICT=… USERS=… TRIAGE_ZAMMAD_AGENT_EMAIL=dobrovolnik@example.org` | nothing |
+| Bratislava and its city parts | BASIC, seeded active | nothing, `activate_basic` doesn't support city parts with their own responsible subjects yet |
+| Zázrivá, Svätý Jur, Liptovská Teplička, Jarok, Nižná (Trnavský kraj), Žilina with its city parts | archived and inactive like on production, with old issues not in Triage (all Archivovaný, before and since 2020), activate them by hand: `bin/rails responsible_subjects:activate_basic NAME=… DISTRICT=… USERS=… TRIAGE_ZAMMAD_AGENT_EMAIL=dobrovolnik@example.org` | nothing |
 
 The archived municipalities are the cases of activating an existing one (`db/seeds/archived_municipalities.rb`):
 Zázrivá is reused with its RS, Svätý Jur also has its city police, which is left as it is, Liptovská Teplička has no
 RS and gets one, Jarok's RS is named `Obec Jarok` and is refused until renamed, and `NAME=Nižná DISTRICT="Žilinský
-kraj"` with the Tvrdošín boundary asks to confirm creating a new Nižná next to the archived one. A database seeded
+kraj"` with the Tvrdošín boundary asks to confirm creating a new Nižná next to the archived one. Žilina is activated
+as a whole with its archived city parts, its 700 trigger matches each of them. A database seeded
 before they were added gets them by `bin/rails runner 'load "db/seeds/archived_municipalities.rb"'` and
 `bin/rails municipality_boundaries:match_municipalities_by_location`.
 
