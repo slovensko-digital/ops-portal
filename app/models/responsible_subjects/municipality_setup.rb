@@ -5,9 +5,11 @@
 # ones, locally the ones the dev seeds leave inactive), with its responsible subject when it has one, whatever is
 # missing is created. DISTRICT is required, names repeat across Slovakia. BOUNDARY_ID defaults to the existing
 # municipality's own. Its responsible subject is
-# the one of type Mesto, only municipalities without city parts are supported; others of the municipality (Iný subjekt,
-# e.g. its city police) are left as they are. It has to be named NAME too: Triage finds the organization and its users
-# by the responsible subject's name, and the group and the 700 trigger by the municipality's.
+# the one of type Mesto; others of the municipality (Iný subjekt, e.g. its city police) are left as they are. It has to
+# be named NAME too: Triage finds the organization and its users by the responsible subject's name, and the group and
+# the 700 trigger by the municipality's. A municipality with city parts (Banská Bystrica, Trenčín) is supported when its
+# responsible subject covers them all: the activation activates them with it and the 700 trigger matches their tickets
+# too. One whose city parts have their own responsible subjects (Bratislava, Košice) is not.
 #
 # portal_headings list the municipality, those of the same name in other districts, the boundary, the responsible
 # subjects and the issues, existing or new, with what the activation changes (see ResponsibleSubjects::Checklist), the
@@ -56,6 +58,11 @@ module ResponsibleSubjects::MunicipalitySetup
     existing_responsible_subjects.first if existing_responsible_subjects.one?
   end
 
+  # the city parts of the existing municipality, covered by its responsible subject, a new municipality has none
+  def city_parts
+    @city_parts ||= existing_municipality ? existing_municipality.municipality_districts.alphabetical.to_a : []
+  end
+
   # municipalities named NAME in other districts (kraje) than DISTRICT, which the activation doesn't touch
   def municipalities_in_other_districts
     @municipalities_in_other_districts ||= if name.blank? || district.nil?
@@ -76,6 +83,7 @@ module ResponsibleSubjects::MunicipalitySetup
   def portal_headings(responsible_subject_attributes)
     [
       municipality_heading,
+      city_parts_heading,
       other_municipalities_heading,
       boundary_heading,
       responsible_subject_heading(responsible_subject_attributes),
@@ -103,6 +111,23 @@ module ResponsibleSubjects::MunicipalitySetup
       ])
     end
     checklist_heading("municipality", entries, plural: "municipalities named #{name} in #{district&.name}")
+  end
+
+  # the city parts the responsible subject covers, activated with the municipality, the 700 trigger matches their tickets
+  def city_parts_heading
+    checklist_heading("city part", city_parts.map do |city_part|
+      responsible_subjects = city_part_responsible_subjects.select { _1.municipality_district_id == city_part.id }
+      description = [
+        "#{city_part.name} (#{city_part.id})",
+        *responsible_subjects.map { "responsible subject #{describe_responsible_subject(_1)}" }
+      ].join(", ")
+      if responsible_subjects.any?
+        checklist_entry(:stop, description, action: "has its own responsible subject, this task activates only city parts covered by #{name}")
+      else
+        checklist_entry(:ok, description, action: "covered by #{name}, its tickets (#{name}::#{city_part.name}) go to the 700 trigger",
+          changes: attribute_changes(city_part, active: true, archived: false))
+      end
+    end)
   end
 
   # those named NAME in other districts, without DISTRICT all of them to pick it from
@@ -256,11 +281,20 @@ module ResponsibleSubjects::MunicipalitySetup
     end
   end
 
-  # its responsible subjects of other types or of its city parts, which the activation doesn't touch
+  # its responsible subjects of other types, which the activation doesn't touch, those of its city parts stop it
   def other_responsible_subjects
     return [] unless existing_municipality
 
-    municipality_responsible_subjects.where.not(id: existing_responsible_subjects.map(&:id)).order(:id).to_a
+    municipality_responsible_subjects.where.not(id: existing_responsible_subjects.map(&:id)).order(:id).to_a - city_part_responsible_subjects
+  end
+
+  # the responsible subjects of its city parts (Bratislava's MÚ Staré Mesto), the municipality is not covered by one
+  def city_part_responsible_subjects
+    @city_part_responsible_subjects ||= if city_parts.any?
+      ResponsibleSubject.where(municipality_district: city_parts).order(:id).to_a
+    else
+      []
+    end
   end
 
   # responsible subjects named NAME other than the one activated, Triage would not tell them apart
@@ -333,8 +367,10 @@ module ResponsibleSubjects::MunicipalitySetup
                 "#{name.inspect}, pass NAME=#{existing_municipality.name.inspect}, Triage gets its exact name"
     end
     errors << "Municipality #{name} (#{existing_municipality.id}) is already active" if existing_municipality.active?
-    if existing_municipality.has_municipality_districts?
-      errors << "Municipality #{name} (#{existing_municipality.id}) has city parts, which this task does not support"
+    if city_part_responsible_subjects.any?
+      errors << "Municipality #{name} (#{existing_municipality.id}) has city parts with their own responsible subjects " \
+                "(#{city_part_responsible_subjects.map(&:subject_name).join(", ")}), this task activates only a municipality " \
+                "whose responsible subject covers all its city parts"
     end
     errors
   end
@@ -458,9 +494,10 @@ module ResponsibleSubjects::MunicipalitySetup
     Municipality.create!(name: name, district: district, latitude: latitude, longitude: longitude, active: false)
   end
 
-  # an archived municipality is not archived any more
+  # an archived municipality is not archived any more, nor are its city parts
   def activate_portal_records!(municipality, responsible_subject)
     municipality.update!(active: true, archived: false)
+    municipality.municipality_districts.update_all(active: true, archived: false, updated_at: Time.current)
     responsible_subject.update!(active: true)
   end
 

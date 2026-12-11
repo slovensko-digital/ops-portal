@@ -87,6 +87,8 @@ namespace :responsible_subjects do
   ACTIVATE_BASIC_HELP = <<~HELP.freeze
     Activates a municipality as a BASIC (pro: false) responsible subject in the portal and in Triage. An existing
     municipality that is not active (archived on production) is reused, with its responsible subject of type Mesto.
+    A municipality with city parts (Banská Bystrica, Trenčín) is activated as a whole: its responsible subject covers
+    them all, the city parts are activated with it and the 700 trigger matches their tickets too.
 
     Usage:
       bin/rails responsible_subjects:activate_basic \\
@@ -124,7 +126,8 @@ namespace :responsible_subjects do
 
     First validates everything and stops without changing anything when:
       - the boundary does not exist, is a district or already belongs to another municipality,
-      - several municipalities named NAME are in DISTRICT, the municipality is active or has city parts,
+      - several municipalities named NAME are in DISTRICT, the municipality is active or has city parts with their
+        own responsible subjects (Bratislava, Košice),
       - the existing municipality has several responsible subjects of type Mesto, or one that is active, has a Triage
         user or is named differently than NAME (Triage finds the organization by the responsible subject's name and
         the group and the trigger by the municipality's), another responsible subject, of any type, is named NAME.
@@ -137,8 +140,8 @@ namespace :responsible_subjects do
 
     It prints a checklist even when something stops it: the verdict first (✗ cannot be activated, ⚠ ready, then
     change things by hand in Triage, ✓ ready), then every record it touches in the portal and in Triage under a
-    heading of its kind (municipality, boundary, responsible subject, issues not in Triage, group, agent, 700 trigger,
-    organization, users), whether it is new (+), reused (✓), left as it is (·), to check or change by hand (⚠) or
+    heading of its kind (municipality, city parts, boundary, responsible subject, issues not in Triage, group, agent,
+    700 trigger, organization, users), whether it is new (+), reused (✓), left as it is (·), to check or change by hand (⚠) or
     stops the activation (✗), what the activation does with it, the attributes it changes (old → new, the values of
     a new record), those to change by hand in Triage (⚠ by hand) and a link to the record in the portal or Triage of
     the environment. It ends with the problems that stop the activation and what to change by hand in Triage after it.
@@ -167,14 +170,14 @@ namespace :responsible_subjects do
               group NAME for the agent, sending from podnety@triaz.odkazprestarostu.sk and accessible to the
               Portal Tech Account role, the agent gets full access to it,
               trigger "700 - Priradenie podnetu skupine NAME <agent>" assigning new portal tickets from NAME
-              to the group, the agent and the responsible subject,
+              and its city parts (NAME::<city part>) to the group, the agent and the responsible subject,
               organization NAME with a user for the first of USERS with role Externý zodpovedný subjekt
               (Triage notifies the organization's users with this role) and for each of the other USERS
               with role Customer
               (meno.priezvisko@... is Meno Priezvisko, otherwise the first name is the part before @ and the
               last name is NAME)
-      Portal  a responsible subject user for every one of USERS, then activates the municipality (no longer
-              archived) and the responsible subject
+      Portal  a responsible subject user for every one of USERS, then activates the municipality and its city
+              parts (no longer archived) and the responsible subject
 
     Triage changes cannot be rolled back. When a step fails, the steps printed before it are done and have to be
     finished or removed by hand.

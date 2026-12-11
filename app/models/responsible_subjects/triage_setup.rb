@@ -1,14 +1,17 @@
 # The Triage setup of a municipality shared by BasicActivation, ProActivation, ProUpgrade and ProDowngrade: the responsible subject user, the
 # group of the agent (volunteer) who reviews the municipality's tickets, and the 700 trigger assigning new portal
 # tickets from the municipality, and tickets moved to the responsible subject later, to the group, the agent and the
-# responsible subject. So the same agent always handles the responsible subject's tickets.
+# responsible subject. So the same agent always handles the responsible subject's tickets. A municipality with city parts
+# (Banská Bystrica, Trenčín) is covered as a whole: the trigger matches the tickets of each of its city parts too,
+# see trigger_municipality_values.
 #
 # An activation reuses the group and the 700 trigger a municipality activated before left in Triage, groups can't be
 # deleted in Triage: it sets them as it would create them (group_update, trigger_changes), gives the agent and the
 # Portal Tech Account role access to the group. The municipality's other active 700 triggers (e.g. of another agent)
 # still assign its tickets, they are a warning to resolve by hand, triage_setup_fixes lists them.
 #
-# Expects name, triage_agent_email and @client (ZammadApiClient with an admin token).
+# Expects name, triage_agent_email and @client (ZammadApiClient with an admin token), and city_parts (the municipality's
+# MunicipalityDistricts) when it creates or sets up the trigger.
 module ResponsibleSubjects::TriageSetup
   include ResponsibleSubjects::Checklist
 
@@ -36,6 +39,12 @@ module ResponsibleSubjects::TriageSetup
 
   def trigger_name
     "#{TRIGGER_NAME_PREFIX} #{name} #{agent_name}"
+  end
+
+  # the ticket.address_municipality of the municipality's tickets the 700 trigger matches: of each city part
+  # ("Trenčín::Trenčín - Juh", see ZammadApiClient#build_ticket_municipality), then of the municipality itself
+  def trigger_municipality_values
+    [ *city_parts.map { "#{name}::#{_1.name}" }, name ]
   end
 
   private
@@ -213,18 +222,28 @@ module ResponsibleSubjects::TriageSetup
     changes
   end
 
-  # only the responsible subject when that is all that differs, otherwise the whole conditions
+  # only the responsible subject and the municipalities (e.g. without the city parts) when that is all that differs,
+  # otherwise the whole conditions
   def trigger_condition_changes(expected)
     current = existing_trigger["condition"]
     return [] if current == expected
 
     current_responsible_subject = trigger_condition_responsible_subject(current)
-    if current_responsible_subject && trigger_attributes(0, current_responsible_subject["value"]).deep_stringify_keys["condition"] == current
-      [ Change.new("condition: responsible subject is", responsible_subject_label(current_responsible_subject),
-        responsible_subject_label(trigger_condition_responsible_subject(expected))) ]
-    else
-      [ Change.new("conditions", describe_trigger_condition(current), describe_trigger_condition(expected)) ]
+    current_municipalities = municipality_condition_values(current)
+    same_but_values = current_responsible_subject &&
+      trigger_condition(current_responsible_subject["value"], current_municipalities).deep_stringify_keys == current
+    return [ Change.new("conditions", describe_trigger_condition(current), describe_trigger_condition(expected)) ] unless same_but_values
+
+    changes = []
+    expected_responsible_subject = trigger_condition_responsible_subject(expected)
+    if current_responsible_subject != expected_responsible_subject
+      changes << Change.new("condition: responsible subject is", responsible_subject_label(current_responsible_subject),
+        responsible_subject_label(expected_responsible_subject))
     end
+    if current_municipalities != trigger_municipality_values
+      changes << Change.new("condition: address municipality is", current_municipalities.join(", "), trigger_municipality_values.join(", "))
+    end
+    changes
   end
 
   # "(ticket.action is create AND ticket.address_municipality is Nižná) OR (…)", of the nested expert mode condition
@@ -374,28 +393,7 @@ module ResponsibleSubjects::TriageSetup
   def trigger_attributes(group_id, responsible_subject_id)
     {
       name: trigger_name,
-      # Zammad expert mode: a new ticket from the municipality, or a ticket whose responsible subject was changed to it
-      condition: {
-        "operator" => "OR",
-        "conditions" => [
-          {
-            "operator" => "AND",
-            "conditions" => [
-              # Zammad matches the action only as a string, the trigger never fires with [ "create" ]
-              { "name" => "ticket.action", "operator" => "is", "value" => "create" },
-              { "name" => "ticket.process_type", "operator" => "is", "value" => [ "portal_issue_verification", "portal_issue_triage" ] },
-              { "name" => "ticket.address_municipality", "operator" => "is", "value" => [ name ] }
-            ]
-          },
-          {
-            "operator" => "AND",
-            "conditions" => [
-              { "name" => "ticket.responsible_subject", "operator" => "has changed", "value" => [] },
-              { "name" => "ticket.responsible_subject", "operator" => "is", "value" => [ { "label" => name, "value" => responsible_subject_id } ] }
-            ]
-          }
-        ]
-      },
+      condition: trigger_condition(responsible_subject_id, trigger_municipality_values),
       perform: {
         "ticket.group_id" => { "value" => group_id },
         "ticket.owner_id" => { "pre_condition" => "specific", "value" => agent.id },
@@ -406,6 +404,32 @@ module ResponsibleSubjects::TriageSetup
       activator: "action",
       execution_condition_mode: "selective",
       active: true
+    }
+  end
+
+  # Zammad expert mode: a new ticket from the municipality (municipalities: trigger_municipality_values), or a ticket
+  # whose responsible subject was changed to it
+  def trigger_condition(responsible_subject_id, municipalities)
+    {
+      "operator" => "OR",
+      "conditions" => [
+        {
+          "operator" => "AND",
+          "conditions" => [
+            # Zammad matches the action only as a string, the trigger never fires with [ "create" ]
+            { "name" => "ticket.action", "operator" => "is", "value" => "create" },
+            { "name" => "ticket.process_type", "operator" => "is", "value" => [ "portal_issue_verification", "portal_issue_triage" ] },
+            { "name" => "ticket.address_municipality", "operator" => "is", "value" => municipalities }
+          ]
+        },
+        {
+          "operator" => "AND",
+          "conditions" => [
+            { "name" => "ticket.responsible_subject", "operator" => "has changed", "value" => [] },
+            { "name" => "ticket.responsible_subject", "operator" => "is", "value" => [ { "label" => name, "value" => responsible_subject_id } ] }
+          ]
+        }
+      ]
     }
   end
 
