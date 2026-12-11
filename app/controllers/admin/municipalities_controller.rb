@@ -4,6 +4,7 @@ class Admin::MunicipalitiesController < ApplicationController
   def index
     @filter = Municipality::AdminFilter.new(**filter_params)
     @municipalities = @filter.municipalities.page(params[:page]).per(50)
+    @districts = District.order(Arel.sql("name COLLATE unicode")).pluck(:name, :id)
   end
 
   def show
@@ -14,6 +15,6 @@ class Admin::MunicipalitiesController < ApplicationController
   private
 
   def filter_params
-    params.slice(:query, :state).permit(:query, :state).to_h.symbolize_keys
+    params.slice(:query, :district_id, :state).permit(:query, :district_id, :state).to_h.symbolize_keys
   end
 end

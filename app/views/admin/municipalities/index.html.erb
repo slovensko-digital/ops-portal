@@ -12,6 +12,10 @@
         <%= form.search_field :query, value: @filter.query, data: { controller: "autofocus", autofocus_target: "input", action: "auto-submit#submit" } %>
       </label>
       <label>
+        Kraj
+        <%= form.select :district_id, @districts, { include_blank: "Všetky", selected: @filter.district_id }, data: { action: "auto-submit#submit" } %>
+      </label>
+      <label>
         Stav
         <%= form.select :state, Admin::MunicipalitiesHelper::ADMIN_MUNICIPALITY_STATES.invert, { include_blank: "Všetky", selected: @filter.state }, data: { action: "auto-submit#submit" } %>
       </label>

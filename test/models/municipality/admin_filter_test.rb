@@ -4,7 +4,7 @@ class Municipality::AdminFilterTest < ActiveSupport::TestCase
   test "keeps all municipalities when nothing is filtered and ignores unknown values" do
     assert_equal Municipality.count, Municipality::AdminFilter.new.municipalities.count
     assert_equal Municipality.count, Municipality::AdminFilter.new(query: "  ", state: "").municipalities.count
-    assert_equal Municipality.count, Municipality::AdminFilter.new(state: "deleted").municipalities.count
+    assert_equal Municipality.count, Municipality::AdminFilter.new(state: "deleted", district_id: "0").municipalities.count
   end
 
   test "finds municipalities by a part of the name, ignoring case and accents" do
@@ -32,6 +32,13 @@ class Municipality::AdminFilterTest < ActiveSupport::TestCase
     assert_municipalities %i[Želiezovce], state: "old_portal", query: "zeliezovce"
     assert_municipalities [], state: "active", query: "zeliezovce"
     assert_municipalities %i[bratislava], state: "active", query: "bratislava"
+  end
+
+  test "filters by kraj" do
+    kraj = districts(:bb_kraj)
+
+    assert_equal Municipality.where(district: kraj).sort_by(&:id), Municipality::AdminFilter.new(district_id: kraj.id.to_s).municipalities.sort_by(&:id)
+    assert_municipalities %i[banska_bystrica], district_id: kraj.id.to_s, query: "bystrica"
   end
 
   test "lists municipalities alphabetically" do
