@@ -22,8 +22,31 @@ DEV_SEED_MUNICIPALITIES = [
       { name: "Čunovo", latitude: 48.0310, longitude: 17.2000, streets: [ "Hraničiarska", "Schengenská" ] }
     ]
   },
-  { name: "Banská Bystrica", region: "Banskobystrický kraj", category: :regional_capital, municipality_type: :other,
-    population: 76_018, latitude: 48.7363, longitude: 19.1462, streets: [ "Námestie SNP", "Horná", "Švermova", "Moyzesova" ] },
+  # city parts covered by the municipality's own responsible subject, activate_basic activates it as a whole, as on
+  # production (unlike Bratislava's, which have their own)
+  {
+    name: "Banská Bystrica", region: "Banskobystrický kraj", category: :regional_capital, municipality_type: :other,
+    population: 76_018, latitude: 48.7363, longitude: 19.1462,
+    districts: [
+      { name: "Centrum", latitude: 48.7363, longitude: 19.1462, streets: [ "Námestie SNP", "Horná", "Dolná", "Kapitulská" ] },
+      { name: "Fončorda", latitude: 48.7300, longitude: 19.1180, streets: [ "Tulská", "Mládežnícka", "Internátna" ] },
+      { name: "Radvaň", latitude: 48.7180, longitude: 19.1300, streets: [ "Radvanská", "Kráľovohoľská", "Sládkovičova" ] },
+      { name: "Sásová, Rudlová", latitude: 48.7580, longitude: 19.1700, streets: [ "Sásovská cesta", "Rudlovská cesta", "Jilemnického" ] },
+      { name: "Podlavice, Skubín, Uľanka, Jakub, Karlovo", latitude: 48.7560, longitude: 19.1170, streets: [ "Skubínska cesta", "Jakubská cesta", "Podlavická cesta" ] },
+      { name: "Senica, Šalková, Majer, Uhlisko", latitude: 48.7200, longitude: 19.1900, streets: [ "Šalkovská", "Majerská cesta", "Uhlisko" ] },
+      { name: "Iliaš, Rakytovce, Kremnička, Podháj", latitude: 48.7250, longitude: 19.1050, streets: [ "Iliašská cesta", "Rakytovská cesta", "Podhájska" ] }
+    ]
+  },
+  {
+    name: "Trenčín", region: "Trenčiansky kraj", category: :regional_capital, municipality_type: :other,
+    population: 55_832, latitude: 48.8944, longitude: 18.0408,
+    districts: [
+      { name: "Trenčín - Juh", latitude: 48.8770, longitude: 18.0570, streets: [ "Gagarinova", "Halalovka", "Šoltésovej" ] },
+      { name: "Trenčín - Sever", latitude: 48.9050, longitude: 18.0600, streets: [ "Kubranská", "Hodžova", "Opatovská" ] },
+      { name: "Trenčín - Stred", latitude: 48.8944, longitude: 18.0408, streets: [ "Mierové námestie", "Hviezdoslavova", "Palackého" ] },
+      { name: "Trenčín - Západ", latitude: 48.8850, longitude: 18.0150, streets: [ "Zlatovská", "Bratislavská", "Istebnícka" ] }
+    ]
+  },
   { name: "Trnava", region: "Trnavský kraj", category: :regional_capital, municipality_type: :other,
     population: 63_803, latitude: 48.3774, longitude: 17.5883, streets: [ "Hlavná", "Hospodárska", "Štefánikova", "Coburgova" ] },
   { name: "Nitra", region: "Nitriansky kraj", category: :regional_capital, municipality_type: :other,
@@ -45,7 +68,7 @@ DEV_SEED_MUNICIPALITIES.each do |data|
     municipality_type: data[:municipality_type],
     has_municipality_districts: data[:districts].present?,
     # the others wait inactive for responsible_subjects:activate_basic, which doesn't support
-    # Bratislava's city parts
+    # Bratislava's city parts with their own responsible subjects
     active: data[:name] == "Bratislava",
     active_on_old_portal: false,
     archived: false,

@@ -9,8 +9,10 @@
 # match_municipalities_by_location links the boundary by it.
 #
 # Issues are created only for a municipality that has none. Each is [ its original state, the year it was created ],
-# :in_triage marks one that is in Triage already, which the activation doesn't count.
+# :in_triage marks one that is in Triage already, which the activation doesn't count. A municipality's city parts are
+# archived and inactive with it, its issues are spread over them.
 
+# The responsible subjects have fixed ids after those of db/seeds/responsible_subjects.rb, which goes on after them.
 ARCHIVED_SEED_MUNICIPALITIES = [
   # reused with its responsible subject, issues before and since 2020 in many original states, one in Triage already
   { name: "Zázrivá", region: "Žilinský kraj", latitude: 49.2810, longitude: 19.1607, streets: [ "Ráztoky", "Havrania", "Biela" ],
@@ -40,7 +42,16 @@ ARCHIVED_SEED_MUNICIPALITIES = [
   # make the new municipality's responsible subject a duplicate.
   { name: "Nižná", region: "Trnavský kraj", latitude: 48.5279, longitude: 17.6534, streets: [ "Hlavná", "Pod Kalváriou" ],
     responsible_subjects: [],
-    issues: [ [ "unresolved", 2018 ], [ "resolved", 2021 ] ] }
+    issues: [ [ "unresolved", 2018 ], [ "resolved", 2021 ] ] },
+  # city parts covered by its responsible subject, activated as a whole with them, the 700 trigger matches each
+  { name: "Žilina", region: "Žilinský kraj", latitude: 49.2194, longitude: 18.7408,
+    streets: [ "Mariánske námestie", "Národná", "Vysokoškolákov", "Hlinkovo námestie", "Obežná" ],
+    city_parts: [
+      "Bánová", "Bôrik", "Brodno", "Budatín", "Bytčica", "Hájik", "Hliny", "Mojšová Lúčka", "Považský Chlmec", "Rosinky",
+      "Solinky", "Staré mesto", "Strážov", "Trnové", "Vlčince", "Vranie", "Zádubnie", "Zástranie", "Závodie", "Žilinská Lehota"
+    ],
+    responsible_subjects: [ { id: 35, type: "Mesto", subject_name: "Žilina" } ],
+    issues: [ [ "resolved", 2018 ], [ "unresolved", 2019 ], [ "resolved", 2021 ], [ "in_progress", 2023 ], [ "unresolved", 2025 ] ] }
 ].freeze
 
 ARCHIVED_ISSUE_TITLES = [
@@ -59,13 +70,18 @@ municipalities = ARCHIVED_SEED_MUNICIPALITIES.map do |data|
     longitude: data[:longitude],
     category: :village,
     municipality_type: :other,
-    has_municipality_districts: false,
+    has_municipality_districts: data[:city_parts].present?,
     active: false,
     active_on_old_portal: false,
     archived: true,
     aliases: [ data[:name], data[:name].parameterize ]
   )
   municipality.save!
+
+  Array(data[:city_parts]).each do |name|
+    MunicipalityDistrict.find_or_initialize_by(municipality: municipality, name: name)
+      .update!(active: false, archived: true, aliases: [ name, name.parameterize ])
+  end
 
   data[:responsible_subjects].each do |rs_data|
     ResponsibleSubject.find_or_initialize_by(subject_name: rs_data[:subject_name]).tap do |rs|
@@ -95,6 +111,7 @@ municipalities.each do |municipality, data|
   next if Issue.where(municipality: municipality).exists?
 
   responsible_subject = ResponsibleSubject.find_by(municipality: municipality, responsible_subjects_type: types.fetch("Mesto"))
+  city_parts = municipality.municipality_districts.order(:id).to_a
   data[:issues].each_with_index do |(state_key, year, in_triage), n|
     category_name, subcategory_name, subtype_name, title, description = ARCHIVED_ISSUE_TITLES[n % ARCHIVED_ISSUE_TITLES.size]
     category = categories.fetch(category_name)
@@ -102,6 +119,7 @@ municipalities.each do |municipality, data|
     street = data[:streets][n % data[:streets].size]
     created_at = Time.zone.local(year, rng.rand(1..12), rng.rand(1..28), rng.rand(7..20))
     sent_to_triage = in_triage == :in_triage
+    city_part = city_parts[n % city_parts.size] if city_parts.any?
 
     issue = Issue.new(
       issue_type: :issue,
@@ -114,13 +132,14 @@ municipalities.each do |municipality, data|
       state: states.fetch("archived"),
       archived_state: states.fetch(state_key),
       municipality: municipality,
+      municipality_district: city_part,
       responsible_subject: state_key == "waiting" ? nil : responsible_subject,
       latitude: data[:latitude] + (rng.rand - 0.5) * 0.004,
       longitude: data[:longitude] + (rng.rand - 0.5) * 0.006,
       address_street: street,
       address_house_number: rng.rand(1..80).to_s,
       address_city: municipality.name,
-      address_municipality: municipality.name,
+      address_municipality: [ municipality.name, city_part&.name ].compact.join("::"),
       address_region: data[:region],
       address_country: "Slovensko",
       address_country_code: "sk",
