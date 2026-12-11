@@ -7,12 +7,13 @@
 #     reuses the existing inactive ones (see ResponsibleSubjects::MunicipalitySetup), the responsible subject's email is
 #     the first user's,
 #   - Triage: the responsible subject user, a group for the agent and an organization for the users, both
-#     named after the municipality, the 700 trigger assigning portal tickets from the municipality to the agent,
+#     named after the municipality, the 700 trigger assigning portal tickets from the municipality and its city parts
+#     to the agent,
 #   - Triage: the users of the organization, each also created as User::ResponsibleSubject in the portal,
 #     the first one is notified about the municipality's tickets as the external responsible subject
 #     (Triage finds the recipients by the organization named after the ticket's responsible subject),
 #     the others are customers replying to issues,
-#   - portal: activates the municipality and the responsible subject.
+#   - portal: activates the municipality, its city parts and the responsible subject.
 # A group, 700 trigger or organization a municipality activated before left in Triage is reused and set as the
 # activation would create it, triage_fixes lists what to resolve by hand: the other active 700 triggers, members of the
 # organization who are not among the users.

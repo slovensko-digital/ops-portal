@@ -586,11 +586,62 @@ class ResponsibleSubjects::BasicActivationTest < ActiveSupport::TestCase
     assert_not_equal "starosta@nizna.sk", police.email
   end
 
-  test "validate! rejects a municipality with city parts" do
+  test "call activates a municipality with city parts as a whole, the 700 trigger matches the tickets of each city part" do
     municipality, = create_inactive_municipality
     municipality.update!(has_municipality_districts: true)
+    sever = MunicipalityDistrict.create!(municipality:, name: "Nižná - Sever", active: false, archived: false)
+    juh = MunicipalityDistrict.create!(municipality:, name: "Nižná - Juh", active: false, archived: true)
+    stub_creation
 
-    assert_invalid "Municipality Nižná (#{municipality.id}) has city parts"
+    activation = build_activation
+    assert_entry activation, "city part", "Nižná - Juh (#{juh.id})", :ok, "covered by Nižná, its tickets (Nižná::Nižná - Juh)",
+      changes: [ "active false → true", "archived true → false" ]
+    assert_entry activation, "city part", "Nižná - Sever (#{sever.id})", :ok, changes: [ "active false → true" ]
+    assert_entry activation, "700 trigger", "700 - Priradenie podnetu skupine Nižná Agent Smith", :new, "create"
+    assert_includes checklist_entry(activation, "700 trigger").changes.map(&:to_s).first,
+      "ticket.address_municipality is Nižná::Nižná - Juh, Nižná::Nižná - Sever, Nižná"
+
+    activation.call
+
+    assert_requested(:post, zammad_url("triggers")) do |request|
+      condition = JSON.parse(request.body).dig("condition", "conditions", 0, "conditions").find { _1["name"] == "ticket.address_municipality" }
+      condition == { "name" => "ticket.address_municipality", "operator" => "is", "value" => [ "Nižná::Nižná - Juh", "Nižná::Nižná - Sever", "Nižná" ] }
+    end
+    assert_predicate municipality.reload, :active?
+    assert_equal [ [ true, false ], [ true, false ] ], [ juh.reload, sever.reload ].map { [ _1.active, _1.archived ] }
+  end
+
+  test "call adds the city parts to a reused 700 trigger that matches only the municipality" do
+    municipality, existing = create_inactive_municipality
+    trigger = build_activation.send(:trigger_attributes, 9, existing.id).deep_stringify_keys
+    MunicipalityDistrict.create!(municipality:, name: "Nižná - Juh")
+    stub_zammad(:get, "triggers", body: [ trigger.merge("id" => 70) ])
+    stub_creation
+    stub_zammad(:put, "triggers/70", body: { id: 70 })
+
+    activation = build_activation
+
+    changes = checklist_entry(activation, "700 trigger", "(70)").changes.map(&:to_s)
+    assert_includes changes, "condition: address municipality is Nižná → Nižná::Nižná - Juh, Nižná"
+    assert_not changes.any? { _1.start_with?("conditions") }
+
+    activation.call
+
+    assert_requested(:put, zammad_url("triggers/70")) do |request|
+      JSON.parse(request.body).dig("condition", "conditions", 0, "conditions", 2, "value") == [ "Nižná::Nižná - Juh", "Nižná" ]
+    end
+  end
+
+  test "validate! rejects a municipality whose city parts have their own responsible subjects" do
+    municipality, = create_inactive_municipality
+    city_part = MunicipalityDistrict.create!(municipality:, name: "Nižná - Juh")
+    responsible_subject = ResponsibleSubject.create!(subject_name: "MÚ Nižná - Juh", municipality:, municipality_district: city_part,
+      responsible_subjects_type: responsible_subjects_types(:city_district), active: false)
+
+    assert_invalid "Municipality Nižná (#{municipality.id}) has city parts with their own responsible subjects (MÚ Nižná - Juh)"
+    assert_entry build_activation, "city part", "Nižná - Juh (#{city_part.id}), responsible subject MÚ Nižná - Juh (#{responsible_subject.id})",
+      :stop, "has its own responsible subject"
+    assert_not build_activation.plan.any? { _1.include?("left as it is") && _1.include?("MÚ Nižná - Juh") }
   end
 
   test "validate! looks the municipality up by NAME in DISTRICT and rejects several it cannot tell apart" do

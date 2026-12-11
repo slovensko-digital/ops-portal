@@ -153,18 +153,20 @@ else
     [ category, subcategory, subtype ]
   end
 
-  # Bratislava gets ~60% of issues, split evenly among its districts
+  # Bratislava gets ~60% of issues, split evenly among its districts, the others' are split among their city parts too
   places = DEV_SEED_MUNICIPALITIES.flat_map do |data|
     municipality = Municipality.find_by!(name: data[:name])
+    municipality_responsible_subject = ResponsibleSubject.find_by(municipality: municipality, municipality_district: nil)
+    weight = data[:name] == "Bratislava" ? 60.0 : 8.0
     if data[:districts]
       data[:districts].map do |district_data|
         district = municipality.municipality_districts.find_by!(name: district_data[:name])
-        responsible_subject = ResponsibleSubject.find_by(subject_name: "MÚ #{district.name}")
-        [ { municipality:, district:, region: data[:region], responsible_subject:, **district_data.slice(:latitude, :longitude, :streets) }, 60.0 / data[:districts].size ]
+        # Bratislava's city parts have their own responsible subject, Banská Bystrica's and Trenčín's are the municipality's
+        responsible_subject = ResponsibleSubject.find_by(municipality_district: district) || municipality_responsible_subject
+        [ { municipality:, district:, region: data[:region], responsible_subject:, **district_data.slice(:latitude, :longitude, :streets) }, weight / data[:districts].size ]
       end
     else
-      responsible_subject = ResponsibleSubject.find_by(municipality: municipality, municipality_district: nil)
-      [ [ { municipality:, district: nil, region: data[:region], responsible_subject:, **data.slice(:latitude, :longitude, :streets) }, 8 ] ]
+      [ [ { municipality:, district: nil, region: data[:region], responsible_subject: municipality_responsible_subject, **data.slice(:latitude, :longitude, :streets) }, weight ] ]
     end
   end
   bratislava_rs = ResponsibleSubject.find_by!(subject_name: "Hlavné mesto SR Bratislava")
