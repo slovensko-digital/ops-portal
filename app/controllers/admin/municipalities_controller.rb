@@ -8,7 +8,7 @@ class Admin::MunicipalitiesController < ApplicationController
   end
 
   def show
-    @municipality = Municipality.includes(:district, :users, responsible_subjects: [ :responsible_subjects_type, :municipality_district ]).find(params[:id])
+    @municipality = Municipality.includes(:district, responsible_subjects: [ :responsible_subjects_type, :municipality_district ]).find(params[:id])
     @municipality_districts = @municipality.municipality_districts.includes(:responsible_subjects).alphabetical
   end
 

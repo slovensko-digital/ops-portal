@@ -15,7 +15,6 @@ class Admin::MunicipalitiesTest < ApplicationSystemTestCase
     banska_bystrica = municipalities(:banska_bystrica)
     responsible_subjects(:pro).update!(municipality: banska_bystrica)
     municipality_districts(:Radvaň).update!(active: false, archived: true)
-    banska_bystrica.users << users(:responsible_subject)
     login_as(@admin)
 
     visit admin_municipalities_path
@@ -41,10 +40,6 @@ class Admin::MunicipalitiesTest < ApplicationSystemTestCase
     within(:xpath, "//h2[text()='Mestské časti']/following-sibling::table[1]") do
       assert_selector "tr", text: "Radvaň Archivovaná"
       assert_selector "tr", text: "Centrum Aktívna"
-    end
-
-    within(:xpath, "//h2[text()='Používatelia']/following-sibling::table[1]") do
-      assert_selector "tr", text: "nitra@mesto.sk Mesto Nitra Zodpovedný subjekt Overený"
     end
 
     click_link "Mesto Malacky"
@@ -80,6 +75,7 @@ class Admin::MunicipalitiesTest < ApplicationSystemTestCase
     assert_current_path "/admin/municipalities?query=zeliez&district_id=&state=old_portal"
     assert_text "Nájdených: 1"
     assert_selector "tbody tr", text: "Želiezovce – Aktívna na starom portáli"
+    assert_no_selector "turbo-frame[busy]"
 
     click_button "Zrušiť filter"
 

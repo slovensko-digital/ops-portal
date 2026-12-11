@@ -28,11 +28,4 @@
   <% else %>
     <p class="muted">Nemá vlastný zodpovedný subjekt, patrí pod zodpovedné subjekty obce <%= link_to @municipality.name, admin_municipality_path(@municipality) %>.</p>
   <% end %>
-
-  <h2>Používatelia</h2>
-  <% if @municipality_district.users.any? %>
-    <%= render "admin/users/table", users: @municipality_district.users.sort_by(&:email) %>
-  <% else %>
-    <p class="muted">Mestská časť nemá používateľov.</p>
-  <% end %>
 </main>

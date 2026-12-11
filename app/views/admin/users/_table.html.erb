@@ -1,24 +1,31 @@
+<%# links leave a Turbo frame, the list of users is one %>
 <table>
   <thead>
     <tr>
       <th>ID</th>
-      <th>E-mail</th>
       <th>Meno</th>
+      <th>E-mail</th>
       <th>Typ</th>
+      <th>Zodpovedný subjekt</th>
       <th>Stav</th>
+      <th>Triage ID</th>
+      <th>Vytvorený</th>
     </tr>
   </thead>
   <tbody>
     <% users.each do |user| %>
       <tr>
-        <td><%= link_to user.id, admin_user_path(user) %></td>
-        <td><%= link_to user.email, admin_user_path(user) %></td>
-        <td><%= user.name.presence || user.display_name %></td>
+        <td><%= link_to user.id, admin_user_path(user), data: { turbo_frame: "_top" } %></td>
+        <td><%= link_to user.name.presence || user.display_name, admin_user_path(user), data: { turbo_frame: "_top" } %></td>
+        <td><%= user.email %></td>
         <td><%= admin_user_type(user) %></td>
+        <td><%= user.responsible_subject&.subject_name || "–" %></td>
         <td>
           <span class="badge badge-<%= user.status %>"><%= admin_user_status(user) %></span>
           <% if user.banned? %><span class="badge badge-banned">Zablokovaný</span><% end %>
         </td>
+        <td><%= admin_triage_user_link(user) %></td>
+        <td><%= admin_time(user.created_at) %></td>
       </tr>
     <% end %>
   </tbody>

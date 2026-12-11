@@ -61,11 +61,4 @@
   <% else %>
     <p class="muted">Obec nemá mestské časti.</p>
   <% end %>
-
-  <h2>Používatelia</h2>
-  <% if @municipality.users.any? %>
-    <%= render "admin/users/table", users: @municipality.users.sort_by(&:email) %>
-  <% else %>
-    <p class="muted">Obec nemá používateľov.</p>
-  <% end %>
 </main>

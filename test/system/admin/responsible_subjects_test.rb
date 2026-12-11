@@ -14,6 +14,7 @@ class Admin::ResponsibleSubjectsTest < ApplicationSystemTestCase
   test "admin filters responsible subjects by plan and state and inspects one" do
     ENV["TRIAGE_ZAMMAD_PUBLIC_URL"] = "https://triage.example.org/"
     responsible_subjects(:pro).update!(municipality: municipalities(:bratislava))
+    users(:responsible_subject).update_columns(external_id: 77)
     login_as(@admin)
 
     visit admin_responsible_subjects_path
@@ -52,8 +53,13 @@ class Admin::ResponsibleSubjectsTest < ApplicationSystemTestCase
 
     assert_selector "h1", text: "MÚ Staré Mesto"
     assert_selector ".badge-basic", text: "BASIC"
-    assert_selector "table tr", text: "nitra@mesto.sk Mesto Nitra Zodpovedný subjekt Overený"
-    assert_link "nitra@mesto.sk", href: admin_user_path(users(:responsible_subject))
+    within(:xpath, "//h2[text()='Používatelia portálu']/following-sibling::table[1]") do
+      assert_selector "tr", text: "Mesto Nitra nitra@mesto.sk Zodpovedný subjekt MÚ Staré Mesto Overený 77"
+      assert_link "77", href: "https://triage.example.org/#manage/users/1/id%3A77"
+      click_link "Mesto Nitra"
+    end
+
+    assert_selector "h1", text: "Mesto Nitra"
   end
 
   test "admin filters responsible subjects by type" do

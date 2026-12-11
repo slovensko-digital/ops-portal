@@ -9,7 +9,7 @@ class Admin::ResponsibleSubjectsController < ApplicationController
 
   def show
     @responsible_subject = ResponsibleSubject.includes(:responsible_subjects_type, :district, :municipality, :municipality_district).find(params[:id])
-    @portal_users = @responsible_subject.portal_users.order(:email)
+    @portal_users = @responsible_subject.portal_users.includes(:responsible_subject).order(:email)
   end
 
   private

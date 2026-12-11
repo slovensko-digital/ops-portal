@@ -15,7 +15,6 @@ class Admin::MunicipalityDistrictsTest < ApplicationSystemTestCase
     bratislava = municipalities(:bratislava)
     stare_mesto = municipality_districts(:stare_mesto_ba)
     responsible_subjects(:one).update!(municipality: bratislava, municipality_district: stare_mesto)
-    stare_mesto.users << users(:responsible_subject)
     login_as(@admin)
 
     visit admin_municipality_path(bratislava)
@@ -30,9 +29,7 @@ class Admin::MunicipalityDistrictsTest < ApplicationSystemTestCase
     assert_current_path admin_municipality_municipality_district_path(bratislava, stare_mesto)
     within("nav[aria-label=Admin]") { assert_selector "a[aria-current=page]", count: 1, text: "Obce" }
     assert_selector "table tr", text: "MÚ Staré Mesto Mestská časť Staré Mesto BASIC Aktívny"
-    within(:xpath, "//h2[text()='Používatelia']/following-sibling::table[1]") do
-      assert_selector "tr", text: "nitra@mesto.sk Mesto Nitra Zodpovedný subjekt Overený"
-    end
+    assert_no_selector "h2", text: "Používatelia"
 
     within("nav[aria-label=Omrvinky]") { click_link "Bratislava" }
     click_link "Ružinov"
