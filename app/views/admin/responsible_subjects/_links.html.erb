@@ -1,0 +1,6 @@
+<%# frame: the Turbo frame the links open in, "_top" to leave the frame of a list %>
+<% if responsible_subjects.any? %>
+  <%= safe_join(responsible_subjects.sort_by { it.subject_name.to_s }.map { link_to it.subject_name, admin_responsible_subject_path(it), data: { turbo_frame: local_assigns[:frame] } }, ", ") %>
+<% else %>
+  –
+<% end %>

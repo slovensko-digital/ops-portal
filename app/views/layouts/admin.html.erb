@@ -13,11 +13,12 @@
       body { margin: 0; font-family: system-ui, sans-serif; font-size: 14px; color: #222; background: #fff; }
       h1 { margin: 0; font-size: 18px; }
       a { color: #0b5cad; }
-      /* the pages of a list and its records, the users */
+      /* the pages of a list and its records: users, municipalities, city parts, responsible subjects */
       .admin-page { padding: 16px; }
       .admin-page h1 { margin: 0 0 12px; }
       .admin-page h2 { margin: 24px 0 8px; font-size: 15px; color: #444; }
       .admin-page .muted { color: #777; }
+      .admin-page .breadcrumbs { margin: 0 0 12px; color: #777; }
       .admin-page .admin-toolbar { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 8px 16px; margin: 0 0 16px; }
       .admin-page .admin-toolbar form { margin: 0; }
       .admin-page .admin-toolbar button { padding: 4px 8px; font: inherit; font-size: 14px; }
@@ -34,7 +35,10 @@
       .admin-page tbody tr:hover { background: #f7f7f7; }
       .admin-page .badge { display: inline-block; padding: 1px 6px; border-radius: 3px; font-size: 12px; background: #eee; color: inherit; white-space: nowrap; }
       .admin-page .badge-unverified { background: #fff3cd; }
-      .admin-page .badge-closed, .admin-page .badge-banned { background: #f8d7da; }
+      .admin-page .badge-closed, .admin-page .badge-banned, .admin-page .badge-archived { background: #f8d7da; }
+      .admin-page .badge-active { background: #d1e7dd; }
+      .admin-page .badge-old_portal { background: #fff3cd; }
+      .admin-page .badge-pro { background: #cfe2ff; }
       .admin-page .pagination { position: sticky; bottom: 0; display: flex; justify-content: flex-end; align-items: center; gap: 12px; margin-top: 12px; padding: 8px 0; background: #fff; border-top: 1px solid #e5e5e5; }
       .admin-page dl { display: grid; grid-template-columns: 200px 1fr; gap: 4px 16px; margin: 0; }
       .admin-page dt { color: #666; }

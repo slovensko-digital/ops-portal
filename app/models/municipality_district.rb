@@ -21,10 +21,20 @@ class MunicipalityDistrict < ApplicationRecord
   has_many :streets, dependent: :nullify
   has_many :issues
   has_many :municipality_boundaries
+  has_many :responsible_subjects
   has_and_belongs_to_many :users
 
   scope :archived, -> { where(archived: true) }
   scope :active, -> { where(active: true) }
   scope :with_boundaries, -> { where(id: MunicipalityBoundary.select(:municipality_district_id)) }
   scope :alphabetical, -> { order(Arel.sql("municipality_districts.name COLLATE unicode")) }
+
+  # Its state in the admin: active, archived or inactive.
+  def state
+    if active?
+      "active"
+    else
+      archived? ? "archived" : "inactive"
+    end
+  end
 end
