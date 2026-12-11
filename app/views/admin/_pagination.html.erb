@@ -1,0 +1,15 @@
+<% if records.total_pages > 1 %>
+  <nav class="pagination" aria-label="Stránkovanie">
+    <%= link_to_prev_page records, "‹ Predchádzajúca" %>
+    <% admin_pagination_pages(records).each do |page| %>
+      <% if page == :gap %>
+        <span class="muted">…</span>
+      <% elsif page == records.current_page %>
+        <strong aria-current="page"><%= page %></strong>
+      <% else %>
+        <%= link_to page, url_for(request.query_parameters.symbolize_keys.merge(page: page, only_path: true)), aria: { label: "Strana #{page}" } %>
+      <% end %>
+    <% end %>
+    <%= link_to_next_page records, "Nasledujúca ›" %>
+  </nav>
+<% end %>

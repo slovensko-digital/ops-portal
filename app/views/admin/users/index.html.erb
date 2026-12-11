@@ -62,20 +62,6 @@
       </tbody>
     </table>
 
-    <% if @users.total_pages > 1 %>
-      <nav class="pagination" aria-label="Stránkovanie">
-        <%= link_to_prev_page @users, "‹ Predchádzajúca" %>
-        <% admin_pagination_pages(@users).each do |page| %>
-          <% if page == :gap %>
-            <span class="muted">…</span>
-          <% elsif page == @users.current_page %>
-            <strong aria-current="page"><%= page %></strong>
-          <% else %>
-            <%= link_to page, admin_users_path(request.query_parameters.merge("page" => page)), aria: { label: "Strana #{page}" } %>
-          <% end %>
-        <% end %>
-        <%= link_to_next_page @users, "Nasledujúca ›" %>
-      </nav>
-    <% end %>
+    <%= render "admin/pagination", records: @users %>
   <% end %>
 </main>
