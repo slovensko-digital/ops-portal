@@ -30,6 +30,7 @@ class Municipality < ApplicationRecord
   has_many :streets
   has_many :issues
   has_many :municipality_boundaries
+  has_many :responsible_subjects
   has_and_belongs_to_many :users
 
   has_many :active_districts, -> { active.alphabetical }, class_name: "MunicipalityDistrict", inverse_of: :municipality
@@ -42,8 +43,29 @@ class Municipality < ApplicationRecord
   scope :with_boundaries, -> { where(id: MunicipalityBoundary.select(:municipality_id)) }
   scope :alphabetical, -> { order(Arel.sql("name COLLATE unicode")) }
 
+  # Its state in the admin: active on this portal, active but still served by the old portal, archived or inactive.
+  STATES = %w[active old_portal archived inactive].freeze
+
+  scope :in_state, ->(state) do
+    case state
+    when "active" then where(active: true, active_on_old_portal: false)
+    when "old_portal" then where(active: true, active_on_old_portal: true)
+    when "archived" then where(active: false, archived: true)
+    when "inactive" then where(active: false, archived: false)
+    else all
+    end
+  end
+
   enum :municipality_type, huge: 2, other: 1
   enum :category, regional_capital: 1, town: 2, village: 3 # TODO Pomenovanie ciselnych hodnot iba podla nasho usudku
+
+  def state
+    if active?
+      active_on_old_portal? ? "old_portal" : "active"
+    else
+      archived? ? "archived" : "inactive"
+    end
+  end
 
   def whitelisted_street?(name)
     streets.whitelisted.find_by_name(name).present?

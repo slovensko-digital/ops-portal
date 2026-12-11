@@ -5,6 +5,20 @@ module Admin::SectionsHelper
   def admin_sections
     [
       AdminSection.new(
+        name: "Obce",
+        description: "Obce a ich mestské časti, či sú aktívne alebo archivované, a ich zodpovedné subjekty",
+        icon: "landmark",
+        path: admin_municipalities_path,
+        current: controller_path.in?(%w[admin/municipalities admin/municipality_districts])
+      ),
+      AdminSection.new(
+        name: "Zodpovedné subjekty",
+        description: "Samosprávy a iné subjekty, či sú PRO alebo BASIC, aktívne alebo archivované",
+        icon: "briefcase",
+        path: admin_responsible_subjects_path,
+        current: controller_path == "admin/responsible_subjects"
+      ),
+      AdminSection.new(
         name: "Hranice obcí",
         description: "Mapa hraníc obcí a mestských častí a ich spárovanie so samosprávami",
         icon: "map",

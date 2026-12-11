@@ -1,0 +1,49 @@
+<% content_for(:title, @responsible_subject.subject_name) %>
+<% municipality = @responsible_subject.municipality %>
+<% municipality_district = @responsible_subject.municipality_district %>
+
+<main class="admin-page">
+  <p><%= link_to "‹ Zodpovedné subjekty", admin_responsible_subjects_path %></p>
+
+  <h1><%= @responsible_subject.subject_name %></h1>
+
+  <h2>Zodpovedný subjekt</h2>
+  <dl>
+    <dt>ID</dt><dd><%= @responsible_subject.id %></dd>
+    <dt>Plán</dt><dd><%= admin_responsible_subject_plan(@responsible_subject) %></dd>
+    <dt>Stav</dt><dd><%= admin_responsible_subject_state(@responsible_subject) %></dd>
+    <dt>Celý názov</dt><dd><%= @responsible_subject.name.presence || "–" %></dd>
+    <dt>Typ</dt><dd><%= @responsible_subject.responsible_subjects_type&.name || "–" %></dd>
+    <dt>E-mail</dt><dd><%= @responsible_subject.email.presence || "–" %></dd>
+    <dt>Kraj</dt><dd><%= @responsible_subject.district&.name || "–" %></dd>
+    <dt>Obec</dt>
+    <dd>
+      <% if municipality %>
+        <%= link_to municipality.name, admin_municipality_path(municipality) %> <%= admin_municipality_state(municipality) %>
+      <% else %>
+        –
+      <% end %>
+    </dd>
+    <dt>Mestská časť</dt>
+    <dd>
+      <% if municipality_district %>
+        <%= link_to municipality_district.name, admin_municipality_municipality_district_path(municipality_district.municipality_id, municipality_district) %> <%= admin_municipality_state(municipality_district) %>
+      <% else %>
+        –
+      <% end %>
+    </dd>
+    <dt>Triage ID</dt><dd><%= admin_triage_user_link(@responsible_subject) %></dd>
+    <dt>Aktívni klienti Backoffice</dt><dd><%= @responsible_subject.clients.active.count %></dd>
+    <dt>Podnety</dt><dd><%= @responsible_subject.issues.count %></dd>
+    <dt>Legacy ID</dt><dd><%= @responsible_subject.legacy_id || "–" %></dd>
+    <dt>Vytvorený</dt><dd><%= admin_time(@responsible_subject.created_at) %></dd>
+    <dt>Zmenený</dt><dd><%= admin_time(@responsible_subject.updated_at) %></dd>
+  </dl>
+
+  <h2>Používatelia portálu</h2>
+  <% if @portal_users.any? %>
+    <%= render "admin/users/table", users: @portal_users %>
+  <% else %>
+    <p class="muted">Zodpovedný subjekt nemá používateľov portálu.</p>
+  <% end %>
+</main>

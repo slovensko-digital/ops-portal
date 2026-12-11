@@ -183,7 +183,11 @@ Rails.application.routes.draw do
 
     namespace :admin do
       root "home#show"
+      resources :municipalities, only: [ :index, :show ] do
+        resources :municipality_districts, only: [ :show ]
+      end
       resources :municipality_boundaries, only: [ :index, :show ]
+      resources :responsible_subjects, only: [ :index, :show ]
       resources :users, only: [ :index, :show ]
     end
   end

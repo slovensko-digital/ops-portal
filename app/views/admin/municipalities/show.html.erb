@@ -1,0 +1,71 @@
+<% content_for(:title, @municipality.name) %>
+
+<main class="admin-page">
+  <p><%= link_to "‹ Obce", admin_municipalities_path %></p>
+
+  <h1><%= @municipality.name %></h1>
+
+  <h2>Obec</h2>
+  <dl>
+    <dt>ID</dt><dd><%= @municipality.id %></dd>
+    <dt>Stav</dt><dd><%= admin_municipality_state(@municipality) %></dd>
+    <dt>Aktívna</dt><dd><%= admin_yes_no(@municipality.active?) %></dd>
+    <dt>Archivovaná</dt><dd><%= admin_yes_no(@municipality.archived?) %></dd>
+    <dt>Na starom portáli</dt><dd><%= admin_yes_no(@municipality.active_on_old_portal?) %></dd>
+    <dt>Kraj</dt><dd><%= @municipality.district&.name || "–" %></dd>
+    <dt>Aliasy</dt><dd><%= admin_list(@municipality.aliases) %></dd>
+    <dt>Počet obyvateľov</dt><dd><%= @municipality.population || "–" %></dd>
+    <dt>Podnety</dt><dd><%= @municipality.issues.count %></dd>
+    <dt>Hranica</dt>
+    <dd>
+      <% if @municipality.municipality_boundaries.exists? %>
+        <%= link_to "na mape", admin_municipality_boundaries_path(municipality_ids: [ @municipality.id ]) %>
+      <% else %>
+        –
+      <% end %>
+    </dd>
+    <dt>Legacy ID</dt><dd><%= @municipality.legacy_id || "–" %></dd>
+    <dt>Vytvorená</dt><dd><%= admin_time(@municipality.created_at) %></dd>
+    <dt>Zmenená</dt><dd><%= admin_time(@municipality.updated_at) %></dd>
+  </dl>
+
+  <h2>Zodpovedné subjekty</h2>
+  <% if @municipality.responsible_subjects.any? %>
+    <%= render "admin/responsible_subjects/table", responsible_subjects: @municipality.responsible_subjects.sort_by { [ it.municipality_district_id ? 1 : 0, it.subject_name.to_s ] } %>
+  <% else %>
+    <p class="muted">Obec nemá žiadny zodpovedný subjekt.</p>
+  <% end %>
+
+  <h2>Mestské časti</h2>
+  <% if @municipality_districts.any? %>
+    <table>
+      <thead>
+        <tr>
+          <th>ID</th>
+          <th>Názov</th>
+          <th>Stav</th>
+          <th>Vlastný zodpovedný subjekt</th>
+        </tr>
+      </thead>
+      <tbody>
+        <% @municipality_districts.each do |municipality_district| %>
+          <tr>
+            <td><%= link_to municipality_district.id, admin_municipality_municipality_district_path(@municipality, municipality_district) %></td>
+            <td><%= link_to municipality_district.name, admin_municipality_municipality_district_path(@municipality, municipality_district) %></td>
+            <td><%= admin_municipality_state(municipality_district) %></td>
+            <td><%= render "admin/responsible_subjects/links", responsible_subjects: municipality_district.responsible_subjects %></td>
+          </tr>
+        <% end %>
+      </tbody>
+    </table>
+  <% else %>
+    <p class="muted">Obec nemá mestské časti.</p>
+  <% end %>
+
+  <h2>Používatelia</h2>
+  <% if @municipality.users.any? %>
+    <%= render "admin/users/table", users: @municipality.users.sort_by(&:email) %>
+  <% else %>
+    <p class="muted">Obec nemá používateľov.</p>
+  <% end %>
+</main>

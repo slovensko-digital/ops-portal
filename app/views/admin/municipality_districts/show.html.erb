@@ -1,0 +1,38 @@
+<% content_for(:title, @municipality_district.name) %>
+
+<main class="admin-page">
+  <nav class="breadcrumbs" aria-label="Omrvinky">
+    <%= link_to "Obce", admin_municipalities_path %> ›
+    <%= link_to @municipality.name, admin_municipality_path(@municipality) %>
+  </nav>
+
+  <h1><%= @municipality_district.name %></h1>
+
+  <h2>Mestská časť</h2>
+  <dl>
+    <dt>ID</dt><dd><%= @municipality_district.id %></dd>
+    <dt>Obec</dt><dd><%= link_to @municipality.name, admin_municipality_path(@municipality) %> <%= admin_municipality_state(@municipality) %></dd>
+    <dt>Stav</dt><dd><%= admin_municipality_state(@municipality_district) %></dd>
+    <dt>Aktívna</dt><dd><%= admin_yes_no(@municipality_district.active?) %></dd>
+    <dt>Archivovaná</dt><dd><%= admin_yes_no(@municipality_district.archived?) %></dd>
+    <dt>Aliasy</dt><dd><%= admin_list(@municipality_district.aliases) %></dd>
+    <dt>Podnety</dt><dd><%= @municipality_district.issues.count %></dd>
+    <dt>Legacy ID</dt><dd><%= @municipality_district.legacy_id || "–" %></dd>
+    <dt>Vytvorená</dt><dd><%= admin_time(@municipality_district.created_at) %></dd>
+    <dt>Zmenená</dt><dd><%= admin_time(@municipality_district.updated_at) %></dd>
+  </dl>
+
+  <h2>Zodpovedné subjekty</h2>
+  <% if @municipality_district.responsible_subjects.any? %>
+    <%= render "admin/responsible_subjects/table", responsible_subjects: @municipality_district.responsible_subjects.sort_by { it.subject_name.to_s } %>
+  <% else %>
+    <p class="muted">Nemá vlastný zodpovedný subjekt, patrí pod zodpovedné subjekty obce <%= link_to @municipality.name, admin_municipality_path(@municipality) %>.</p>
+  <% end %>
+
+  <h2>Používatelia</h2>
+  <% if @municipality_district.users.any? %>
+    <%= render "admin/users/table", users: @municipality_district.users.sort_by(&:email) %>
+  <% else %>
+    <p class="muted">Mestská časť nemá používateľov.</p>
+  <% end %>
+</main>

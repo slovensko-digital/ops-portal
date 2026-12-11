@@ -65,4 +65,21 @@ class MunicipalityTest < ActiveSupport::TestCase
     m, d = Municipality.find_by_coordinates(0.0, 0.0)
     assert_equal [ nil, nil ], [ m, d ]
   end
+
+  test "state puts an active municipality before an archived one and tells the old portal apart" do
+    municipality = municipalities(:bratislava)
+
+    {
+      { active: true, active_on_old_portal: false, archived: false } => "active",
+      { active: true, active_on_old_portal: true, archived: false } => "old_portal",
+      { active: true, active_on_old_portal: false, archived: true } => "active",
+      { active: false, active_on_old_portal: true, archived: true } => "archived",
+      { active: false, active_on_old_portal: false, archived: false } => "inactive"
+    }.each do |attributes, state|
+      municipality.update_columns(attributes)
+
+      assert_equal state, municipality.state, attributes.inspect
+      assert_equal [ state ], Municipality::STATES.select { Municipality.in_state(it).include?(municipality) }, attributes.inspect
+    end
+  end
 end

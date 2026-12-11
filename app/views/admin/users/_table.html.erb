@@ -1,0 +1,25 @@
+<table>
+  <thead>
+    <tr>
+      <th>ID</th>
+      <th>E-mail</th>
+      <th>Meno</th>
+      <th>Typ</th>
+      <th>Stav</th>
+    </tr>
+  </thead>
+  <tbody>
+    <% users.each do |user| %>
+      <tr>
+        <td><%= link_to user.id, admin_user_path(user) %></td>
+        <td><%= link_to user.email, admin_user_path(user) %></td>
+        <td><%= user.name.presence || user.display_name %></td>
+        <td><%= admin_user_type(user) %></td>
+        <td>
+          <span class="badge badge-<%= user.status %>"><%= admin_user_status(user) %></span>
+          <% if user.banned? %><span class="badge badge-banned">Zablokovaný</span><% end %>
+        </td>
+      </tr>
+    <% end %>
+  </tbody>
+</table>
