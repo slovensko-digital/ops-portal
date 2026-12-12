@@ -82,4 +82,36 @@ class MunicipalityTest < ActiveSupport::TestCase
       assert_equal [ state ], Municipality::STATES.select { Municipality.in_state(it).include?(municipality) }, attributes.inspect
     end
   end
+
+  test "a municipality created in the admin needs a name unique in its kraj, ignoring case" do
+    rajec = municipalities(:Rajec)
+
+    municipality = Municipality.new(name: "RAJEC", district: rajec.district)
+    assert_not municipality.valid?(:admin)
+    assert_includes municipality.errors.details[:name], { error: :taken }
+
+    municipality.district = districts(:ba_kraj)
+    assert municipality.valid?(:admin)
+  end
+
+  test "a municipality created in the admin cannot take another municipality's alias" do
+    municipality = Municipality.new(name: "Rajec", district: districts(:ba_kraj), aliases_text: "rajec-ba, rajec")
+
+    assert_not municipality.valid?(:admin)
+    assert_includes municipality.errors.details[:aliases_text], { error: :aliases_taken, aliases: "rajec" }
+  end
+
+  test "a municipality saved outside of the admin is not checked for a unique name and aliases" do
+    rajec = municipalities(:Rajec)
+
+    assert Municipality.new(name: "Rajec", district: rajec.district, aliases: rajec.aliases).valid?
+  end
+
+  test "a municipality keeps its name stripped and its aliases stripped, without blank and repeated ones" do
+    municipality = Municipality.new(name: " Nižná ", aliases_text: " nizna, Nižná,, nizna ")
+
+    assert_equal "Nižná", municipality.name
+    assert_equal [ "nizna", "Nižná" ], municipality.aliases
+    assert_equal "nizna, Nižná", municipality.aliases_text
+  end
 end

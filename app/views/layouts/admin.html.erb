@@ -43,6 +43,15 @@
       .admin-page dl { display: grid; grid-template-columns: 200px 1fr; gap: 4px 16px; margin: 0; }
       .admin-page dt { color: #666; }
       .admin-page dd { margin: 0; }
+      .admin-page .admin-toolbar-action { margin-left: auto; }
+      .admin-page .admin-form { display: flex; flex-direction: column; align-items: flex-start; gap: 12px; max-width: 480px; }
+      .admin-page .admin-form label { display: flex; flex-direction: column; gap: 2px; width: 100%; color: #666; font-size: 12px; }
+      .admin-page .admin-form input[type=text], .admin-page .admin-form select { padding: 4px 8px; font: inherit; font-size: 14px; color: #222; }
+      .admin-page .admin-form input[type=submit] { padding: 4px 12px; font: inherit; font-size: 14px; }
+      .admin-page .admin-errors { width: 100%; padding: 8px 12px; border-radius: 3px; background: #f8d7da; }
+      .admin-page .admin-errors ul { margin: 0; padding-left: 16px; }
+      .admin-flash { margin: 0; padding: 8px 16px; background: #d1e7dd; }
+      .admin-flash-alert { background: #f8d7da; }
     </style>
     <%= yield :head %>
 
@@ -54,6 +63,7 @@
     <%= render "layouts/admin_nav" %>
     <%# Cloudflare hides e-mails in HTML and decodes them only on a full page load, so they stayed hidden in Turbo responses. %>
     <!--email_off-->
+    <%= render "layouts/admin_flash" %>
     <%= yield %>
     <!--/email_off-->
   </body>

@@ -1,0 +1,40 @@
+<% content_for(:title, "Nová obec") %>
+
+<main class="admin-page">
+  <p><%= link_to "‹ Obce", admin_municipalities_path %></p>
+
+  <h1>Nová obec</h1>
+
+  <p class="muted">
+    Obec bude neaktívna, aktivuje ju až <code>responsible_subjects:activate_basic</code> alebo <code>activate_pro</code>.
+    Po vytvorení ju spárujte s jej hranicou na mape hraníc obcí.
+  </p>
+
+  <%= form_with model: [ :admin, @municipality ], class: "admin-form" do |form| %>
+    <% if @municipality.errors.any? %>
+      <div class="admin-errors" role="alert">
+        <ul>
+          <% @municipality.errors.full_messages.each do |message| %>
+            <li><%= message %></li>
+          <% end %>
+        </ul>
+      </div>
+    <% end %>
+
+    <label>
+      <%= Municipality.human_attribute_name(:name) %>
+      <%= form.text_field :name, required: true %>
+    </label>
+    <label>
+      <%= Municipality.human_attribute_name(:district) %>
+      <%= form.select :district_id, @districts, { include_blank: true }, required: true %>
+    </label>
+    <label>
+      <%= Municipality.human_attribute_name(:aliases_text) %>
+      <%= form.text_field :aliases_text %>
+      <small>Oddelené čiarkou, ako pri ostatných obciach adresa obce na starom portáli a jej názov, napr. <code>nizna, Nižná</code></small>
+    </label>
+
+    <%= form.submit "Vytvoriť obec" %>
+  <% end %>
+</main>

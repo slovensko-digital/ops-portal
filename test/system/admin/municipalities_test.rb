@@ -90,6 +90,44 @@ class Admin::MunicipalitiesTest < ApplicationSystemTestCase
     assert_no_text "Vinodol"
   end
 
+  test "admin creates an inactive municipality" do
+    login_as(@admin)
+
+    visit admin_municipalities_path
+    click_link "Nová obec"
+
+    assert_selector "h1", text: "Nová obec"
+    fill_in "Názov", with: " Nižná "
+    select "Žilinský kraj", from: "Kraj"
+    fill_in "Aliasy", with: "nizna, Nižná, "
+    click_button "Vytvoriť obec"
+
+    assert_text "Obec Nižná bola vytvorená. Spárujte ju s jej hranicou na mape."
+    assert_selector "h1", text: "Nižná"
+    assert_selector "dd", text: "Neaktívna"
+
+    municipality = Municipality.find_by!(name: "Nižná")
+    assert_equal districts(:za_kraj), municipality.district
+    assert_equal [ "nizna", "Nižná" ], municipality.aliases
+    assert_not municipality.active?
+  end
+
+  test "admin cannot create a municipality named like another one in the same kraj" do
+    login_as(@admin)
+
+    visit new_admin_municipality_path
+
+    fill_in "Názov", with: "rajec"
+    select "Žilinský kraj", from: "Kraj"
+    fill_in "Aliasy", with: "rajec-2, Rajec"
+    click_button "Vytvoriť obec"
+
+    assert_text "Názov už má iná obec v tomto kraji"
+    assert_text "Aliasy Rajec už má iná obec"
+    assert_field "Aliasy", with: "rajec-2, Rajec"
+    assert_equal 1, Municipality.where(name: "Rajec").count
+  end
+
   test "municipalities are not available to users who are not admins" do
     login_as(users(:two))
 

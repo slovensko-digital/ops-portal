@@ -124,7 +124,17 @@ sk:
               inclusion: "musí byť medzi %{min_year} a %{max_year}"
             avatar:
               invalid_content_type: "môže byť iba obrázok."
+        municipality:
+          attributes:
+            name:
+              taken: "už má iná obec v tomto kraji"
+            aliases_text:
+              aliases_taken: "%{aliases} už má iná obec"
     attributes:
+      municipality:
+        name: Názov
+        district: Kraj
+        aliases_text: Aliasy
       issue:
         title: Názov
         description: Popis

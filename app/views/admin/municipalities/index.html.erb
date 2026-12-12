@@ -21,6 +21,7 @@
       </label>
     <% end %>
     <%= button_to "Zrušiť filter", admin_municipalities_path, method: :get %>
+    <%= link_to "Nová obec", new_admin_municipality_path, class: "admin-toolbar-action" %>
   </div>
 
   <%= turbo_frame_tag "municipalities", data: { turbo_action: "advance" } do %>
