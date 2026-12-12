@@ -172,11 +172,11 @@ A preview sends no SMS. The phone verification forms tell how to read the code i
 
 The same stack starts on your own Docker (`PREVIEW_PROXY=none`, otherwise `bin/preview` goes to the server), without
 public URLs, to try a change of the preview itself. It needs about
-4 GB of Docker memory, and builds amd64 images (slow on Apple Silicon). Put the three checkouts in one directory, the
-Backoffices use `ops-backoffice-saas`:
+4 GB of Docker memory, and builds amd64 images (slow on Apple Silicon). It uses the clones of [Run the stack locally](../README.md#run-the-stack-locally) (`portal`, `triage-zammad` and
+`backoffice-saas` in one folder, or with the repos' names), the Backoffices use `backoffice-saas`:
 
 ```bash
-cd ops-portal
+cd portal
 echo "ACTIVE_STORAGE_SERVICE=local" > ../ci.env   # no S3 keys: the uploads go to a Docker volume
 PREVIEW_ROOT=.. PREVIEW_PROXY=none PREVIEW_BACKOFFICES=malacky bin/preview up local
 PREVIEW_ROOT=.. PREVIEW_PROXY=none bin/preview down local

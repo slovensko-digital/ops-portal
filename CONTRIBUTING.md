@@ -19,7 +19,9 @@ Report security vulnerabilities privately through
 1. Fork the repository and create a branch in your fork, only maintainers can push to this one. In an existing
    clone, `gh repo fork --remote` adds your fork as `origin` and renames this repository to `upstream`.
 2. Set up the app as described in [Run only the portal](README.md#run-only-the-portal), or
-   [Run the stack locally](README.md#run-the-stack-locally) when your change touches Triage or a Backoffice.
+   [Run the stack locally](README.md#run-the-stack-locally) when your change touches Triage or a Backoffice. To work
+   on several branches at once, each with its own databases, see
+   [Work on several branches at once](README.md#work-on-several-branches-at-once).
 3. Add or update tests at the level [docs/TESTING.md](docs/TESTING.md) describes. When you change a flow, update
    the matching file in [docs/how-it-works/](docs/how-it-works/README.md).
 4. Run `bin/ci` and make sure it passes.

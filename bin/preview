@@ -16,14 +16,15 @@
 # .github/workflows/preview-environment.yml copies the checkouts to the server first, then runs bin/preview up.
 #
 # The checkouts are in ~/previews/<id>/ on the server: ops-portal, ops-triage-zammad and ops-backoffice-saas-<instance>
-# for each Backoffice (ops-backoffice-saas when there is none, e.g. on your computer). ci.env next to them has the
+# for each Backoffice (ops-backoffice-saas when there is none). On your computer (PREVIEW_ROOT) they may be the clones
+# of bin/ops instead: portal, triage-zammad and backoffice-saas. ci.env next to them has the
 # secrets of the GitHub environment "preview". secrets.env, written on the first up, has the generated ones (database
 # password, tokens and secrets between the apps), they stay until down. source has the workflow run and the ref and the
 # commit of each app, for list and show.
 #
 # Settings by ENV: PREVIEW_BACKOFFICES (the Backoffices to start, e.g. "malacky trnava", none by default),
 # PREVIEW_DOMAIN (ops.dev.slovensko.digital), PREVIEW_MAX_ENVS (5), PREVIEW_PROXY (kamal-proxy, "none" to run an
-# environment on your own Docker without public URLs: cd ops-portal && PREVIEW_ROOT=.. PREVIEW_PROXY=none
+# environment on your own Docker without public URLs: cd portal && PREVIEW_ROOT=.. PREVIEW_PROXY=none
 # PREVIEW_BACKOFFICES=malacky bin/preview up local).
 set -euo pipefail
 
@@ -132,6 +133,11 @@ set_env() {
   ROOT=${PREVIEW_ROOT:-$PREVIEWS_DIR/$ID}
   PORTAL_DIR=$ROOT/ops-portal
   TRIAGE_DIR=$ROOT/ops-triage-zammad
+  # on your computer (PREVIEW_ROOT) maybe the clones of bin/ops, without the ops- of the repos' names
+  if [ -n "${PREVIEW_ROOT:-}" ]; then
+    [ -d "$PORTAL_DIR" ] || PORTAL_DIR=$ROOT/portal
+    [ -d "$TRIAGE_DIR" ] || TRIAGE_DIR=$ROOT/triage-zammad
+  fi
   STATE_DIR=$ROOT/state-$ID
   NETWORK=preview-$ID
   PROJECT=preview-$ID
@@ -160,7 +166,9 @@ backoffice() {
 }
 
 backoffice_dir() {
-  if [ -d "$ROOT/ops-backoffice-saas-$1" ]; then echo "$ROOT/ops-backoffice-saas-$1"; else echo "$ROOT/ops-backoffice-saas"; fi
+  if [ -d "$ROOT/ops-backoffice-saas-$1" ]; then echo "$ROOT/ops-backoffice-saas-$1"
+  elif [ -z "${PREVIEW_ROOT:-}" ] || [ -d "$ROOT/ops-backoffice-saas" ]; then echo "$ROOT/ops-backoffice-saas"
+  else echo "$ROOT/backoffice-saas"; fi
 }
 
 upper() { echo "$1" | tr '[:lower:]-' '[:upper:]_'; }
