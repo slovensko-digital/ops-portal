@@ -42,7 +42,7 @@ require_relative "lib/environment"
 
 APP_ROOT = File.expand_path("..", __dir__)
 ENVIRONMENT = LocalDev::Environment.new(APP_ROOT)
-# in an environment of bin/worktree a worktree of its own or a link to the one in main/
+# in an environment of bin/worktree a worktree of its own or a link to the clone
 TRIAGE_DIR = File.expand_path("../ops-triage-zammad", APP_ROOT)
 BACKOFFICE_DIR = File.expand_path("../ops-backoffice-saas", APP_ROOT)
 TRIAGE_PROJECT = ENVIRONMENT.triage_project

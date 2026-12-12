@@ -2,22 +2,22 @@
 # Local development only: makes and removes environments, one per branch, to work on several branches at once. See
 # "Work on several branches at once" in README.md.
 #
-#   ~/Sites/ops/
-#     main/ops-portal, main/ops-triage-zammad, main/ops-backoffice-saas   the clones, on main
-#     admin-home/ops-portal                                               worktree on feat/admin-home
-#     admin-home/ops-triage-zammad -> ../main/ops-triage-zammad           link, the branch doesn't change Triage
-#     admin-home/ops-backoffice-saas -> ../main/ops-backoffice-saas
+#   ops/                                                     the project's folder
+#     ops-portal, ops-triage-zammad, ops-backoffice-saas     the clones, on main: the environment main
+#     admin-home/ops-portal                                  worktree on feat/admin-home
+#     admin-home/ops-triage-zammad -> ../ops-triage-zammad   link to the clone, the branch doesn't change Triage
+#     admin-home/ops-backoffice-saas -> ../ops-backoffice-saas
 #
 # Commands:
 #   bin/worktree new BRANCH [--name=NAME] [--triage] [--backoffice]  # Environment for a new or an existing branch
 #   bin/worktree pr NUMBER [--name=NAME]                             # Environment for a pull request
-#   bin/worktree add triage|backoffice [NAME]                        # Worktree on the branch instead of the link to main/
+#   bin/worktree add triage|backoffice [NAME]                        # Worktree on the branch instead of the link
 #   bin/worktree list                                                # Environments, their branches, which one runs
 #   bin/worktree rm NAME [--yes]                                     # Remove it, its data and its merged branches
 #
 # NAME is the branch without its prefix (feat/admin-home: admin-home) unless --name. A new branch starts from
 # origin/main. Triage and the Backoffice get a worktree on the branch when they have one of the same name (on origin
-# or local) or with --triage, --backoffice, otherwise a link to their clone in main/. add without NAME is the
+# or local) or with --triage, --backoffice, otherwise a link to their clone. add without NAME is the
 # environment of this checkout.
 #
 # Each environment has databases, a Triage and Backoffices of its own (bin/lib/environment.rb), bin/ops in it
@@ -53,23 +53,24 @@ end
 def git(dir, *args) = capture("git", "-C", dir, *args).strip
 def git?(dir, *args) = system("git", "-C", dir, *args, out: File::NULL, err: File::NULL)
 
-# main/ops-portal, the clone of this checkout, and the folder of the environments around it
+# ops/ops-portal, the clone of this checkout, and the project's folder with the other clones and the environments
 MAIN_PORTAL = File.dirname(git(APP_ROOT, "rev-parse", "--path-format=absolute", "--git-common-dir"))
-MAIN_DIR = File.dirname(MAIN_PORTAL)
-ROOT = File.dirname(MAIN_DIR)
+ROOT = File.dirname(MAIN_PORTAL)
 
-def main_repo(key) = File.join(MAIN_DIR, REPOS.fetch(key))
-def env_dir(name) = File.join(ROOT, name)
+def main?(name) = name == LocalDev::Environment::MAIN
+def main_repo(key) = File.join(ROOT, REPOS.fetch(key))
+# the clones are the environment main
+def env_dir(name) = main?(name) ? ROOT : File.join(ROOT, name)
 def repo_dir(name, key) = File.join(env_dir(name), REPOS.fetch(key))
 def environment(name) = LocalDev::Environment.new(repo_dir(name, "portal"), name: name)
 def main_environment = LocalDev::Environment.new(MAIN_PORTAL, name: LocalDev::Environment::MAIN)
 
 def check_layout!
   missing = REPOS.keys.map { main_repo(_1) }.reject { Dir.exist?(File.join(_1, ".git")) }
-  return if File.basename(MAIN_DIR) == "main" && missing.empty?
+  return if missing.empty?
 
-  abort "bin/worktree needs the clones in a folder main/: <folder>/main/ops-portal, main/ops-triage-zammad and " \
-    "main/ops-backoffice-saas#{", missing #{missing.join(", ")}" if missing.any?}. This clone is #{MAIN_PORTAL}. " \
+  abort "bin/worktree needs the clones next to each other in the project's folder, e.g. ops/ops-portal, " \
+    "ops/ops-triage-zammad and ops/ops-backoffice-saas, missing #{missing.join(", ")}. " \
     "See \"Work on several branches at once\" in README.md"
 end
 
@@ -109,8 +110,8 @@ def add_worktree(repo, dir, branch)
 end
 
 def link(name, key)
-  File.symlink(File.join("..", File.basename(MAIN_DIR), REPOS.fetch(key)), repo_dir(name, key))
-  puts "\n== #{repo_dir(name, key)} -> main/#{REPOS.fetch(key)}"
+  File.symlink(File.join("..", REPOS.fetch(key)), repo_dir(name, key))
+  puts "\n== #{repo_dir(name, key)} -> ../#{REPOS.fetch(key)}"
 end
 
 def with_database(url, database) = URI(url).tap { _1.path = "/#{database}" }.to_s
@@ -172,7 +173,7 @@ def describe(name)
   REPOS.each_key.map do |key|
     dir = repo_dir(name, key)
     state =
-      if File.symlink?(dir) then "-> main/#{REPOS[key]}"
+      if File.symlink?(dir) then "-> the clone (#{git(main_repo(key), "branch", "--show-current")})"
       elsif Dir.exist?(dir) then git(dir, "branch", "--show-current").then { _1.empty? ? "detached #{git(dir, "rev-parse", "--short", "HEAD")}" : _1 }
       else "missing"
       end
@@ -240,7 +241,7 @@ def add(key, name)
   check_layout!
   abort "Add triage or backoffice, see bin/worktree --help" unless %w[triage backoffice].include?(key)
   name ||= LocalDev::Environment.new(APP_ROOT).name
-  abort "main has the clones, add a worktree to another environment: bin/worktree add #{key} NAME" if name == LocalDev::Environment::MAIN
+  abort "main is the clones, add a worktree to another environment: bin/worktree add #{key} NAME" if main?(name)
   dir = repo_dir(name, key)
   abort "No environment #{name} in #{ROOT}" unless Dir.exist?(env_dir(name))
   abort "#{dir} is a worktree already" unless File.symlink?(dir)
@@ -253,11 +254,11 @@ def add(key, name)
     add_worktree(main_repo(key), dir, branch)
   rescue RuntimeError => e
     link(name, key)
-    abort "\n#{e.message}, the link to main/ is back"
+    abort "\n#{e.message}, the link to the clone is back"
   end
   setup_triage(name) if key == "triage"
   if key == "backoffice"
-    # the Backoffices set up by bin/ops before, dev/up wrote their .env.<instance> into the clone in main/
+    # the Backoffices set up by bin/ops before, dev/up wrote their .env.<instance> into the clone
     LOCAL_BACKOFFICES.each do |instance|
       file = ".env.#{environment(name).backoffice_instance(instance)}"
       FileUtils.mv(File.join(main_repo(key), file), dir) if File.exist?(File.join(main_repo(key), file))
@@ -267,7 +268,7 @@ def add(key, name)
 end
 
 def environments
-  Dir[File.join(ROOT, "*", "ops-portal")].map { File.basename(File.dirname(_1)) }.sort_by { [ _1 == "main" ? 0 : 1, _1 ] }
+  [ LocalDev::Environment::MAIN, *Dir[File.join(ROOT, "*", "ops-portal")].map { File.basename(File.dirname(_1)) }.sort ]
 end
 
 def running_projects = capture("docker", "ps", "--format", '{{.Label "com.docker.compose.project"}}').split.uniq
@@ -276,9 +277,9 @@ def list
   check_layout!
   running = running_projects
   portal = LocalDev.listening_dir(PORTAL_PORT)
-  current = File.basename(File.dirname(APP_ROOT))
+  current = LocalDev::Environment.new(APP_ROOT).name
   rows = environments.map do |name|
-    environment = name == "main" ? main_environment : environment(name)
+    environment = main?(name) ? main_environment : environment(name)
     stack = [
       ("bin/dev" if portal == File.realpath(repo_dir(name, "portal"))),
       ("Triage" if running.include?(environment.triage_project)),
@@ -329,7 +330,7 @@ end
 # Removes everything of the environment, before that checks it all, so it changes nothing when it can't
 def remove(name, options)
   check_layout!
-  abort "main has the clones, it stays" if name == LocalDev::Environment::MAIN
+  abort "main is the clones, it stays" if main?(name)
   abort "No environment #{name} in #{ROOT}" unless Dir.exist?(env_dir(name))
 
   environment = environment(name)
@@ -361,7 +362,7 @@ def remove(name, options)
   confirm!(<<~TEXT.chomp, options[:yes])
     This removes the environment #{name} in #{env_dir(name)}:
       worktrees: #{listed.(worktrees.map { REPOS[_1] })}
-      links to main/: #{listed.(links.map { REPOS[_1] })}
+      links to the clones: #{listed.(links.map { REPOS[_1] })}
       databases: #{listed.(databases)}
       Docker compose projects with their volumes and images: #{listed.(projects)}
       branches in origin/main, deleted: #{listed.(merged)}

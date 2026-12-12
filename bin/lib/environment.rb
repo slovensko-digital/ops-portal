@@ -4,7 +4,7 @@ require "uri"
 # portal checkout and the names of its databases, Docker compose projects and Backoffices. See "Work on several
 # branches at once" in README.md.
 #
-# The checkout in main/ is the environment main, with the names from before environments: ops_development,
+# The clones (ops/ops-portal, ...) are the environment main, with the names from before environments: ops_development,
 # ops_triage_development, the compose project ops-triage-zammad, the Backoffice malacky, ... A worktree made by
 # bin/worktree is the environment of its folder, e.g. admin-home, OPS_ENV in its .env.development.local, and has the
 # same names with the environment in them: ops_development_admin_home, ops_test_admin_home,

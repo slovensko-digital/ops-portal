@@ -53,11 +53,11 @@ Tested on macOS and Linux.
 
 To work on the portal itself, e.g. the frontend, without Triage and the Backoffices:
 
-1. Clone the repo into a folder `main/` (`bin/worktree` makes the environments of other branches next to it, see
-   [Work on several branches at once](#work-on-several-branches-at-once)) and install Ruby:
+1. Clone the repo into a folder `ops/`, the project's folder: Triage, the Backoffice and the environments of
+   [`bin/worktree`](#work-on-several-branches-at-once) go next to it. Then install Ruby:
 
    ```bash
-   mkdir -p ops/main && cd ops/main
+   mkdir ops && cd ops
    git clone https://github.com/slovensko-digital/ops-portal.git && cd ops-portal
    mise install   # or asdf install, rbenv install; check with ruby -v
    ```
@@ -114,7 +114,7 @@ The portal, a local Triage and local Backoffices, to click through the whole flo
    Backoffices run in it. Give it about 4.5 GB of memory (about 1.5 GB per Zammad: Triage and two Backoffices).
 
 2. Clone [ops-triage-zammad](https://github.com/slovensko-digital/ops-triage-zammad) and
-   [ops-backoffice-saas](https://github.com/slovensko-digital/ops-backoffice-saas) next to this repo, in `main/`:
+   [ops-backoffice-saas](https://github.com/slovensko-digital/ops-backoffice-saas) next to this repo, in `ops/`:
 
    ```bash
    cd .. && git clone https://github.com/slovensko-digital/ops-triage-zammad.git \
@@ -279,20 +279,20 @@ bin/ops logs malacky
 
 ## Work on several branches at once
 
-`bin/worktree` gives each branch an environment: a folder next to `main/` with a worktree of this repo on the branch.
-Triage and the Backoffice are a worktree on the same branch when the branch changes them, otherwise a link to their
-clone in `main/`, the same rule as the [PR previews](#pr-preview-environments) (the branch of the same name, `main`
-when there is none).
+`bin/worktree` gives each branch an environment: a folder in the project's folder `ops/`, next to the clones, with a
+worktree of this repo on the branch. Triage and the Backoffice are a worktree on the same branch when the branch
+changes them, otherwise a link to their clone, the same rule as the [PR previews](#pr-preview-environments) (the
+branch of the same name, `main` when there is none).
 
 ```
-~/Sites/ops/
-  main/ops-portal, main/ops-triage-zammad, main/ops-backoffice-saas   the clones, keep them on main
-  admin-home/ops-portal                                               worktree on feat/admin-home
-  admin-home/ops-triage-zammad -> ../main/ops-triage-zammad           link, the branch doesn't change Triage
-  admin-home/ops-backoffice-saas -> ../main/ops-backoffice-saas       link
-  opsi-links/ops-portal                                               worktree on feat/opsi-links
-  opsi-links/ops-triage-zammad                                        worktree on feat/opsi-links
-  opsi-links/ops-backoffice-saas -> ../main/ops-backoffice-saas       link
+ops/                                                     the project's folder
+  ops-portal, ops-triage-zammad, ops-backoffice-saas     the clones, keep them on main: the environment main
+  admin-home/ops-portal                                  worktree on feat/admin-home
+  admin-home/ops-triage-zammad -> ../ops-triage-zammad   link to the clone, the branch doesn't change Triage
+  admin-home/ops-backoffice-saas -> ../ops-backoffice-saas
+  opsi-links/ops-portal                                  worktree on feat/opsi-links
+  opsi-links/ops-triage-zammad                           worktree on feat/opsi-links
+  opsi-links/ops-backoffice-saas -> ../ops-backoffice-saas
 ```
 
 Each environment has databases, a Triage and Backoffices of its own: its migrations, seeds and tickets don't reach
@@ -305,7 +305,7 @@ $ bin/worktree
 Commands:
   bin/worktree new BRANCH [--name=NAME] [--triage] [--backoffice]  # Environment for a new or an existing branch
   bin/worktree pr NUMBER [--name=NAME]                             # Environment for a pull request
-  bin/worktree add triage|backoffice [NAME]                        # Worktree on the branch instead of the link to main/
+  bin/worktree add triage|backoffice [NAME]                        # Worktree on the branch instead of the link
   bin/worktree list                                                # Environments, their branches, which one runs
   bin/worktree rm NAME [--yes]                                     # Remove it, its data and its merged branches
 ```
@@ -314,7 +314,7 @@ Test a pull request locally, from any checkout:
 
 ```bash
 bin/worktree pr 284                  # also from a fork; Triage and the Backoffice on its branch when they have one
-cd ../../triage-trigger-districts/ops-portal   # bin/worktree prints where
+cd ../triage-trigger-districts/ops-portal      # from the clone, bin/worktree prints where
 bin/ops up                           # builds the images of its own Triage the first time
 bin/activate-seeded-municipalities
 bin/dev
@@ -323,7 +323,7 @@ bin/dev
 Start new work, the branch starts from `origin/main`:
 
 ```bash
-bin/worktree new feat/admin-home     # the environment admin-home, Triage and the Backoffice linked to main/
+bin/worktree new feat/admin-home     # the environment admin-home, Triage and the Backoffice linked to their clones
 bin/worktree new fix/x --triage      # with a worktree of Triage on fix/x from the start
 bin/worktree add triage              # later, in the environment: Triage on its branch instead of the link
 bin/ops up --build                   # after add, and after changing Triage or the Backoffice
@@ -340,7 +340,7 @@ and images of its Triage and Backoffices, and the branches that are in `origin/m
 squash merged or not merged yet, stays, `rm` prints how to delete it. It refuses while a worktree has uncommitted or
 untracked files.
 
-`new` copies `.env` from `main/ops-portal`, writes the environment's databases into `.env.development.local` and
+`new` copies `.env` from the clone, writes the environment's databases into `.env.development.local` and
 `.env.test.local`, links the boundary downloads of `tmp/`, installs the gems and creates the test database. The
 names:
 
@@ -351,22 +351,17 @@ names:
 | Backoffice Malacky | http://malacky.localhost:8081, compose project `ops-backoffice-malacky`, database `ops_backoffice_malacky_development` | http://malacky-admin-home.localhost:8081, `ops-backoffice-malacky-admin-home`, `ops_backoffice_malacky_admin_home_development` |
 
 The ports are the same in each environment, see [Local URLs](#local-urls). `bin/lib/environment.rb` makes the
-names, `bin/ops` and `bin/activate-seeded-municipalities` use them. Keep the clones in `main/` on `main`: the links
-run whatever is checked out there. `bin/ops` refuses to run in a worktree made without `bin/worktree`, it would use
+names, `bin/ops` and `bin/activate-seeded-municipalities` use them. Keep the clones on `main`: the links run
+whatever is checked out there. `bin/ops` refuses to run in a worktree made without `bin/worktree`, it would use
 the databases of `main`.
 
 ### Move to this layout
 
-From the clones next to each other, with `bin/dev` stopped:
-
-```bash
-cd ~/Sites/ops && mkdir main && mv ops-portal ops-triage-zammad ops-backoffice-saas main/
-for repo in main/*; do git -C "$repo" worktree repair; done    # the worktrees made before find their clone again
-cd main/ops-portal && bin/ops up                               # recreates the containers from the new folders, the data stays
-```
-
-A worktree made before has no environment of its own. Commit or stash its changes, `git worktree remove` it and make
-it again with `bin/worktree new <its branch>`.
+Clones next to each other in one folder are this layout already, `ops/` is only the name we suggest for it. A
+worktree made before by `git worktree add` (e.g. `ops-portal-admin-home` next to the clones) has no environment of
+its own, `bin/ops` refuses to run in it: commit or stash its changes, `git worktree remove` it and make it again with
+`bin/worktree new <its branch>`. Replace a second clone (e.g. `ops-portal-2`) the same way: push its branch, remove
+it, then `bin/worktree new <its branch>`.
 
 ## Local URLs
 
