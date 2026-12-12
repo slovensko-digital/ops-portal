@@ -15,9 +15,18 @@ Update the matching file there when you change a flow.
 
 Tested on macOS and Linux.
 
-1. **Ruby** through a version manager: mise (the [Installing Ruby on Rails](https://guides.rubyonrails.org/install_ruby_on_rails.html)
-   guide sets it up), asdf or rbenv. The repo pins the version in `.ruby-version` and `.tool-versions`, don't
+1. **Ruby** through [asdf](https://asdf-vm.com), which installs the version pinned in `.tool-versions`. Don't
    install Ruby or Rails by hand.
+
+   ```bash
+   # macOS, with Homebrew; on Linux see https://asdf-vm.com/guide/getting-started.html
+   brew install asdf openssl@3 readline libyaml gmp autoconf
+   asdf plugin add ruby
+   ```
+
+   Then put asdf's shims on your `PATH` as its [guide](https://asdf-vm.com/guide/getting-started.html) says, for
+   zsh add `export PATH="${ASDF_DATA_DIR:-$HOME/.asdf}/shims:$PATH"` to `~/.zshrc`. mise or rbenv work too, they
+   read `.tool-versions` or `.ruby-version`.
 2. **System libraries**, including the PostgreSQL client: `db:prepare` loads `db/structure.sql` with `psql`.
 
    ```bash
@@ -59,7 +68,7 @@ To work on the portal itself, e.g. the frontend, without Triage and the Backoffi
    ```bash
    mkdir ops && cd ops
    git clone https://github.com/slovensko-digital/ops-portal.git portal && cd portal
-   mise install   # or asdf install, rbenv install; check with ruby -v
+   asdf install   # or mise install, rbenv install; check with ruby -v
    ```
 
 2. Copy the local settings:
