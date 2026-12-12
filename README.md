@@ -350,7 +350,7 @@ names:
 | Triage | compose project `ops-triage-zammad`, database `ops_triage_development` | `ops-triage-zammad-admin-home`, `ops_triage_development_admin_home` |
 | Backoffice Malacky | http://malacky.localhost:8081, compose project `ops-backoffice-malacky`, database `ops_backoffice_malacky_development` | http://malacky-admin-home.localhost:8081, `ops-backoffice-malacky-admin-home`, `ops_backoffice_malacky_admin_home_development` |
 
-The ports are the same in each environment, see [Local URLs](#local-urls). `lib/local_dev/environment.rb` makes the
+The ports are the same in each environment, see [Local URLs](#local-urls). `bin/lib/environment.rb` makes the
 names, `bin/ops` and `bin/activate-seeded-municipalities` use them. Keep the clones in `main/` on `main`: the links
 run whatever is checked out there. `bin/ops` refuses to run in a worktree made without `bin/worktree`, it would use
 the databases of `main`.

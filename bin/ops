@@ -27,7 +27,7 @@
 # ops-backoffice-<instance>, the container ops-postgres and these databases, never other projects (e.g.
 # ops-triage-e2e) or other databases.
 #
-# Each checkout is an environment (lib/local_dev/environment.rb): main, or a worktree made by bin/worktree, with
+# Each checkout is an environment (bin/lib/environment.rb): main, or a worktree made by bin/worktree, with
 # databases, compose projects and Backoffice instances of its own, e.g. ops_triage_development_<environment>,
 # ops-triage-zammad-<environment> and malacky-<environment>. The environments share the ports and the Postgres: up and
 # reset stop the Triage and the Backoffices of the other environments, their data stays.
@@ -38,7 +38,7 @@ require "fileutils"
 require "open3"
 require "optparse"
 require "socket"
-require_relative "../lib/local_dev/environment"
+require_relative "lib/environment"
 
 APP_ROOT = File.expand_path("..", __dir__)
 ENVIRONMENT = LocalDev::Environment.new(APP_ROOT)

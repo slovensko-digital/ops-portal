@@ -20,7 +20,7 @@
 # or local) or with --triage, --backoffice, otherwise a link to their clone in main/. add without NAME is the
 # environment of this checkout.
 #
-# Each environment has databases, a Triage and Backoffices of its own (lib/local_dev/environment.rb), bin/ops in it
+# Each environment has databases, a Triage and Backoffices of its own (bin/lib/environment.rb), bin/ops in it
 # starts them. They share the ports: one runs at a time.
 #
 # Options:
@@ -31,7 +31,7 @@ require "optparse"
 require "socket"
 require "uri"
 require "yaml"
-require_relative "../lib/local_dev/environment"
+require_relative "lib/environment"
 
 APP_ROOT = File.expand_path("..", __dir__)
 REPOS = { "portal" => "ops-portal", "triage" => "ops-triage-zammad", "backoffice" => "ops-backoffice-saas" }.freeze

@@ -20,7 +20,7 @@
 #   4. gives the Triage admin (the token's user) full access to every group, so they can open any ticket without
 #      logging in as the volunteer
 #   5. checks that each of these Backoffices runs with the portal's ids (.env.<instance> in ../ops-backoffice-saas, the
-#      instance of the environment, e.g. malacky-admin-home in a worktree of bin/worktree, see lib/local_dev/environment.rb),
+#      instance of the environment, e.g. malacky-admin-home in a worktree of bin/worktree, see bin/lib/environment.rb),
 #      runs dev/up there for one that doesn't, e.g. Trnava gets tenant 1 when only its Backoffice answers
 #
 # A Backoffice that runs elsewhere, e.g. in a preview environment (preview/README.md), is set by ENV, <INSTANCE>
@@ -36,7 +36,7 @@ require "io/console"
 require "json"
 require "net/http"
 require "yaml"
-require_relative "../lib/local_dev/environment"
+require_relative "lib/environment"
 
 APP_ROOT = File.expand_path("..", __dir__)
 ENVIRONMENT = LocalDev::Environment.new(APP_ROOT)

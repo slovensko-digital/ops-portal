@@ -1,6 +1,6 @@
 # Local development only: the local Backoffices (ops-backoffice-saas dev/up). bin/ops starts them,
 # bin/activate-seeded-municipalities activates their municipalities as PRO when they answer. In an environment of
-# bin/worktree the instance has the environment in it, e.g. malacky-admin-home (lib/local_dev/environment.rb).
+# bin/worktree the instance has the environment in it, e.g. malacky-admin-home (bin/lib/environment.rb).
 #
 # A Backoffice starts with its portal ids before the activation, so they are fixed:
 # - responsible_subject_id: set in db/seeds/responsible_subjects.rb

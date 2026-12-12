@@ -35,7 +35,7 @@ documented here too.
 
 Make a worktree with `bin/worktree new <branch>` (or `bin/worktree pr <number>`), not `git worktree add`: it gives
 the worktree databases, a Triage and Backoffices of its own, `bin/ops` refuses to run in one made without it. See
-"Work on several branches at once" in README.md. Change `bin/worktree`, `bin/ops` and `lib/local_dev/` together with
+"Work on several branches at once" in README.md. Change `bin/worktree`, `bin/ops` and `bin/lib/` together with
 that section.
 
 ## PR preview environments
