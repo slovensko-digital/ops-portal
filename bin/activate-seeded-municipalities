@@ -19,7 +19,8 @@
 #      upgraded by bin/rails responsible_subjects:upgrade_to_pro, so the upgrade is tested too
 #   4. gives the Triage admin (the token's user) full access to every group, so they can open any ticket without
 #      logging in as the volunteer
-#   5. checks that each of these Backoffices runs with the portal's ids (.env.<instance> in ../ops-backoffice-saas),
+#   5. checks that each of these Backoffices runs with the portal's ids (.env.<instance> in ../ops-backoffice-saas, the
+#      instance of the environment, e.g. malacky-admin-home in a worktree of bin/worktree, see lib/local_dev/environment.rb),
 #      runs dev/up there for one that doesn't, e.g. Trnava gets tenant 1 when only its Backoffice answers
 #
 # A Backoffice that runs elsewhere, e.g. in a preview environment (preview/README.md), is set by ENV, <INSTANCE>
@@ -35,8 +36,10 @@ require "io/console"
 require "json"
 require "net/http"
 require "yaml"
+require_relative "../lib/local_dev/environment"
 
 APP_ROOT = File.expand_path("..", __dir__)
+ENVIRONMENT = LocalDev::Environment.new(APP_ROOT)
 # created by dev/setup_users.rb in ops-triage-zammad
 TRIAGE_AGENT_EMAIL = "dobrovolnik@example.org"
 def env(name) = ENV[name].to_s.empty? ? nil : ENV[name]
@@ -73,7 +76,7 @@ def started_with?(backoffice, responsible_subject_id, tenant_id)
     return [ backoffice["responsible_subject_id"], backoffice["tenant_id"] ].map(&:to_s) == [ responsible_subject_id, tenant_id ]
   end
 
-  env = File.read(File.join(BACKOFFICE_DIR, ".env.#{backoffice["instance"]}")).lines(chomp: true)
+  env = File.read(File.join(BACKOFFICE_DIR, ".env.#{ENVIRONMENT.backoffice_instance(backoffice["instance"])}")).lines(chomp: true)
   env.include?("OPS_RESPONSIBLE_SUBJECT_ID=#{responsible_subject_id}") && env.include?("WEBHOOK_TENANT_ID=#{tenant_id}")
 rescue Errno::ENOENT
   false
@@ -83,7 +86,7 @@ def triage_get(path, token)
   uri = URI.join(ENV.fetch("TRIAGE_ZAMMAD_URL"), "api/v1/#{path}")
   Net::HTTP.get_response(uri, "Authorization" => "Token token=#{token}")
 rescue SystemCallError, Net::OpenTimeout
-  abort "Triage is not running at #{ENV.fetch("TRIAGE_ZAMMAD_URL")}, start it: cd ../ops-triage-zammad && docker compose up -d"
+  abort "Triage is not running at #{ENV.fetch("TRIAGE_ZAMMAD_URL")}, start it: bin/ops up"
 end
 
 def triage_put(path, token, body)
@@ -116,8 +119,11 @@ end
 
 $stdout.sync = true
 
+ENVIRONMENT.check!
+
 Dir.chdir APP_ROOT do
-  Dotenv.load
+  # like bin/rails in development: .env.development.local of an environment of bin/worktree first
+  Dotenv.load(*LocalDev::Environment::DOTENV_FILES)
 
   puts "== Checking the local Triage at #{ENV.fetch("TRIAGE_ZAMMAD_URL")}"
   token = ENV["TRIAGE_ZAMMAD_ADMIN_API_TOKEN"].to_s
@@ -127,7 +133,7 @@ Dir.chdir APP_ROOT do
   ENV["TRIAGE_ZAMMAD_ADMIN_API_TOKEN"] = token
 
   unless triage_get("users/search?query=#{TRIAGE_AGENT_EMAIL}", token).body.include?(TRIAGE_AGENT_EMAIL)
-    abort "Triage has no volunteer #{TRIAGE_AGENT_EMAIL}, update ops-triage-zammad and run docker compose up -d there"
+    abort "Triage has no volunteer #{TRIAGE_AGENT_EMAIL}, pull main in ops-triage-zammad, then bin/ops up --build"
   end
 
   municipalities = IO.popen([ "bin/rails", "runner", <<~RUBY ], &:readlines).map { _1.chomp.split("\t") }
@@ -188,7 +194,7 @@ Dir.chdir APP_ROOT do
     puts "\n== The Backoffice #{backoffice["instance"]} runs with other ids than the portal's " \
       "(responsible subject #{responsible_subject_id}, tenant #{tenant_id}), starting it again with them"
     Dir.chdir(BACKOFFICE_DIR) do
-      run! "dev/up", backoffice["instance"], backoffice["slot"].to_s, backoffice["name"], responsible_subject_id, tenant_id,
+      run! "dev/up", ENVIRONMENT.backoffice_instance(backoffice["instance"]), backoffice["slot"].to_s, backoffice["name"], responsible_subject_id, tenant_id,
         backoffice["api_token"], backoffice["webhook_secret"]
     end
   end

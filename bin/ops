@@ -26,7 +26,11 @@
 # docker-compose.ops-postgres.yml in their repos. It only touches the compose projects ops-triage-zammad and
 # ops-backoffice-<instance>, the container ops-postgres and these databases, never other projects (e.g.
 # ops-triage-e2e) or other databases.
-# Worktrees of this repo use the same ports and the same Postgres, run it from one of them at a time.
+#
+# Each checkout is an environment (lib/local_dev/environment.rb): main, or a worktree made by bin/worktree, with
+# databases, compose projects and Backoffice instances of its own, e.g. ops_triage_development_<environment>,
+# ops-triage-zammad-<environment> and malacky-<environment>. The environments share the ports and the Postgres: up and
+# reset stop the Triage and the Backoffices of the other environments, their data stays.
 require "json"
 require "yaml"
 require "net/http"
@@ -34,12 +38,15 @@ require "fileutils"
 require "open3"
 require "optparse"
 require "socket"
+require_relative "../lib/local_dev/environment"
 
 APP_ROOT = File.expand_path("..", __dir__)
+ENVIRONMENT = LocalDev::Environment.new(APP_ROOT)
+# in an environment of bin/worktree a worktree of its own or a link to the one in main/
 TRIAGE_DIR = File.expand_path("../ops-triage-zammad", APP_ROOT)
 BACKOFFICE_DIR = File.expand_path("../ops-backoffice-saas", APP_ROOT)
-TRIAGE_PROJECT = "ops-triage-zammad"
-TRIAGE_DATABASE = "ops_triage_development"
+TRIAGE_PROJECT = ENVIRONMENT.triage_project
+TRIAGE_DATABASE = ENVIRONMENT.triage_database
 TRIAGE_PORT = 8080
 POSTGRES_CONTAINER = "ops-postgres"
 PORTAL_PORT = 3000
@@ -48,9 +55,11 @@ LOCAL_BACKOFFICES = YAML.load_file(File.join(APP_ROOT, "config/local_backoffices
 # the first start runs zammad-init, it takes minutes
 ZAMMAD_TIMEOUT = 20 * 60
 
+# instance of config/local_backoffices.yml, e.g. malacky, name the environment's, e.g. malacky-admin-home
 Backoffice = Data.define(:instance, :port) do
-  def project = "ops-backoffice-#{instance}"
-  def url = "http://#{instance}.localhost:#{port}"
+  def name = ENVIRONMENT.backoffice_instance(instance)
+  def project = ENVIRONMENT.backoffice_project(instance)
+  def url = "http://#{name}.localhost:#{port}"
   def mailpit_url = "http://localhost:#{port - 55}"
 end
 
@@ -91,22 +100,37 @@ def run_parallel!(steps)
   abort "\n#{failed.join(", ")} failed, see the output above" if failed.any?
 end
 
-# docker-compose.ops-postgres.yml: Triage's database in the portal's Postgres
+# docker-compose.ops-postgres.yml: Triage's database, OPS_POSTGRES_DB, in the portal's Postgres
 TRIAGE_FILES = [ "-f", "docker-compose.yml", "-f", "docker-compose.ops-postgres.yml" ].freeze
 
-def triage_compose(*args) = [ [ "docker", "compose", "-p", TRIAGE_PROJECT, *TRIAGE_FILES, *args ], TRIAGE_DIR ]
+def triage_compose(*args)
+  [ [ "env", "OPS_POSTGRES_DB=#{TRIAGE_DATABASE}", "docker", "compose", "-p", TRIAGE_PROJECT, *TRIAGE_FILES, *args ], TRIAGE_DIR ]
+end
+
 # dev/compose adds the Backoffice's docker-compose.ops-postgres.yml itself
-def backoffice_compose(backoffice, *args) = [ [ "dev/compose", backoffice.instance, *args ], BACKOFFICE_DIR ]
-def backoffice_database(instance) = "ops_backoffice_#{instance.tr("-", "_")}_development"
+def backoffice_compose(backoffice, *args) = [ [ "dev/compose", backoffice.name, *args ], BACKOFFICE_DIR ]
+def backoffice_database(instance) = ENVIRONMENT.backoffice_database(instance)
 
+# the Backoffices of this environment set up before, each has a .env.<name> in ../ops-backoffice-saas
 def known_backoffices
-  Dir[File.join(BACKOFFICE_DIR, ".env.*")].filter_map do |path|
-    instance = File.basename(path).delete_prefix(".env.")
-    next if %w[sample test].include?(instance)
-
-    port = File.read(path)[/^NGINX_EXPOSE_PORT=(\d+)/, 1]
-    Backoffice.new(instance, port.to_i) if port
+  LOCAL_BACKOFFICES.filter_map do |config|
+    path = File.join(BACKOFFICE_DIR, ".env.#{ENVIRONMENT.backoffice_instance(config["instance"])}")
+    port = File.exist?(path) && File.read(path)[/^NGINX_EXPOSE_PORT=(\d+)/, 1]
+    Backoffice.new(config["instance"], port.to_i) if port
   end.sort_by(&:port)
+end
+
+# The environments share the ports: the running Triage and Backoffices of the others stop, their data stays
+def stop_other_environments
+  own = [ TRIAGE_PROJECT, *LOCAL_BACKOFFICES.map { ENVIRONMENT.backoffice_project(_1["instance"]) } ]
+  instances = LOCAL_BACKOFFICES.map { Regexp.escape(_1["instance"]) }.join("|")
+  pattern = /\Aops-(triage-zammad|backoffice-(#{instances}))(-[a-z0-9-]+)?\z/
+  running = capture("docker", "ps", "--format", '{{.Label "com.docker.compose.project"}}').split.uniq
+  steps = (running.grep(pattern) - own).to_h do |project|
+    ids = capture("docker", "ps", "-q", "--filter", "label=com.docker.compose.project=#{project}").split
+    [ "#{project} (another environment)", [ [ [ "docker", "stop", *ids ], APP_ROOT ] ] ]
+  end
+  run_parallel!(steps)
 end
 
 def port_open?(port)
@@ -173,14 +197,12 @@ def wait_for_zammads(zammads)
   puts " ready"
 end
 
-def database_url
-  File.read(File.join(APP_ROOT, ".env"))[/^DATABASE_URL=(\S+)/, 1] || abort("No DATABASE_URL in .env")
-end
+# .env.development.local of an environment of bin/worktree has its own, then .env
+def database_url = ENVIRONMENT.database_url
 
 def postgres_port = URI(database_url).port || 5432
 
-# DATABASE_URL with another database, by default the maintenance database postgres
-def postgres_url(database = "postgres") = URI(database_url).tap { _1.path = "/#{database}" }.to_s
+def postgres_url(database = "postgres") = ENVIRONMENT.postgres_url(database)
 
 def database?(name) = capture("psql", postgres_url, "-XtAc", "SELECT 1 FROM pg_database WHERE datname = '#{name}'").strip == "1"
 
@@ -239,6 +261,11 @@ def check_repos!
     # an older checkout starts its own Postgres
     abort "No docker-compose.ops-postgres.yml in #{dir}, pull its main" unless File.exist?(File.join(dir, "docker-compose.ops-postgres.yml"))
   end
+  # an older checkout keeps every environment's Triage in ops_triage_development
+  if !ENVIRONMENT.main? && !File.read(File.join(TRIAGE_DIR, "docker-compose.ops-postgres.yml")).include?("OPS_POSTGRES_DB")
+    abort "docker-compose.ops-postgres.yml in #{File.realpath(TRIAGE_DIR)} has no OPS_POSTGRES_DB, the environment " \
+      "#{ENVIRONMENT.name} would use the Triage database of main: pull its main"
+  end
   return if File.exist?(File.join(APP_ROOT, ".env"))
 
   run! "cp", ".env.sample", ".env"
@@ -250,10 +277,18 @@ def check_portal_stopped!
   abort "Something runs on port #{PORTAL_PORT}, stop bin/dev first (also in the other worktrees)"
 end
 
+# e.g. bin/dev of another environment
+def other_portal_dir = LocalDev.listening_dir(PORTAL_PORT)&.then { _1 == File.realpath(APP_ROOT) ? nil : _1 }
+
 def print_next_step(fresh_triage)
   puts "\n== Ready. Next:"
   puts "  bin/activate-seeded-municipalities   # the fresh Triage has no municipalities yet" if fresh_triage
-  puts(port_open?(PORTAL_PORT) ? "  the portal runs on http://localhost:#{PORTAL_PORT}" : "  bin/dev")
+  if (other = other_portal_dir)
+    # Triage and the Backoffices send their webhooks to the portal on the port
+    puts "  stop bin/dev in #{other}, it gets the webhooks of this environment's Triage, then bin/dev here"
+  else
+    puts(port_open?(PORTAL_PORT) ? "  the portal runs on http://localhost:#{PORTAL_PORT}" : "  bin/dev")
+  end
 end
 
 # the Backoffices to start: --backoffices, the ones that ran before, or Malacky
@@ -270,12 +305,13 @@ def start_backoffice(config, build, fixed_values: false)
   backoffice = known_backoffices.find { _1.instance == config["instance"] }
   return backoffice_compose(backoffice, "up", "-d", *build) if backoffice && !fixed_values
 
-  dev_up = config.values_at("instance", "slot", "name", "responsible_subject_id", "tenant_id", "api_token", "webhook_secret")
-  [ [ "dev/up", *dev_up.map(&:to_s) ], BACKOFFICE_DIR ]
+  dev_up = config.values_at("slot", "name", "responsible_subject_id", "tenant_id", "api_token", "webhook_secret")
+  [ [ "dev/up", ENVIRONMENT.backoffice_instance(config["instance"]), *dev_up.map(&:to_s) ], BACKOFFICE_DIR ]
 end
 
 def zammads(backoffices)
-  { "Triage" => [ TRIAGE_PROJECT, TRIAGE_PORT ] }.merge(backoffices.to_h { [ _1["instance"], [ "ops-backoffice-#{_1["instance"]}", 8080 + _1["slot"] ] ] })
+  backoffice_zammads = backoffices.to_h { [ _1["instance"], [ ENVIRONMENT.backoffice_project(_1["instance"]), 8080 + _1["slot"] ] ] }
+  { "Triage" => [ TRIAGE_PROJECT, TRIAGE_PORT ] }.merge(backoffice_zammads)
 end
 
 # Gets the stack ready, also the first time: Postgres, the portal database (db:prepare creates and seeds a new one),
@@ -289,6 +325,7 @@ def up(options)
   ensure_bundle
   start_postgres
   remove_own_postgres
+  stop_other_environments
   fresh_triage = !database?(TRIAGE_DATABASE)
   # db:prepare creates and seeds a new database, migrates an existing one
   steps = { "portal" => [ [ [ "bin/rails", "db:prepare" ], APP_ROOT ] ], "triage" => [ triage_compose("up", "-d", *build) ] }
@@ -329,6 +366,7 @@ def reset(options)
   ensure_bundle
   start_postgres
   remove_own_postgres(reset: true)
+  stop_other_environments
   # the uploaded files (Active Storage's local service) belong to the database db:reset drops
   puts "\n== Removing the uploaded files in storage/"
   FileUtils.rm_rf(Dir[File.join(APP_ROOT, "storage", "[^.]*")])
@@ -347,8 +385,8 @@ def reset(options)
   run_parallel!(steps)
 
   known_backoffices.reject { |known| backoffices.any? { _1["instance"] == known.instance } }.each do |backoffice|
-    File.delete(File.join(BACKOFFICE_DIR, ".env.#{backoffice.instance}"))
-    puts "== Removed .env.#{backoffice.instance}, the Backoffice #{backoffice.instance} is not started any more"
+    File.delete(File.join(BACKOFFICE_DIR, ".env.#{backoffice.name}"))
+    puts "== Removed .env.#{backoffice.name}, the Backoffice #{backoffice.instance} is not started any more"
   end
 
   wait_for_zammads(zammads(backoffices))
@@ -359,7 +397,7 @@ end
 def confirm_reset!(backoffices, yes)
   return if yes
 
-  message = "This wipes the portal database (#{URI(database_url).path.delete_prefix("/")}) and its uploaded files, " \
+  message = "This wipes the environment #{ENVIRONMENT.name}: the portal database (#{URI(database_url).path.delete_prefix("/")}) and its uploaded files, " \
     "the local Triage and the " \
     "local Backoffices (#{known_backoffices.map(&:instance).join(", ").then { _1.empty? ? "none yet" : _1 }}), " \
     "then starts #{backoffices.empty? ? "no Backoffice" : "the Backoffices #{backoffices.map { _1["instance"] }.join(", ")}"}."
@@ -385,7 +423,12 @@ def status
   end
   memory = ->(prefix) { usage.select { |name, _| name.start_with?(prefix) }.values.sum }
 
-  rows = [ [ "Portal", port_open?(PORTAL_PORT) ? "running" : "stopped (bin/dev)", "http://localhost:#{PORTAL_PORT}", "" ] ]
+  portal = if !port_open?(PORTAL_PORT) then "stopped (bin/dev)"
+  elsif (other = other_portal_dir) then "running in #{other}"
+  else "running"
+  end
+  puts "\nEnvironment #{ENVIRONMENT.name} (#{APP_ROOT})"
+  rows = [ [ "Portal", portal, "http://localhost:#{PORTAL_PORT}", "" ] ]
   if other_postgres?
     rows << [ "Postgres", "not #{POSTGRES_CONTAINER}, answers", "localhost:#{postgres_port}", "" ]
   else
@@ -432,9 +475,9 @@ def logs(target, service)
 
   args = [ "logs", "-f", "--tail", "100", *service ]
   if target == "triage"
-    Dir.chdir(TRIAGE_DIR) { exec "docker", "compose", "-p", TRIAGE_PROJECT, *TRIAGE_FILES, *args }
-  elsif known_backoffices.any? { _1.instance == target }
-    Dir.chdir(BACKOFFICE_DIR) { exec "dev/compose", target, *args }
+    Dir.chdir(TRIAGE_DIR) { exec(*triage_compose(*args).first) }
+  elsif (backoffice = known_backoffices.find { _1.instance == target })
+    Dir.chdir(BACKOFFICE_DIR) { exec "dev/compose", backoffice.name, *args }
   else
     abort "Unknown #{target}, use portal, postgres, triage or a Backoffice: #{known_backoffices.map(&:instance).join(", ")}"
   end
@@ -456,6 +499,8 @@ arguments = begin
 rescue OptionParser::ParseError => e
   abort "#{e.message}, see bin/ops --help"
 end
+
+ENVIRONMENT.check!
 
 case arguments.shift
 when "up" then up(options)
