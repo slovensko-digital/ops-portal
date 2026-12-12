@@ -53,12 +53,12 @@ Tested on macOS and Linux.
 
 To work on the portal itself, e.g. the frontend, without Triage and the Backoffices:
 
-1. Clone the repo into a folder `ops/`, the project's folder: Triage, the Backoffice and the environments of
-   [`bin/worktree`](#work-on-several-branches-at-once) go next to it. Then install Ruby:
+1. Clone the repo as `portal` into a folder `ops/`, the project's folder: Triage, the Backoffice and the environments
+   of [`bin/worktree`](#work-on-several-branches-at-once) go next to it. Then install Ruby:
 
    ```bash
    mkdir ops && cd ops
-   git clone https://github.com/slovensko-digital/ops-portal.git && cd ops-portal
+   git clone https://github.com/slovensko-digital/ops-portal.git portal && cd portal
    mise install   # or asdf install, rbenv install; check with ruby -v
    ```
 
@@ -114,11 +114,12 @@ The portal, a local Triage and local Backoffices, to click through the whole flo
    Backoffices run in it. Give it about 4.5 GB of memory (about 1.5 GB per Zammad: Triage and two Backoffices).
 
 2. Clone [ops-triage-zammad](https://github.com/slovensko-digital/ops-triage-zammad) and
-   [ops-backoffice-saas](https://github.com/slovensko-digital/ops-backoffice-saas) next to this repo, in `ops/`:
+   [ops-backoffice-saas](https://github.com/slovensko-digital/ops-backoffice-saas) next to this repo, in `ops/`, as
+   `triage-zammad` and `backoffice-saas`:
 
    ```bash
-   cd .. && git clone https://github.com/slovensko-digital/ops-triage-zammad.git \
-     && git clone https://github.com/slovensko-digital/ops-backoffice-saas.git && cd ops-portal
+   cd .. && git clone https://github.com/slovensko-digital/ops-triage-zammad.git triage-zammad \
+     && git clone https://github.com/slovensko-digital/ops-backoffice-saas.git backoffice-saas && cd portal
    ```
 
 3. Install the gems:
@@ -180,7 +181,7 @@ Options:
 ```
 
 `up` and `reset` start the Backoffices in `--backoffices` (`none`: only Triage). Without it they start the ones set
-up before, running or stopped (each has a `.env.<instance>` in `../ops-backoffice-saas`), Malacky when there are
+up before, running or stopped (each has a `.env.<instance>` in `../backoffice-saas`), Malacky when there are
 none. So after `up --backoffices=none` a plain `reset` starts the stopped Backoffices again. The list of Backoffices
 is in `config/local_backoffices.yml`.
 
@@ -285,14 +286,14 @@ changes them, otherwise a link to their clone, the same rule as the [PR previews
 branch of the same name, `main` when there is none).
 
 ```
-ops/                                                     the project's folder
-  ops-portal, ops-triage-zammad, ops-backoffice-saas     the clones, keep them on main: the environment main
-  admin-home/ops-portal                                  worktree on feat/admin-home
-  admin-home/ops-triage-zammad -> ../ops-triage-zammad   link to the clone, the branch doesn't change Triage
-  admin-home/ops-backoffice-saas -> ../ops-backoffice-saas
-  opsi-links/ops-portal                                  worktree on feat/opsi-links
-  opsi-links/ops-triage-zammad                           worktree on feat/opsi-links
-  opsi-links/ops-backoffice-saas -> ../ops-backoffice-saas
+ops/                                             the project's folder
+  portal, triage-zammad, backoffice-saas         the clones, keep them on main: the environment main
+  admin-home/portal                              worktree on feat/admin-home
+  admin-home/triage-zammad -> ../triage-zammad   link to the clone, the branch doesn't change Triage
+  admin-home/backoffice-saas -> ../backoffice-saas
+  opsi-links/portal                              worktree on feat/opsi-links
+  opsi-links/triage-zammad                       worktree on feat/opsi-links
+  opsi-links/backoffice-saas -> ../backoffice-saas
 ```
 
 Each environment has databases, a Triage and Backoffices of its own: its migrations, seeds and tickets don't reach
@@ -314,7 +315,7 @@ Test a pull request locally, from any checkout:
 
 ```bash
 bin/worktree pr 284                  # also from a fork; Triage and the Backoffice on its branch when they have one
-cd ../triage-trigger-districts/ops-portal      # from the clone, bin/worktree prints where
+cd ../triage-trigger-districts/portal          # from the clone, bin/worktree prints where
 bin/ops up                           # builds the images of its own Triage the first time
 bin/activate-seeded-municipalities
 bin/dev
@@ -357,8 +358,17 @@ the databases of `main`.
 
 ### Move to this layout
 
-Clones next to each other in one folder are this layout already, `ops/` is only the name we suggest for it. A
-worktree made before by `git worktree add` (e.g. `ops-portal-admin-home` next to the clones) has no environment of
+The clones go next to each other into one folder, `ops/` is the name we suggest, without the `ops-` of their repos'
+names. From clones named after their repos, with `bin/dev` stopped:
+
+```bash
+cd ops   # the folder with the clones
+mv ops-portal portal && mv ops-triage-zammad triage-zammad && mv ops-backoffice-saas backoffice-saas
+for repo in portal triage-zammad backoffice-saas; do git -C "$repo" worktree repair; done   # their worktrees find them again
+cd portal && bin/ops up   # recreates the containers from the renamed folders, the data stays
+```
+
+A worktree made before by `git worktree add` (e.g. `ops-portal-admin-home` next to the clones) has no environment of
 its own, `bin/ops` refuses to run in it: commit or stash its changes, `git worktree remove` it and make it again with
 `bin/worktree new <its branch>`. Replace a second clone (e.g. `ops-portal-2`) the same way: push its branch, remove
 it, then `bin/worktree new <its branch>`.

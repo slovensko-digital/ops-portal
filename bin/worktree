@@ -2,11 +2,11 @@
 # Local development only: makes and removes environments, one per branch, to work on several branches at once. See
 # "Work on several branches at once" in README.md.
 #
-#   ops/                                                     the project's folder
-#     ops-portal, ops-triage-zammad, ops-backoffice-saas     the clones, on main: the environment main
-#     admin-home/ops-portal                                  worktree on feat/admin-home
-#     admin-home/ops-triage-zammad -> ../ops-triage-zammad   link to the clone, the branch doesn't change Triage
-#     admin-home/ops-backoffice-saas -> ../ops-backoffice-saas
+#   ops/                                             the project's folder
+#     portal, triage-zammad, backoffice-saas         the clones, on main: the environment main
+#     admin-home/portal                              worktree on feat/admin-home
+#     admin-home/triage-zammad -> ../triage-zammad   link to the clone, the branch doesn't change Triage
+#     admin-home/backoffice-saas -> ../backoffice-saas
 #
 # Commands:
 #   bin/worktree new BRANCH [--name=NAME] [--triage] [--backoffice]  # Environment for a new or an existing branch
@@ -34,7 +34,8 @@ require "yaml"
 require_relative "lib/environment"
 
 APP_ROOT = File.expand_path("..", __dir__)
-REPOS = { "portal" => "ops-portal", "triage" => "ops-triage-zammad", "backoffice" => "ops-backoffice-saas" }.freeze
+# the folders of the clones and the worktrees, the repos are ops-portal, ops-triage-zammad and ops-backoffice-saas
+REPOS = { "portal" => "portal", "triage" => "triage-zammad", "backoffice" => "backoffice-saas" }.freeze
 LOCAL_BACKOFFICES = YAML.load_file(File.join(APP_ROOT, "config/local_backoffices.yml")).map { _1["instance"] }.freeze
 # downloaded by the boundary import, they take minutes to download again
 BOUNDARY_DOWNLOADS = %w[tmp/zbgis_ah.zip tmp/USJ_hranice_0.gpkg tmp/municipalities.geojson].freeze
@@ -53,7 +54,7 @@ end
 def git(dir, *args) = capture("git", "-C", dir, *args).strip
 def git?(dir, *args) = system("git", "-C", dir, *args, out: File::NULL, err: File::NULL)
 
-# ops/ops-portal, the clone of this checkout, and the project's folder with the other clones and the environments
+# ops/portal, the clone of this checkout, and the project's folder with the other clones and the environments
 MAIN_PORTAL = File.dirname(git(APP_ROOT, "rev-parse", "--path-format=absolute", "--git-common-dir"))
 ROOT = File.dirname(MAIN_PORTAL)
 
@@ -69,9 +70,9 @@ def check_layout!
   missing = REPOS.keys.map { main_repo(_1) }.reject { Dir.exist?(File.join(_1, ".git")) }
   return if missing.empty?
 
-  abort "bin/worktree needs the clones next to each other in the project's folder, e.g. ops/ops-portal, " \
-    "ops/ops-triage-zammad and ops/ops-backoffice-saas, missing #{missing.join(", ")}. " \
-    "See \"Work on several branches at once\" in README.md"
+  abort "bin/worktree needs the clones next to each other in the project's folder, e.g. ops/portal, " \
+    "ops/triage-zammad and ops/backoffice-saas, missing #{missing.join(", ")}. " \
+    "Clones named after their repos (ops-portal, ...) are renamed, see \"Move to this layout\" in README.md"
 end
 
 # the branch without its prefix, feat/admin-home: admin-home
@@ -268,7 +269,9 @@ def add(key, name)
 end
 
 def environments
-  [ LocalDev::Environment::MAIN, *Dir[File.join(ROOT, "*", "ops-portal")].map { File.basename(File.dirname(_1)) }.sort ]
+  # a folder with a worktree of the portal, its .git is a file
+  worktrees = Dir[File.join(ROOT, "*", REPOS["portal"], ".git")].select { File.file?(_1) }
+  [ LocalDev::Environment::MAIN, *worktrees.map { File.basename(File.dirname(_1, 2)) }.sort ]
 end
 
 def running_projects = capture("docker", "ps", "--format", '{{.Label "com.docker.compose.project"}}').split.uniq

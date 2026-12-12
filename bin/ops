@@ -1,6 +1,6 @@
 #!/usr/bin/env ruby
 # Local development only: starts, stops and resets the local stack, the portal's Postgres and database, the local
-# Triage (../ops-triage-zammad) and the local Backoffices (../ops-backoffice-saas). See "bin/ops commands" in README.md.
+# Triage (../triage-zammad) and the local Backoffices (../backoffice-saas). See "bin/ops commands" in README.md.
 #
 # Commands:
 #   bin/ops up [--backoffices=LIST] [--build]   # Start Postgres, Triage and the Backoffices, prepare the database
@@ -17,7 +17,7 @@
 # Options:
 
 # up and reset start the Backoffices of config/local_backoffices.yml in --backoffices (none: only Triage), otherwise
-# the ones that ran before (a .env.<instance> in ../ops-backoffice-saas), Malacky when none did; up stops the others,
+# the ones that ran before (a .env.<instance> in ../backoffice-saas), Malacky when none did; up stops the others,
 # they keep their data.
 #
 # The portal uses the Postgres on the port of DATABASE_URL: whatever answers there (e.g. Postgres.app), otherwise
@@ -43,8 +43,8 @@ require_relative "lib/environment"
 APP_ROOT = File.expand_path("..", __dir__)
 ENVIRONMENT = LocalDev::Environment.new(APP_ROOT)
 # in an environment of bin/worktree a worktree of its own or a link to the clone
-TRIAGE_DIR = File.expand_path("../ops-triage-zammad", APP_ROOT)
-BACKOFFICE_DIR = File.expand_path("../ops-backoffice-saas", APP_ROOT)
+TRIAGE_DIR = File.expand_path("../triage-zammad", APP_ROOT)
+BACKOFFICE_DIR = File.expand_path("../backoffice-saas", APP_ROOT)
 TRIAGE_PROJECT = ENVIRONMENT.triage_project
 TRIAGE_DATABASE = ENVIRONMENT.triage_database
 TRIAGE_PORT = 8080
@@ -111,7 +111,7 @@ end
 def backoffice_compose(backoffice, *args) = [ [ "dev/compose", backoffice.name, *args ], BACKOFFICE_DIR ]
 def backoffice_database(instance) = ENVIRONMENT.backoffice_database(instance)
 
-# the Backoffices of this environment set up before, each has a .env.<name> in ../ops-backoffice-saas
+# the Backoffices of this environment set up before, each has a .env.<name> in ../backoffice-saas
 def known_backoffices
   LOCAL_BACKOFFICES.filter_map do |config|
     path = File.join(BACKOFFICE_DIR, ".env.#{ENVIRONMENT.backoffice_instance(config["instance"])}")
@@ -257,7 +257,12 @@ end
 
 def check_repos!
   { TRIAGE_DIR => "ops-triage-zammad", BACKOFFICE_DIR => "ops-backoffice-saas" }.each do |dir, repo|
-    abort "No #{dir}, clone #{repo} next to this repo" unless Dir.exist?(dir)
+    unless Dir.exist?(dir)
+      # the clones were named after their repos before
+      old = File.join(File.dirname(dir), repo)
+      abort "Rename #{old} to #{dir}, see \"Move to this layout\" in README.md" if Dir.exist?(old)
+      abort "No #{dir}, clone it: git clone https://github.com/slovensko-digital/#{repo}.git #{dir}"
+    end
     # an older checkout starts its own Postgres
     abort "No docker-compose.ops-postgres.yml in #{dir}, pull its main" unless File.exist?(File.join(dir, "docker-compose.ops-postgres.yml"))
   end

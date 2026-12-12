@@ -19,7 +19,7 @@
 #      upgraded by bin/rails responsible_subjects:upgrade_to_pro, so the upgrade is tested too
 #   4. gives the Triage admin (the token's user) full access to every group, so they can open any ticket without
 #      logging in as the volunteer
-#   5. checks that each of these Backoffices runs with the portal's ids (.env.<instance> in ../ops-backoffice-saas, the
+#   5. checks that each of these Backoffices runs with the portal's ids (.env.<instance> in ../backoffice-saas, the
 #      instance of the environment, e.g. malacky-admin-home in a worktree of bin/worktree, see bin/lib/environment.rb),
 #      runs dev/up there for one that doesn't, e.g. Trnava gets tenant 1 when only its Backoffice answers
 #
@@ -54,7 +54,7 @@ LOCAL_BACKOFFICES = YAML.load_file(File.join(APP_ROOT, "config/local_backoffices
     "tenant_id" => env("BACKOFFICE_TENANT_ID_#{suffix}")&.to_i || backoffice["tenant_id"]
   ).compact
 end.freeze
-BACKOFFICE_DIR = File.expand_path("../ops-backoffice-saas", APP_ROOT)
+BACKOFFICE_DIR = File.expand_path("../backoffice-saas", APP_ROOT)
 
 def run!(*command)
   puts "\n== #{command.join(" ")}"
