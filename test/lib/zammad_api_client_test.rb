@@ -953,6 +953,25 @@ class ZammadApiClientTest < ActiveSupport::TestCase
     assert_equal false, @client.update_customer(users(:one))
   end
 
+  test "create_customer! returns the user another job created just before" do
+    user = users(:one)
+    [ "This object already exists.", "Invalid user login generation for login ops-user-#{user.id}!" ].each do |error|
+      stub_zammad(:post, "users", status: 422, body: { error: error })
+      stub_zammad(:get, "users/search", body: [ zammad_fixture("zammad/user_portal", id: 55) ])
+
+      assert_equal 55, @client.create_customer!(user)
+      assert_requested :get, zammad_url("users/search"), query: hash_including("query" => "ops-user-#{user.id}")
+      WebMock.reset!
+    end
+  end
+
+  test "create_agent! returns the agent another job created just before" do
+    stub_zammad(:post, "users", status: 422, body: { error: "This object already exists." })
+    stub_zammad(:get, "users/search", body: [ zammad_fixture("zammad/user_agent") ])
+
+    assert_equal 3, @client.create_agent!(users(:one))
+  end
+
   test "create_agent! creates an agent" do
     stub_zammad(:post, "users", status: 201, body: { id: 57 })
     user = users(:one)
