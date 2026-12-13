@@ -15,7 +15,7 @@
 #
 module Ai
   module PromptTestCases
-    class IssueChecks < Ai::PromptTestCase
+    class GenerateChecks < Ai::PromptTestCase
       store_accessor :input, :title, :description, :address
 
       validates :title, :description, presence: true
@@ -32,7 +32,7 @@ module Ai
       private
 
       def request(**gemini_options)
-        Ai::IssueChecks.request(title:, description:, address:, **gemini_options)
+        Ai::GenerateChecks.request(title:, description:, address:, **gemini_options)
       end
 
       def passed?(output)

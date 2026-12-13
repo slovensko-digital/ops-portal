@@ -1,13 +1,8 @@
 # Asks Gemini to suggest issues from the photos of a draft. Used by Issues::Draft::GenerateSuggestionsJob
 # and by the admin prompt playground, so the playground sends exactly the request the job does.
 module Ai
-  class DraftSuggestions
+  class GenerateSuggestions
     PROMPT_NAME = "generatesuggestions"
-    LABEL = "Návrhy podnetu z fotiek"
-
-    # no test cases: how to judge its suggestions is not settled yet
-    def self.test_case_class = nil
-    def self.checks_editor? = false
 
     def self.generate(...)
       request(...).result

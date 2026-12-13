@@ -3,7 +3,7 @@ _fixture:
 
 parking:
   prompt: generatechecks
-  type: Ai::PromptTestCases::IssueChecks
+  type: Ai::PromptTestCases::GenerateChecks
   name: Zle zaparkované auto
   input:
     title: Auto na chodníku
@@ -13,7 +13,7 @@ parking:
 
 pothole:
   prompt: generatechecks
-  type: Ai::PromptTestCases::IssueChecks
+  type: Ai::PromptTestCases::GenerateChecks
   name: Výtlk na ceste
   input:
     title: Výtlk na Hlavnej
@@ -23,7 +23,7 @@ pothole:
 
 fair_criticism:
   prompt: moderatecomments
-  type: Ai::PromptTestCases::CommentModeration
+  type: Ai::PromptTestCases::ModerateComments
   name: Oprávnená kritika
   input:
     issue_title: Výtlk na Hlavnej
@@ -33,7 +33,7 @@ fair_criticism:
 
 insult:
   prompt: moderatecomments
-  type: Ai::PromptTestCases::CommentModeration
+  type: Ai::PromptTestCases::ModerateComments
   name: Urážka starostu
   input:
     issue_title: Výtlk na Hlavnej

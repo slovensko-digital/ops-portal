@@ -1,7 +1,7 @@
 <% if output.is_a?(Hash) %>
   <% flagged = test_case.flagged_criteria(output) %>
   <ul class="scores">
-    <% Ai::CommentModeration::CRITERIA.each do |criterion, label| %>
+    <% Ai::ModerateComments::CRITERIA.each do |criterion, label| %>
       <li class="<%= "flagged" if flagged.include?(criterion) %>"><%= label %>: <%= number_with_delimiter(output[criterion].to_f) %></li>
     <% end %>
   </ul>

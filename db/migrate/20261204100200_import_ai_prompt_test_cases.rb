@@ -17,7 +17,7 @@ class ImportAiPromptTestCases < ActiveRecord::Migration[8.1]
     prompt_id = Prompt.find_by!(name: "generatechecks").id
 
     YAML.load_file(Rails.root.join("db/seeds/fixtures/ai_prompt_test_cases.yml")).each do |attributes|
-      TestCase.find_or_create_by!(prompt_id:, type: "Ai::PromptTestCases::IssueChecks", name: attributes.fetch("name")) do |test_case|
+      TestCase.find_or_create_by!(prompt_id:, type: "Ai::PromptTestCases::GenerateChecks", name: attributes.fetch("name")) do |test_case|
         test_case.input = attributes.slice("title", "description", "address")
         test_case.expected = attributes.fetch("expected")
       end

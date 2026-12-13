@@ -10,7 +10,7 @@ class Admin::PromptsController < ApplicationController
   before_action :set_prompt, only: [ :show, :publish ]
 
   def index
-    redirect_to admin_prompt_path(Ai::Prompt::KINDS.keys.first)
+    redirect_to admin_prompt_path(Ai::Prompt::DEFINITIONS.keys.first)
   end
 
   def show

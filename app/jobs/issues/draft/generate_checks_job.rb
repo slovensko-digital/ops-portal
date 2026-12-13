@@ -3,7 +3,7 @@ class Issues::Draft::GenerateChecksJob < ApplicationJob
   queue_with_priority ASAP
 
   def perform(draft)
-    draft.checks = Ai::IssueChecks.generate(
+    draft.checks = Ai::GenerateChecks.generate(
       title: draft.title,
       description: draft.description,
       address: [ draft.address_city, draft.address_municipality, draft.address_street ].compact.join(", ")

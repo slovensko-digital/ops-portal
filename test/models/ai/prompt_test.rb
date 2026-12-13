@@ -72,7 +72,7 @@ class Ai::PromptTest < ActiveSupport::TestCase
   test "the seeds publish every prompt the portal sends from the fixture files, once" do
     Ai::Prompt.delete_all
 
-    assert_difference -> { Ai::Prompt.count }, Ai::Prompt::KINDS.size do
+    assert_difference -> { Ai::Prompt.count }, Ai::Prompt::DEFINITIONS.size do
       load Rails.root.join("db/seeds/ai_prompts.rb")
     end
     assert_equal Rails.root.join("db/seeds/fixtures/ai_prompt_moderatecomments.md").read, Ai::Prompt.raw("moderatecomments")

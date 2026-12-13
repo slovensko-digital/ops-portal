@@ -19,7 +19,7 @@ const ENABLED = /^Enabled:[ \t]*(true|false)[ \t]*$/
 // from this view (expected-checks-picker, checks).
 //
 // A check can be disabled (the Aktívna box in its dialog unticked): it stays in the text with an "Enabled: false" line,
-// the portal leaves it out of the prompt it sends (Ai::IssueChecks.without_disabled_checks), so the model never
+// the portal leaves it out of the prompt it sends (Ai::GenerateChecks.without_disabled_checks), so the model never
 // returns it. Every check has the line, a check without it is enabled and gets "Enabled: true" when the text is
 // written. The test cases expecting a disabled check are marked like those expecting a missing one.
 //

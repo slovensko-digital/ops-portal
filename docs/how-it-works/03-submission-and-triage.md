@@ -74,9 +74,9 @@ While the request runs, Turbo disables the clicked button and shows
 a warning. This prevents repeat clicks on that button, not concurrent requests
 from separate tabs or clients.
 
-The AI checks come from `Ai::IssueChecks`: the `generatechecks` prompt, sent
+The AI checks come from `Ai::GenerateChecks`: the `generatechecks` prompt, sent
 to `gemini-2.5-flash` with the draft's title, description and address. The
-photo suggestions come from `Ai::DraftSuggestions`: the `generatesuggestions`
+photo suggestions come from `Ai::GenerateSuggestions`: the `generatesuggestions`
 prompt with the draft's photos.
 
 ### AI prompts
@@ -98,8 +98,8 @@ in the portal. Each prompt (`ai_prompts`) has:
 
 The version of the latest publication is the **live** one, which
 `Ai::Prompt.get` returns with `{{ CATEGORIES_TABLE }}` filled in. `Ai::Prompt::KINDS` lists the prompts by
-the class that sends each one (`Ai::IssueChecks`, `Ai::DraftSuggestions`,
-`Ai::CommentModeration`), which also gives its label and its test case class. Until 2026-12 they were pages in the
+the class that sends each one (`Ai::GenerateChecks`, `Ai::GenerateSuggestions`,
+`Ai::ModerateComments`), which also gives its label and its test case class. Until 2026-12 they were pages in the
 forum's AI category. The `ImportAiPromptsFromCms` migration published each
 page's content as the first version (`imported`) and the draft. The pages are still on the forum
 but nothing reads them.
@@ -126,7 +126,7 @@ marked, and a warning above the page says some are. Every check has an
 the last field of its modal (ticked for a new check). The view adds
 `Enabled: true` to a check without the line, like the `---` and blank lines. A
 **disabled** check stays in the text, the view shows it struck through, with a
-red "vypnutá" badge. `Ai::IssueChecks.request` sends the prompt without the
+red "vypnutá" badge. `Ai::GenerateChecks.request` sends the prompt without the
 disabled checks (`without_disabled_checks`, a check without the line counts as
 enabled), in the wizard and in the playground's test runs alike, so the model
 never returns them. Disabling is a change of the text like any other: it takes
@@ -186,7 +186,7 @@ A prompt with test cases has its own kind of them (`ai_prompt_test_cases`, one
 | `generatechecks` | title, description, address | the returned check titles are exactly the expected ones |
 | `moderatecomments` | issue title and description, comment | not ok: every expected criterion scores above 0.5, others may too. Ok: no criterion above 0.5 and the comment is not hidden |
 
-`generatesuggestions` has no test cases (`Ai::DraftSuggestions.test_case_class` is nil), as
+`generatesuggestions` has no test cases (`Ai::GenerateSuggestions.test_case_class` is nil), as
 it is not settled how to judge its suggestions. Its page says so in place of
 the test cases; the draft, history and publishing work as for the others.
 

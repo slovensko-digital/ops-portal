@@ -2,9 +2,8 @@
 # Used by Issues::Draft::GenerateChecksJob and by the admin prompt playground, so the
 # playground sends exactly the request the wizard does.
 module Ai
-  class IssueChecks
+  class GenerateChecks
     PROMPT_NAME = "generatechecks"
-    LABEL = "Kontroly podnetu"
 
     RESPONSE_SCHEMA = {
       "type": "ARRAY",
@@ -24,12 +23,6 @@ module Ai
     CHECKS_HEADING = /\A## Checks dictionary[ \t]*\z/
     DISABLED = /\AEnabled:[ \t]*false[ \t]*\z/
     FENCE = "```"
-
-    def self.test_case_class = Ai::PromptTestCases::IssueChecks
-
-    # The playground shows the checks dictionary of the prompt as a list of checks and edits them one by one,
-    # it writes them back into the text.
-    def self.checks_editor? = true
 
     def self.generate(...)
       request(...).result

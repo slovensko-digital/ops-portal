@@ -98,7 +98,7 @@ class Admin::PromptPlaygroundTest < ApplicationSystemTestCase
 
   test "admin runs at most three single test cases at a time, the others wait" do
     2.times do |index|
-      Ai::PromptTestCases::IssueChecks.create!(prompt: ai_prompts(:generatechecks), name: "Ďalší prípad #{index}", title: "Auto", description: "Auto na chodníku.")
+      Ai::PromptTestCases::GenerateChecks.create!(prompt: ai_prompts(:generatechecks), name: "Ďalší prípad #{index}", title: "Auto", description: "Auto na chodníku.")
     end
     running = 0
     most_running = 0
@@ -915,7 +915,7 @@ class Admin::PromptPlaygroundTest < ApplicationSystemTestCase
 
     assert_selector "article h3", text: "Poďakovanie"
     test_case = Ai::PromptTestCase.find_by!(name: "Poďakovanie")
-    assert_instance_of Ai::PromptTestCases::CommentModeration, test_case
+    assert_instance_of Ai::PromptTestCases::ModerateComments, test_case
     assert_equal [ { "comment_text" => "Ďakujeme za rýchlu opravu.", "issue_title" => "", "issue_description" => "" }, [] ], [ test_case.input, test_case.expected ]
     within(test_case(test_case)) { assert_selector "dd", text: "v poriadku" }
 

@@ -7,7 +7,7 @@ module Admin::PromptTestCasesHelper
 
   def gemini_model_label(model)
     name = model == Gemini::DEFAULT_MODEL ? "#{model} (produkcia)" : model
-    price = Gemini.price(model)
+    price = Ai::GeminiPrice.for(model)
     return "#{name} · cena neznáma" if price.nil?
 
     "#{name} · #{number_to_currency(price.input, unit: "$")} / #{number_to_currency(price.output, unit: "$")} za 1M tokenov"
@@ -28,6 +28,6 @@ module Admin::PromptTestCasesHelper
   end
 
   def moderation_criteria_labels(criteria)
-    criteria.map { Ai::CommentModeration::CRITERIA.fetch(_1, _1) }.join(", ")
+    criteria.map { Ai::ModerateComments::CRITERIA.fetch(_1, _1) }.join(", ")
   end
 end

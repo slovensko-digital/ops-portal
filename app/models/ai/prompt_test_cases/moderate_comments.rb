@@ -16,7 +16,7 @@
 #
 module Ai
   module PromptTestCases
-    class CommentModeration < Ai::PromptTestCase
+    class ModerateComments < Ai::PromptTestCase
       VERDICTS = { "ok" => "Komentár je v poriadku", "flagged" => "Komentár je nevhodný" }.freeze
 
       store_accessor :input, :issue_title, :issue_description, :comment_text
@@ -40,14 +40,14 @@ module Ai
         verdict == "ok"
       end
 
-      def flagged_criteria(output) = Ai::CommentModeration.flagged_criteria(output)
+      def flagged_criteria(output) = Ai::ModerateComments.flagged_criteria(output)
       def missing_criteria(output) = expected - flagged_criteria(output)
-      def hidden?(output) = Ai::CommentModeration.hide?(output)
+      def hidden?(output) = Ai::ModerateComments.hide?(output)
 
       private
 
       def request(**gemini_options)
-        Ai::CommentModeration.request(issue_title:, issue_description:, comment_text:, **gemini_options)
+        Ai::ModerateComments.request(issue_title:, issue_description:, comment_text:, **gemini_options)
       end
 
       def passed?(output)
@@ -61,7 +61,7 @@ module Ai
       end
 
       def expected_are_criteria
-        unknown = expected - Ai::CommentModeration::CRITERIA.keys
+        unknown = expected - Ai::ModerateComments::CRITERIA.keys
         errors.add(:expected, "obsahuje neznáme kritériá: #{unknown.join(", ")}") if unknown.any?
       end
     end
