@@ -5,7 +5,6 @@ class SyncIssueToTriageJobTest < ActiveJob::TestCase
     issue = issues(:without_triage_external_id)
 
     triage_zammad_client_mock = Minitest::Mock.new
-    triage_zammad_client_mock.expect :check_import_mode!, nil
     triage_zammad_client_mock.expect :get_groups, [
       OpenStruct.new(name: "Dobrovoľníci::Nitra"),
       OpenStruct.new(name: "Dobrovoľníci::Trenčín"),
@@ -53,7 +52,6 @@ class SyncIssueToTriageJobTest < ActiveJob::TestCase
     issue.update!(author: users(:two))
 
     triage_zammad_client_mock = Minitest::Mock.new
-    triage_zammad_client_mock.expect :check_import_mode!, nil
     triage_zammad_client_mock.expect :get_groups, [
       OpenStruct.new(name: "Dobrovoľníci::Nitra"),
       OpenStruct.new(name: "Dobrovoľníci::Trenčín"),
@@ -106,7 +104,6 @@ class SyncIssueToTriageJobTest < ActiveJob::TestCase
     issue.update!(owner: legacy_agents(:two))
 
     triage_zammad_client_mock = Minitest::Mock.new
-    triage_zammad_client_mock.expect :check_import_mode!, nil
     triage_zammad_client_mock.expect :get_groups, [
       OpenStruct.new(name: "Dobrovoľníci::Nitra"),
       OpenStruct.new(name: "Dobrovoľníci::Trenčín"),
@@ -151,18 +148,47 @@ class SyncIssueToTriageJobTest < ActiveJob::TestCase
     assert_not_equal issue_last_synced_at, issue.last_synced_at
   end
 
-  test "import fails if zammad not in import mode" do
+  test "import takes an archived issue of an archived municipality out of the archive without notifying its subscribers" do
     issue = issues(:without_triage_external_id)
+    issue.update!(municipality: municipalities(:Rajec), state: issues_states(:archived), archived_state: issues_states(:resolved))
+    IssueSubscription.create!(issue: issue, subscriber: issue.author)
 
-    triage_zammad_client_mock = Minitest::Mock.new
-    triage_zammad_client_mock.expect :check_import_mode!, StandardError.new("Import mode OFF")
+    client = Minitest::Mock.new
+    client.expect :get_groups, [ OpenStruct.new(name: "Rajec") ]
+    client.expect :create_ticket_from_issue!, 99, [ issue ],
+      issue_number: "R-#{issue.id.to_s.rjust(4, "0")}", process_type: "portal_issue_resolution", state: "closed", group: "Rajec", owner_id: nil
 
-    ZammadApiClient.stub :new, triage_zammad_client_mock do
-      assert_raise do
-        SyncIssueToTriageJob.perform_now(issue, client: triage_zammad_client_mock)
-      end
+    assert_no_enqueued_jobs only: [ Notifications::PublishIssueAcceptedJob, Notifications::PublishIssueStateChangedJob ] do
+      SyncIssueToTriageJob.perform_now(issue, client: client, import: true, sync_activities: false)
     end
 
-    assert_nil issue.triage_external_id
+    client.verify
+    issue.reload
+    assert_equal "resolved", issue.state.key
+    assert_equal 99, issue.resolution_external_id
+    assert issue.archived?, "hidden on the portal while its municipality is archived"
+  end
+
+  test "an issue of an archived municipality is not sent to Triage without import" do
+    issue = issues(:without_triage_external_id)
+    issue.update!(municipality: municipalities(:Rajec))
+
+    SyncIssueToTriageJob.perform_now(issue, client: Minitest::Mock.new)
+
+    assert_nil issue.reload.triage_external_id
+  end
+
+  test "import sends its requests with the import client" do
+    issue = issues(:without_triage_external_id)
+    import_client = Minitest::Mock.new
+    import_client.expect :get_groups, [ OpenStruct.new(name: "Dobrovoľníci::Trenčín") ]
+    import_client.expect :create_ticket_from_issue!, 99, [ issue ], issue_number: String, process_type: String, state: String, group: String, owner_id: nil
+
+    TriageZammadEnvironment.stub :import_client, import_client do
+      SyncIssueToTriageJob.perform_now(issue, import: true, sync_activities: false)
+    end
+
+    import_client.verify
+    assert_equal 99, issue.reload.triage_external_id
   end
 end

@@ -52,10 +52,17 @@ class ZammadApiClient
     # :system_note,                           # system note
   ]
 
-  def initialize(url:, http_token:)
+  # Triage handles a request with this header as if it were in import mode (Ops::ImportRequest in ops-triage-zammad)
+  IMPORT_HEADER = "X-Ops-Import"
+
+  # import: every request in import mode, the tickets keep their created_at, no trigger, notification or email runs
+  def initialize(url:, http_token:, import: false)
     @url = url
-    @http_token = http_token
+    @headers = { "Authorization" => "Token token=#{http_token}" }
+    @headers[IMPORT_HEADER] = "true" if import
     @client = ZammadAPI::Client.new(url: url, http_token: http_token)
+    # the gem has no option for a header
+    @client.instance_variable_get(:@transport).instance_variable_get(:@conn).headers[IMPORT_HEADER] = "true" if import
   end
 
   def get_ticket(ticket_id, expand: false, allowed_article_types: DEFAULT_ALLOWED_ARTICLE_TYPES, responsible_subject: nil, download_attachments: true)
@@ -397,7 +404,7 @@ class ZammadApiClient
   # One call to triage, which itself checks that the attachment belongs to the article and the article to the ticket
   def download_attachment(ticket_id, article_id, attachment_id)
     url = File.join(@url, "api/v1/ticket_attachment", ticket_id.to_s, article_id.to_s, attachment_id.to_s)
-    response = Faraday.get(url, nil, "Authorization" => "Token token=#{@http_token}")
+    response = Faraday.get(url, nil, @headers)
     return if response.status.in?([ 403, 404 ])
     raise "Request failed with status #{response.status}" unless response.status == 200
 
@@ -671,17 +678,6 @@ class ZammadApiClient
     @client.ticket.find(ticket_id).responsible_subject
   end
 
-  def check_import_mode!(force: false)
-    return if !force && @last_import_mode_check && @last_import_mode_check > 1.minute.ago
-
-    response_body = raw_api_request(:get, "settings")
-    import_mode_on = response_body.select { |attribute| attribute["name"] == "import_mode" }.first["state_current"]["value"]
-
-    raise "Import mode OFF" unless import_mode_on
-
-    @last_import_mode_check = Time.now
-  end
-
   def link_tickets!(parent_ticket_id:, child_ticket_id:)
     child_ticket_number = @client.ticket.find(child_ticket_id).number
     raw_api_request(:post, "links/add", {
@@ -714,7 +710,7 @@ class ZammadApiClient
     end
 
     response = connection.send(method) do |req|
-      req.headers["Authorization"] = "Token token=#{@http_token}"
+      req.headers.update(@headers)
       req.body = params.to_json unless params.empty?
     end
   rescue StandardError => error

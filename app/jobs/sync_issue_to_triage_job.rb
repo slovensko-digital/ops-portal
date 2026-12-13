@@ -1,8 +1,15 @@
 class SyncIssueToTriageJob < ApplicationJob
-  def perform(issue, client: TriageZammadEnvironment.client, import: false, sync_activities_to_triage_job: SyncIssueActivitiesToTriageJob, sync_activities: true)
-    return if issue.archived?
+  # import: an issue of an archived municipality, taken out of the archive and sent to Triage in import mode, the
+  # municipality stays archived, so the issue stays hidden on the portal until it is activated
+  def perform(issue, client: nil, import: false, sync_activities_to_triage_job: SyncIssueActivitiesToTriageJob, sync_activities: true)
+    client ||= import ? TriageZammadEnvironment.import_client : TriageZammadEnvironment.client
+    issue.importing = import
 
-    client.check_import_mode! if import
+    if import
+      take_out_of_archive!(issue)
+    elsif issue.archived?
+      return
+    end
 
     triage_group = find_municipality_group(issue, client) if import
 
@@ -61,6 +68,13 @@ class SyncIssueToTriageJob < ApplicationJob
   end
 
   private
+
+  # back to the state it had, kept as archived_state
+  def take_out_of_archive!(issue)
+    return unless issue.state.key == "archived" && issue.archived_state
+
+    issue.update!(state: issue.archived_state)
+  end
 
   def create_new_triage_ticket(issue, triage_group:, process_type:, client:, import:)
     find_or_create_triage_portal_user!(issue.author, client) unless issue.author&.external_id

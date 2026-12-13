@@ -1,5 +1,7 @@
 class SyncIssueActivityObjectToTriageJob < ApplicationJob
-  def perform(issue:, activity_object:, triage_group: nil, client: TriageZammadEnvironment.client, import: false)
+  def perform(issue:, activity_object:, triage_group: nil, client: nil, import: false)
+    client ||= import ? TriageZammadEnvironment.import_client : TriageZammadEnvironment.client
+
     if activity_object.is_a?(Issues::Update)
       unless activity_object.external_id.present?
         create_portal_issue_verification_process(activity_object, client)
@@ -10,8 +12,6 @@ class SyncIssueActivityObjectToTriageJob < ApplicationJob
     end
 
     return if activity_object.triage_external_id.present?
-
-    client.check_import_mode! if import
 
     find_or_create_triage_portal_user!(activity_object.author, client, user_group: triage_group) if activity_object.author && !activity_object.author.external_id
 

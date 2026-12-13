@@ -14,7 +14,7 @@
 # activation changes (see ResponsibleSubjects::Checklist), the rake tasks show them and ask to confirm activating the
 # municipality. It counts the municipality's issues that are not in Triage by their original state: an archived
 # municipality's issues are in state Archivovaný, the one they had is archived_state. Those created since
-# TRIAGE_IMPORT_FROM have to be imported into Triage (import_mode) first, this task doesn't import them and refuses to
+# TRIAGE_IMPORT_FROM have to be imported into Triage first (triage:import_archived_issues), this task doesn't import them and refuses to
 # go on until @issues_imported (IMPORTED=1) says they are, older ones stay only in the portal. Issues in another state
 # than Archivovaný are hidden only while the municipality is archived or its responsible subject inactive (see
 # Issue#archived?), the activation makes them public and open to comments and changes.
@@ -149,7 +149,7 @@ module ResponsibleSubjects::MunicipalitySetup
     import = if @issues_imported
       [ :ok, "imported into Triage (IMPORTED=1)" ]
     else
-      [ :stop, "import them into Triage first (import_mode), then pass IMPORTED=1" ]
+      [ :stop, "import them into Triage first (triage:import_archived_issues), then pass IMPORTED=1" ]
     end
     checklist_heading("issues not in Triage", [
       issues_entry(issues_to_import, "created since #{TRIAGE_IMPORT_FROM.year}", *import, links: !@issues_imported),
@@ -273,7 +273,7 @@ module ResponsibleSubjects::MunicipalitySetup
     return [] if count.zero?
 
     [ "#{count} issues of municipality #{name} created since #{TRIAGE_IMPORT_FROM} are not in Triage, import them " \
-      "(import_mode, restrict public access to Triage and the Backoffices first) and pass IMPORTED=1" ]
+      "(bin/rails triage:import_archived_issues MUNICIPALITY_ID=#{municipality.id}) and pass IMPORTED=1" ]
   end
 
   # the municipality's and its responsible subject's issues that are not in Triage
