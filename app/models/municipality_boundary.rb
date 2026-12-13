@@ -62,6 +62,29 @@ class MunicipalityBoundary < ApplicationRecord
     )
   end
 
+  # Maps the boundary in the admin to a record of its kind: a municipality boundary to a municipality, a district
+  # boundary to a city part. nil unmaps it.
+  def map_to(record)
+    case [ boundary_kind, record ]
+    in [ "district", MunicipalityDistrict ]
+      assign_attributes(municipality_id: record.municipality_id, municipality_district: record)
+    in [ "municipality", Municipality ]
+      assign_attributes(municipality: record, municipality_district: nil)
+    in [ _, nil ]
+      assign_attributes(municipality: nil, municipality_district: nil)
+    else
+      raise ArgumentError, "a #{boundary_kind} boundary does not map to #{record.inspect}"
+    end
+  end
+
+  # The boundary of the kind at the location of a municipality ("municipality") or a city part ("district"), an
+  # unmatched one first, which the admin likely maps to it.
+  def self.boundary_at(kind, latitude, longitude)
+    return if latitude.nil? || longitude.nil?
+
+    where(boundary_kind: kind).containing_point(latitude, longitude).order(Arel.sql(MATCHED_SQL), :id).first
+  end
+
   def matched?
     boundary_kind == "district" ? municipality_district_id.present? : municipality_id.present?
   end

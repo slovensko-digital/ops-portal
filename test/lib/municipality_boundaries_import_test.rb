@@ -129,6 +129,18 @@ class MunicipalityBoundariesImportTest < ActiveSupport::TestCase
     assert_equal stare_mesto, send(:city_part_for_boundary, bratislava, part)
   end
 
+  test "city_part_for_boundary matches by the name in ZBGIS and warns when several city parts lie in the boundary" do
+    bratislava = municipalities("bratislava")
+    stare_mesto = municipality_districts("stare_mesto_ba")
+    stare_mesto.update!(latitude: 48.156, longitude: 17.166)
+    municipality_districts("Ružinov").update!(latitude: 48.155, longitude: 17.165)
+    part = ZbgisAdminBoundaries::Municipality.new(code: "1", name: "Bratislava-Staré Mesto", wkb_hex: zbgis_square_wkb_hex(48.155, 17.165, size: 0.005))
+
+    assert_output(/Bratislava-Staré Mesto contains several city parts: .*Ružinov/) do
+      assert_equal stare_mesto, send(:city_part_for_boundary, bratislava, part)
+    end
+  end
+
   private
 
   # a square around the point as ZBGIS has it: WKB in S-JTSK03

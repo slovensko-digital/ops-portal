@@ -1,0 +1,10 @@
+<%# the boundary of a municipality or a city part, opened on the map like a click on it; without one, the boundary at its
+    location, which the admin likely maps to it %>
+<% if boundary %>
+  <%= link_to "na mape", admin_municipality_boundaries_path(boundary: boundary.id) %>
+<% else %>
+  <%= link_to admin_municipality_boundaries_path(boundary: boundary_at_location&.id), class: "admin-button" do %>
+    <%= lucide_icon("map", size: 16) %>
+    Spárovať na mape
+  <% end %>
+<% end %>

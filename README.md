@@ -434,11 +434,10 @@ After `bin/activate-seeded-municipalities`:
 
 The archived municipalities are the cases of activating an existing one (`db/seeds/archived_municipalities.rb`):
 Zázrivá is reused with its RS, Svätý Jur also has its city police, which is left as it is, Liptovská Teplička has no
-RS and gets one, Jarok's RS is named `Obec Jarok` and is refused until renamed, and Nižná shares its name with the
-Nižná in Žilinský kraj that `bin/activate-seeded-municipalities` activates (`DISTRICT` tells them apart), seeded the way
-a municipality created in `/admin/municipalities/new` is: inactive, without a responsible subject or issues, its
-boundary mapped by its location. Žilina is activated
-as a whole with its archived city parts, its 700 trigger matches each of them. A database seeded
+RS and gets one, Jarok's RS is named `Obec Jarok` and is refused until renamed, and Nižná (Trnavský kraj) shares its name
+with the Nižná in Žilinský kraj that `bin/activate-seeded-municipalities` activates, `DISTRICT` tells them apart. The
+one in Žilinský kraj is seeded the way a municipality created in `/admin/municipalities/new` is: inactive, without a
+responsible subject or issues, its boundary mapped by its location. Žilina is activated as a whole with its archived city parts, its 700 trigger matches each of them. A database seeded
 before they were added gets them by `bin/rails runner 'load "db/seeds/archived_municipalities.rb"'` and
 `bin/rails municipality_boundaries:match_municipalities_by_location`. The city parts and Nižná in Žilinský kraj come
 by `bin/rails runner 'load "db/seeds/municipalities.rb"'`, then `bin/rails municipality_boundaries:import_all` maps
@@ -548,6 +547,7 @@ Backoffice (a PRO municipality), and with Trnava a hand-off from one PRO municip
 | `unrecognized configuration parameter "transaction_timeout"` | Your Postgres is older than 17. Use the Docker one or upgrade. |
 | `failed to execute: psql` | Install the PostgreSQL client, see [Prerequisites](#prerequisites). |
 | `bin/ops`: `is a worktree without an environment of its own` | The worktree was made by `git worktree add`, it would share the databases of `main`. Make it with `bin/worktree new <branch>`, see [Work on several branches at once](#work-on-several-branches-at-once). |
+| `bin/dev` of a worktree serves the data of `main`, while `bin/rails db:migrate` uses its own database | Its branch has a `bin/dev` that lets foreman load `.env`, whose `DATABASE_URL` names `ops_development`. Rebase the branch on `main`, or run `bin/dev --env /dev/null`. |
 | `docker compose`: `permission denied` (Linux) | `sudo usermod -aG docker $USER`, then log out and in. |
 | `bin/rails db:test:prepare` drops the development database | Use `RAILS_ENV=test bin/rails db:prepare`. `db:test:prepare` reads `DATABASE_URL` from `.env`, which names the development database. |
 | The new issue wizard says "Samospráva nie je zatiaľ zapojená do portálu Odkaz pre starostu" | The municipality boundaries are missing (step 5 of [Run only the portal](#run-only-the-portal)), or the place is outside an active municipality. |
