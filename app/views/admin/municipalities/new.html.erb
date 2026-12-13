@@ -1,0 +1,10 @@
+<% content_for(:title, "Nová obec") %>
+<% content_for(:head) { stylesheet_link_tag "leaflet" } %><%# not tracked: Turbo would reload the next admin page, which lacks it, and lose its flash %>
+
+<main class="admin-page">
+  <p><%= link_to "‹ Obce", admin_municipalities_path %></p>
+
+  <h1>Nová obec</h1>
+
+  <%= render "form", name_locked: false %>
+</main>

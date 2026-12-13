@@ -3569,6 +3569,13 @@ CREATE INDEX index_municipalities_on_district_id ON public.municipalities USING 
 
 
 --
+-- Name: index_municipalities_on_district_id_and_lower_name; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE UNIQUE INDEX index_municipalities_on_district_id_and_lower_name ON public.municipalities USING btree (district_id, lower((name)::text));
+
+
+--
 -- Name: index_municipalities_on_latitude; Type: INDEX; Schema: public; Owner: -
 --
 
@@ -4507,6 +4514,7 @@ ALTER TABLE ONLY public.cms_categories
 SET search_path TO "$user", public;
 
 INSERT INTO "schema_migrations" (version) VALUES
+('20261213100000'),
 ('20261116100000'),
 ('20261109100000'),
 ('20261103100000'),

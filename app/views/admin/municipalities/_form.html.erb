@@ -1,0 +1,74 @@
+<%# the fields the admin creates a municipality with and edits it, name_locked: the name of an active one stays, still
+    focusable, it suggests the municipality on the map %>
+<%= form_with model: [ :admin, @municipality ], class: "admin-form" do |form| %>
+  <% if @municipality.errors.any? %>
+    <div class="admin-errors" role="alert">
+      <ul>
+        <% @municipality.errors.full_messages.each do |message| %>
+          <li><%= message %></li>
+        <% end %>
+      </ul>
+    </div>
+  <% end %>
+
+  <%# the name the admin types finds the municipality on OpenStreetMap, the picked one gives its location %>
+  <div class="admin-columns" data-controller="municipality-location"
+       data-municipality-location-search-url-value="<%= locations_admin_municipalities_path %>"
+       data-action="click@window->municipality-location#closeOutside">
+    <%# the aliases of an existing municipality do not follow its name, links to the old portal use them %>
+    <div class="admin-form-column" <%= tag.attributes(data: { controller: ("municipality-aliases" if @municipality.new_record?) }) %>>
+      <div class="admin-suggest" data-municipality-location-target="suggest">
+        <label>
+          <%= Municipality.human_attribute_name(:name) %>
+          <%= form.text_field :name, required: true, autocomplete: "off", readonly: name_locked,
+                              data: { municipality_location_target: "query", municipality_aliases_target: "name",
+                                      action: "input->municipality-location#suggest input->municipality-aliases#fill " \
+                                              "focus->municipality-location#reopen keydown.esc->municipality-location#close" } %>
+          <% if name_locked %>
+            <small>Názov aktívnej obce sa nedá zmeniť, Triage podľa neho hľadá jej skupinu. Kliknite doň a obec sa ponúkne na mape.</small>
+          <% end %>
+        </label>
+        <%# over the fields below, so they do not move %>
+        <div class="admin-suggestions" data-municipality-location-target="suggestions" hidden>
+          <p class="muted" data-municipality-location-target="status" hidden></p>
+          <ul class="admin-location-results" data-municipality-location-target="results" hidden></ul>
+        </div>
+      </div>
+      <label>
+        <%= Municipality.human_attribute_name(:district) %>
+        <%= form.select :district_id, @districts, { include_blank: true }, required: true %>
+      </label>
+      <label>
+        <%= Municipality.human_attribute_name(:aliases_text) %>
+        <%= form.text_field :aliases_text, data: { municipality_aliases_target: "aliases" } %>
+        <% if @municipality.new_record? %>
+          <small>Adresy obce na starom portáli oddelené čiarkou, vyplní ich názov, napr. <code>vysoke-tatry</code></small>
+        <% else %>
+          <small>Adresy obce na starom portáli oddelené čiarkou, napr. <code>vysoke-tatry</code></small>
+        <% end %>
+      </label>
+    </div>
+
+    <div class="admin-location">
+      <div class="admin-location-coordinates">
+        <label>
+          <%= Municipality.human_attribute_name(:latitude) %>
+          <%= form.text_field :latitude, readonly: true, data: { municipality_location_target: "latitude" } %>
+        </label>
+        <label>
+          <%= Municipality.human_attribute_name(:longitude) %>
+          <%= form.text_field :longitude, readonly: true, data: { municipality_location_target: "longitude" } %>
+        </label>
+      </div>
+      <div class="admin-location-map" data-municipality-location-target="map"></div>
+      <small>Vyberte obec z návrhov podľa názvu (ukážu sa pri písaní alebo kliknutí doň), v zozname alebo na mape, alebo kliknite na mape na jej stred.</small>
+    </div>
+  </div>
+
+  <% if @municipality.new_record? %>
+    <p class="muted">Obec bude po vytvorení neaktívna.</p>
+    <%= form.submit "Vytvoriť obec" %>
+  <% else %>
+    <%= form.submit "Uložiť zmeny" %>
+  <% end %>
+<% end %>
