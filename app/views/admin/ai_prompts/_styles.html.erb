@@ -1,0 +1,81 @@
+<%# The prompt playground, admin/ai_prompts/show. The admin layout has the styles shared by every admin page. %>
+<style>
+  .prompt-panel { display: flex; flex-direction: column; }
+  /* one column: the prompt panel */
+  .playground { grid-template-columns: minmax(0, 1fr); }
+  /* Wide screens: the playground fills the window and only the prompt panel scrolls. */
+  @media (min-width: 1101px) {
+    body:has(.playground) { display: flex; flex-direction: column; height: 100vh; overflow: hidden; }
+    .playground { flex: 1; min-height: 0; align-items: stretch; }
+    .playground > section { min-height: 0; overflow-y: auto; }
+  }
+  .prompt-label { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 0 0 4px; }
+  .prompt-label button { white-space: nowrap; }
+  .prompt-label label { flex: 1; margin: 0; }
+  .view-switch { display: inline-flex; }
+  .view-switch button { border-radius: 0; }
+  .view-switch button:first-child { border-radius: 4px 0 0 4px; }
+  .view-switch button:last-child { border-radius: 0 4px 4px 0; }
+  .view-switch button + button { margin-left: -1px; }
+  .view-switch button[aria-pressed=true] { border-color: #0b5cad; background: #0b5cad; color: #fff; }
+  .prompt-panel .flash { margin: 8px 0 0; }
+  /* the actions stay in view under the long prompt */
+  .prompt-panel .prompt-actions { position: sticky; bottom: -16px; z-index: 1; margin: 0; padding: 8px 0 16px; border-top: 1px solid #eee; background: #fff; }
+  .prompt-textarea[readonly] { background: #f6f8fa; }
+  /* the prompt text rendered as markdown, only to read */
+  .markdown-view { padding: 4px 16px; border: 1px solid #ddd; border-radius: 4px; background: #fff; line-height: 1.5; overflow-wrap: anywhere; }
+  .markdown-view[hidden] { display: none; }
+  .markdown-view h1, .markdown-view h2, .markdown-view h3 { margin: 16px 0 8px; }
+  .markdown-view hr { margin: 16px 0; border: 0; border-top: 2px solid #ddd; }
+  .markdown-view code { padding: 1px 4px; border-radius: 3px; background: #f6f8fa; font-size: 12px; }
+  .markdown-view pre { padding: 8px; border-radius: 4px; background: #f6f8fa; white-space: pre-wrap; }
+  .markdown-view pre code { padding: 0; }
+  .markdown-view table { border-collapse: collapse; }
+  .markdown-view th, .markdown-view td { padding: 2px 8px; border: 1px solid #ddd; text-align: left; }
+  /* autogrow fits their height to the text, so they never scroll */
+  .playground .prompt-textarea { flex: none; overflow: hidden; resize: none; }
+  .prompt-textarea { height: 60vh; font-family: ui-monospace, monospace; font-size: 12px; line-height: 1.45; }
+  .diff { max-height: 60vh; overflow: auto; margin: 8px 0 0; padding: 8px; border: 1px solid #ddd; border-radius: 4px; background: #fafafa; font-size: 12px; line-height: 1.45; white-space: pre-wrap; }
+  .diff-line { display: block; }
+  .diff-add { background: #e6ffec; }
+  .diff-del { background: #ffebe9; }
+  .diff-gap { color: #888; }
+  .modal .diff { max-height: none; }
+  .prompt-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 8px; }
+  .prompt-actions button { white-space: nowrap; }
+  /* a line of its own above the buttons */
+  .prompt-status { display: flex; flex-basis: 100%; flex-wrap: wrap; align-items: center; gap: 6px; }
+  .badge-button { display: inline-block; border: 0; font: inherit; font-size: 12px; cursor: pointer; }
+  .badge-button:hover { background: #ffe9a3; text-decoration: underline; }
+  .prompt-label .save-state { margin: 0; }
+  /* another admin saved the draft while this one typed */
+  .prompt-panel .flash.conflict { margin: 0 0 8px; }
+  .flash.conflict[hidden] { display: none; }
+  .flash.conflict p { margin: 0 0 8px; line-height: 1.45; }
+  .conflict-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+  .callout { padding: 8px 12px; border: 1px solid #e6d58a; border-radius: 4px; background: #fff8dc; }
+  .callout[hidden] { display: none; }
+  #save_version_form input[type=text] { width: 100%; }
+  /* the history dialog keeps its height whichever version is selected: the list and the diff scroll in it */
+  #history_dialog { height: min(760px, calc(100vh - 64px)); }
+  #history_dialog .modal-body { display: flex; flex: 1; flex-direction: column; overflow: hidden; }
+  .versions { display: grid; flex: 1; grid-template-columns: minmax(240px, 2fr) 3fr; grid-template-rows: minmax(0, 1fr); gap: 16px; min-height: 0; margin-top: 12px; }
+  .version-list { align-self: start; max-height: 100%; overflow-y: auto; margin: 0; padding: 0; list-style: none; border: 1px solid #ddd; border-radius: 4px; }
+  .version-list li + li { border-top: 1px solid #eee; }
+  button.version { display: flex; flex-direction: column; align-items: stretch; gap: 2px; width: 100%; padding: 6px 10px; border: 0; border-radius: 0; text-align: left; }
+  button.version[aria-current=true] { background: #eef5fc; box-shadow: inset 3px 0 #0b5cad; }
+  .version-title { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+  .version-detail { display: flex; flex-direction: column; min-height: 0; }
+  .version-detail[hidden] { display: none; }
+  .version-detail h3 { margin: 0 0 4px; font-size: 15px; }
+  .version-detail .diff { flex: 1; min-height: 0; max-height: none; }
+  .version-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 10px; }
+  .version-actions .hint { flex: 1; margin: 0; }
+  .compare-with { display: flex; align-items: center; gap: 6px; margin: 6px 0 2px; }
+  .compare-with .hint { margin: 0; }
+  .compare-with button { padding: 2px 8px; font-size: 12px; }
+  .compare-with button[aria-pressed=true] { border-color: #0b5cad; background: #0b5cad; color: #fff; }
+  .prompt-tabs { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 10px; }
+  .prompt-tabs a { padding: 4px 10px; border: 1px solid #ddd; border-radius: 4px; text-decoration: none; }
+  .prompt-tabs a[aria-current=page] { border-color: #0b5cad; background: #0b5cad; color: #fff; }
+</style>

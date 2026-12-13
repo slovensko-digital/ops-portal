@@ -190,6 +190,19 @@ Rails.application.routes.draw do
       resources :municipality_boundaries, only: [ :index, :show, :edit, :update ]
       resources :responsible_subjects, only: [ :index, :show ]
       resources :users, only: [ :index, :show ]
+      # the prompt playground, see Ai::Prompt
+      resources :ai_prompts, param: :name, only: [ :index, :show ] do
+        post :publish, on: :member
+
+        scope module: :ai_prompts do
+          resource :draft, only: [ :show, :update ] do
+            post :set_aside
+            post :restore
+            post :discard
+          end
+          resources :versions, only: [ :create, :show ]
+        end
+      end
     end
   end
 

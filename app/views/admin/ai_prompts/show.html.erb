@@ -1,0 +1,142 @@
+<% content_for :title, "Úprava promptu: #{@prompt.label}" %>
+<% content_for :head, render("styles") %>
+<% live = @prompt.live_publication %>
+
+<header class="admin-header">
+  <h1>Úprava promptu: <%= @prompt.label %> (<%= @prompt.name %>)</h1>
+  <nav class="prompt-tabs" aria-label="Prompty">
+    <% @prompts.each do |prompt| %>
+      <%= link_to prompt.label, admin_ai_prompt_path(prompt), aria: { current: ("page" if prompt == @prompt) } %>
+    <% end %>
+  </nav>
+</header>
+
+<div class="admin-main playground"
+     data-controller="ai-prompt-playground"
+     data-ai-prompt-playground-published-content-value="<%= live.version.content %>"
+     data-ai-prompt-playground-published-version-id-value="<%= live.version_id %>"
+     data-ai-prompt-playground-draft-value="<%= ai_prompt_draft_state(@prompt.draft).to_json %>"
+     data-ai-prompt-playground-user-id-value="<%= current_user.id if current_user.is_a?(User) %>"
+     data-ai-prompt-playground-draft-url-value="<%= admin_ai_prompt_draft_path(@prompt) %>"
+     data-ai-prompt-playground-set-aside-url-value="<%= set_aside_admin_ai_prompt_draft_path(@prompt) %>">
+  <%= tag.section class: "panel prompt-panel", data: {
+        controller: "ai-prompt-views",
+        ai_prompt_views_storage_key_value: "admin:ai-prompt-playground:#{@prompt.name}:view",
+        ai_prompt_views_default_value: "text",
+        action: "ai-prompt-playground:replaced->ai-prompt-views#render"
+      } do %>
+    <div class="prompt-label">
+      <%= label_tag :prompt, "Prompt" %>
+      <span class="hint save-state" role="status" data-ai-prompt-playground-target="saveState"></span>
+      <div class="view-switch" role="group" aria-label="Zobrazenie promptu">
+        <button type="button" aria-pressed="true" data-ai-prompt-views-target="button" data-ai-prompt-views-view-param="text" data-action="ai-prompt-views#show">Text</button>
+        <button type="button" aria-pressed="false" data-ai-prompt-views-target="button" data-ai-prompt-views-view-param="markdown" data-action="ai-prompt-views#show" title="Text promptu ako markdown, len na čítanie">Markdown</button>
+      </div>
+    </div>
+    <%# another admin saved the draft while this one typed, see ai-prompt-playground #renderConflict %>
+    <div class="flash flash-alert conflict" role="alert" data-ai-prompt-playground-target="conflict" hidden>
+      <p data-ai-prompt-playground-target="conflictMessage"></p>
+      <div class="conflict-actions">
+        <button type="button" data-action="ai-prompt-playground#compareConflict"><%= lucide_icon("file-diff") %> Porovnať</button>
+        <button type="button" data-action="ai-prompt-playground#keepTheirs">Prevziať uložený koncept</button>
+        <button type="button" class="primary" data-action="ai-prompt-playground#keepMine">Ponechať moje úpravy</button>
+      </div>
+    </div>
+    <%# the published version, ai-prompt-playground puts the draft in %>
+    <%= text_area_tag :prompt, live.version.content, class: "prompt-textarea", spellcheck: false,
+                      data: { controller: "autogrow", ai_prompt_playground_target: "prompt", ai_prompt_views_target: "text view", view: "text",
+                              action: "ai-prompt-playground#edit ai-prompt-views#render autogrow#fit ai-prompt-playground:replaced->autogrow#fit" } %>
+
+    <%# the text rendered as markdown, to see that it reads as intended, see ai-prompt-views #render %>
+    <div class="markdown-view" data-ai-prompt-views-target="markdown view" data-view="markdown" hidden></div>
+
+    <div class="prompt-actions">
+      <%# the draft against the published version, see ai-prompt-playground #updateStatus %>
+      <div class="prompt-status">
+        <button type="button" class="badge badge-button" title="Rozdiel oproti publikovanej verzii" data-ai-prompt-playground-target="changed" data-action="ai-prompt-playground#openDiff" hidden>Nepublikované zmeny</button>
+        <span class="badge badge-live" data-ai-prompt-playground-target="unchanged" hidden>Rovnaký ako publikovaná verzia</span>
+      </div>
+      <button type="button" title="Vrátiť koncept na publikovanú verziu" data-ai-prompt-playground-target="draftAction discardButton" data-action="ai-prompt-playground#discard"><%= lucide_icon("rotate-ccw") %> Zahodiť zmeny</button>
+      <button type="button" data-action="ai-prompt-playground#openHistory"><%= lucide_icon("history") %> História</button>
+      <button type="button" data-action="ai-prompt-playground#copy"><%= lucide_icon("copy") %> Kopírovať</button>
+      <button type="button" data-ai-prompt-playground-target="draftAction" data-action="ai-prompt-playground#openSaveVersion"><%= lucide_icon("save") %> Uložiť verziu…</button>
+      <button type="button" class="primary push-right" data-ai-prompt-playground-target="draftAction" data-action="ai-prompt-playground#openPublish"><%= lucide_icon("upload") %> Publikovať…</button>
+    </div>
+    <p class="hint">
+      Publikovaná verzia: <span data-ai-prompt-playground-target="publishedLabel"><%= ai_prompt_publication_label(live) %></span>. Produkcia ju posiela, kým nepublikujete koncept.
+      Koncept je jeden pre všetkých adminov a ukladá sa počas písania.
+    </p>
+
+    <% footer = capture do %>
+      <form method="dialog"><button autofocus>Zrušiť</button></form>
+      <button type="submit" form="discard_form" class="danger"><%= lucide_icon("rotate-ccw") %> Zahodiť zmeny</button>
+    <% end %>
+    <%= render layout: "admin/modal", locals: { id: "discard_dialog", title: "Zahodiť nepublikované zmeny?", footer:, data: { ai_prompt_playground_target: "discardDialog" } } do %>
+      <p>Koncept sa vráti na publikovanú verziu, pre všetkých adminov. Aktuálny koncept sa najprv uloží do histórie, takže sa k nemu môžete vrátiť.</p>
+      <%= form_with url: discard_admin_ai_prompt_draft_path(@prompt), id: "discard_form", data: { action: "submit->ai-prompt-playground#submitSaved" } do %><% end %>
+    <% end %>
+
+    <%= render layout: "admin/modal", locals: { id: "diff_dialog", title: tag.span("Nepublikované zmeny", data: { ai_prompt_playground_target: "diffTitle" }), wide: true, data: { ai_prompt_playground_target: "diffDialog" } } do %>
+      <p class="hint" data-ai-prompt-playground-target="diffLegend"></p>
+      <pre class="diff" data-ai-prompt-playground-target="diff"></pre>
+    <% end %>
+
+    <% footer = capture do %>
+      <form method="dialog"><button>Zrušiť</button></form>
+      <button type="submit" form="save_version_form" class="primary"><%= lucide_icon("save") %> Uložiť verziu</button>
+    <% end %>
+    <%= render layout: "admin/modal", locals: { id: "save_version_dialog", title: "Uložiť verziu", footer:, data: { ai_prompt_playground_target: "saveVersionDialog" } } do %>
+      <%= form_with url: admin_ai_prompt_versions_path(@prompt), id: "save_version_form", data: { action: "submit->ai-prompt-playground#submitSaved" } do |f| %>
+        <%= f.label :name, "Názov verzie" %>
+        <%= f.text_field :name, required: true, placeholder: "napr. kratšie kritériá", data: { ai_prompt_playground_target: "versionName" } %>
+        <%= f.hidden_field :lock_version, value: "", data: { draft_lock_version: true } %>
+      <% end %>
+      <p class="hint" data-ai-prompt-playground-target="saveVersionInfo"></p>
+    <% end %>
+
+    <% footer = capture do %>
+      <input type="text" name="note" form="publish_form" placeholder="Čo sa zmenilo (nepovinné)" aria-label="Poznámka k publikovaniu">
+      <form method="dialog"><button>Zrušiť</button></form>
+      <button type="submit" form="publish_form" class="primary" data-ai-prompt-playground-target="publishButton"><%= lucide_icon("upload") %> Publikovať</button>
+    <% end %>
+    <%= render layout: "admin/modal", locals: { id: "publish_dialog", title: "Publikovať koncept?", wide: true, footer:, data: { ai_prompt_playground_target: "publishDialog" } } do %>
+      <p>Produkcia začne posielať koncept hneď po publikovaní. Koncept ostane, ďalej ho môžete upravovať.</p>
+      <p class="callout" data-ai-prompt-playground-target="publishEditors" hidden></p>
+      <p class="hint">Rozdiel oproti publikovanej verzii: <span class="diff-del">− publikovaná verzia</span> <span class="diff-add">+ koncept</span></p>
+      <pre class="diff" data-ai-prompt-playground-target="publishDiff"></pre>
+      <%= form_with url: publish_admin_ai_prompt_path(@prompt), id: "publish_form", data: { action: "submit->ai-prompt-playground#submitSaved" } do |f| %>
+        <%= f.hidden_field :published_version_id, value: live.version_id, data: { ai_prompt_playground_target: "publishedVersionField" } %>
+        <%= f.hidden_field :lock_version, value: "", data: { draft_lock_version: true } %>
+      <% end %>
+    <% end %>
+
+    <%= render layout: "admin/modal", locals: { id: "history_dialog", title: "História konceptu", wide: true, data: { ai_prompt_playground_target: "historyDialog" } } do %>
+      <p class="hint">
+        Verzie uložené s názvom, koncept pred obnovením inej verzie, pred zahodením zmien a pri súbehu, a publikované verzie.
+        Vidia ich všetci admini. Zobrazuje sa <%= Admin::AiPromptsController::VERSIONS_SHOWN %> najnovších.
+      </p>
+      <div class="versions">
+        <ol id="prompt_versions" class="version-list">
+          <%= render partial: "version", collection: @versions, locals: { prompt: @prompt } %>
+        </ol>
+
+        <section class="version-detail" aria-labelledby="version_detail_title">
+          <h3 id="version_detail_title" data-ai-prompt-playground-target="versionLabel"></h3>
+          <p class="hint" data-ai-prompt-playground-target="versionMeta"></p>
+          <div class="compare-with" role="group" aria-label="Porovnať s">
+            <span class="hint">Porovnať s:</span>
+            <button type="button" aria-pressed="true" data-ai-prompt-playground-target="compareButton" data-ai-prompt-playground-with-param="draft" data-action="ai-prompt-playground#compareWith">konceptom</button>
+            <button type="button" aria-pressed="false" data-ai-prompt-playground-target="compareButton" data-ai-prompt-playground-with-param="previous" data-action="ai-prompt-playground#compareWith">predošlou verziou</button>
+          </div>
+          <p class="hint" data-ai-prompt-playground-target="versionLegend"></p>
+          <pre class="diff" data-ai-prompt-playground-target="versionDiff"></pre>
+          <%= form_with url: restore_admin_ai_prompt_draft_path(@prompt), class: "version-actions", data: { action: "submit->ai-prompt-playground#submitSaved" } do |f| %>
+            <%= f.hidden_field :version_id, value: "", data: { ai_prompt_playground_target: "restoreVersionId" } %>
+            <span class="hint" data-ai-prompt-playground-target="restoreHint"></span>
+            <button type="submit" class="primary push-right" data-ai-prompt-playground-target="draftAction restoreButton"><%= lucide_icon("rotate-ccw") %> Obnoviť do konceptu</button>
+          <% end %>
+        </section>
+      </div>
+    <% end %>
+  <% end %>
+</div>
