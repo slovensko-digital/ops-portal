@@ -2,7 +2,8 @@ class Gemini
   class Error < StandardError; end
 
   BASE_URL = "https://generativelanguage.googleapis.com/v1beta"
-  DEFAULT_MODEL = "gemini-2.5-flash"
+  # Google retired gemini-2.5-flash on 1. 12. 2026 and has answered its requests with gemini-3.5-flash-lite since.
+  DEFAULT_MODEL = "gemini-3.5-flash-lite"
   MODEL_FORMAT = /\A[a-z0-9][a-z0-9.\-]*\z/
 
   # Tokens billed for one request. Thinking tokens are billed as output.

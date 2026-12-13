@@ -9,14 +9,14 @@ class Issues::DraftsTest < ApplicationSystemTestCase
 
     stub_json_request(
       :post,
-      "https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=",
+      "https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash-lite:generateContent?key=",
       body: /checks prompt/,
       response: "webmock/gemini/checks-confirmable.json"
     )
 
     stub_json_request(
       :post,
-      "https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=",
+      "https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash-lite:generateContent?key=",
       body: /suggestions prompt/,
       response: "webmock/gemini/suggestions-graffiti.json"
     )
@@ -241,7 +241,7 @@ class Issues::DraftsTest < ApplicationSystemTestCase
   test "unfinished draft with a title but no category continues with the category and can be submitted" do
     stub_json_request(
       :post,
-      "https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=",
+      "https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash-lite:generateContent?key=",
       body: /checks prompt/,
       response: "webmock/gemini/checks-empty.json"
     )
