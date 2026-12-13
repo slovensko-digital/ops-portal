@@ -109,10 +109,19 @@ class MunicipalityTest < ActiveSupport::TestCase
     assert_includes municipality.errors.details[:longitude], { error: :blank }
   end
 
-  test "a municipality saved outside of the admin is not checked for a unique name and aliases" do
+  test "a municipality saved outside of the admin is not validated for a unique name and aliases" do
     rajec = municipalities(:Rajec)
 
     assert Municipality.new(name: "Rajec", district: rajec.district, aliases: rajec.aliases).valid?
+  end
+
+  test "the database refuses a second municipality of the same name in a kraj, ignoring case" do
+    rajec = municipalities(:Rajec)
+
+    assert_raises(ActiveRecord::RecordNotUnique) { Municipality.create!(name: "RAJEC", district: rajec.district) }
+    assert Municipality.create!(name: "Rajec", district: districts(:ba_kraj))
+    # a kraj is not required outside of the admin, municipalities without one are not checked
+    assert Municipality.create!(name: "Rajec") && Municipality.create!(name: "Rajec")
   end
 
   test "a municipality keeps its name stripped and its aliases stripped, without blank and repeated ones" do

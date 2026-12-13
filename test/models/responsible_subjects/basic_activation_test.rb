@@ -644,15 +644,13 @@ class ResponsibleSubjects::BasicActivationTest < ActiveSupport::TestCase
     assert_not build_activation.plan.any? { _1.include?("left as it is") && _1.include?("MÚ Nižná - Juh") }
   end
 
-  test "validate! looks the municipality up by NAME in DISTRICT and rejects several it cannot tell apart" do
+  # several of the same name in a district cannot exist, a unique index refuses them
+  test "validate! looks the municipality up by NAME in DISTRICT" do
     municipality, = create_inactive_municipality
     other = Municipality.create!(name: "Nižná", district: districts(:bb_kraj), active: false)
 
     assert_equal municipality, build_activation.existing_municipality
     assert_equal other, build_activation(district_name: "Banskobystrický kraj").existing_municipality
-
-    Municipality.create!(name: "Nižná", district: districts(:za_kraj), active: false)
-    assert_invalid "Several municipalities are named Nižná in Žilinský kraj: Nižná (#{municipality.id})"
   end
 
   test "validate! finds the municipality whatever the case of NAME and asks for its exact name" do
