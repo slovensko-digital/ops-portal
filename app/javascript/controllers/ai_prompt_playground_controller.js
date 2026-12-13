@@ -31,7 +31,7 @@ export default class extends Controller {
     "publishDialog", "publishEditors", "publishDiff", "publishButton", "publishedVersionField",
     "historyDialog", "versionRow", "versionLabel", "versionMeta", "compareButton", "versionLegend", "versionDiff",
     "restoreVersionId", "restoreHint", "restoreButton",
-    "confirmDialog", "confirmMessage", "count", "testCase", "testCaseDialog", "testCaseFrame", "testCaseTitle"
+    "count", "testCase", "testCaseDialog", "testCaseFrame", "testCaseTitle"
   ]
   // publishedContent and publishedVersionId: the live version. draft: the draft as the server has it
   // (Admin::AiPromptsHelper#ai_prompt_draft_state), its content included at first.
@@ -282,28 +282,6 @@ export default class extends Controller {
 
   #updateCount() {
     if (this.hasCountTarget) this.countTarget.textContent = this.testCaseTargets.length
-  }
-
-  // Asks in the confirm modal before a form with data-confirm is submitted.
-  confirmSubmit(event) {
-    const form = event.target
-    if (form.dataset.confirmed) return
-
-    event.preventDefault()
-    this.#confirm(form.dataset.confirm, () => {
-      form.dataset.confirmed = "true"
-      form.requestSubmit()
-    })
-  }
-
-  confirmed() {
-    this.confirmDialogTarget.close()
-    this.pendingConfirm()
-  }
-
-  // The checks view asks before it removes a check.
-  confirmRequested({ detail: { message, onConfirm } }) {
-    this.#confirm(message, onConfirm)
   }
 
   runOne(event) {
@@ -623,12 +601,6 @@ export default class extends Controller {
 
   #jsonHeaders() {
     return { "Accept": "application/json", "X-CSRF-Token": this.#csrfToken() }
-  }
-
-  #confirm(message, action) {
-    this.pendingConfirm = action
-    this.confirmMessageTarget.textContent = message
-    this.confirmDialogTarget.showModal()
   }
 
   // Puts the text in the box, the checks view shows it too.

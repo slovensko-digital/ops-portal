@@ -144,8 +144,9 @@ export default class extends Controller {
     }
   }
 
-  // Asks in the playground's confirm modal first.
-  remove(event) {
+  // Asks in the admin's confirm modal first (admin-confirm).
+  async remove(event) {
+    const button = event.currentTarget
     const index = this.#index(event)
     const title = this.#parse().checks[index].title
     const expecting = this.#casesExpecting(title).length
@@ -153,7 +154,7 @@ export default class extends Controller {
       `Naozaj odstrániť kontrolu ${title || "bez názvu"}?`,
       expecting > 0 && `${capitalize(expectedBy(expecting))}, ostane v ${expecting === 1 ? "ňom" : "nich"} červená.`
     ].filter(Boolean).join(" ")
-    this.dispatch("confirm", { detail: { message, onConfirm: () => this.#remove(index) } })
+    if (await Turbo.config.forms.confirm(message, button)) this.#remove(index)
   }
 
   #remove(index) {

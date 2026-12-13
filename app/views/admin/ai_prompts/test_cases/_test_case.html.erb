@@ -7,7 +7,7 @@
                 class: "button icon-button", title: "Upraviť", aria: { label: "Upraviť" }, data: { turbo_frame: "test_case_form" } %>
     <%= button_to admin_ai_prompt_test_case_path(test_case.prompt, test_case), method: :delete, class: "icon-button danger",
                   title: "Zmazať", aria: { label: "Zmazať" },
-                  form: { data: { confirm: "Naozaj zmazať testovací prípad #{test_case.name}?", action: "submit->ai-prompt-playground#confirmSubmit" } } do %>
+                  form: { data: { turbo_confirm: "Naozaj zmazať testovací prípad #{test_case.name}?", confirm_button: "Zmazať" } } do %>
       <%= lucide_icon("trash-2") %>
     <% end %>
   </div>

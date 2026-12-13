@@ -1,0 +1,10 @@
+<%# The admin's confirm modal, asked by data-turbo-confirm, see admin_confirm_controller.js. %>
+<% footer = capture do %>
+  <form method="dialog">
+    <button autofocus>Zrušiť</button>
+    <button value="confirm" class="primary danger" data-admin-confirm-target="button">Potvrdiť</button>
+  </form>
+<% end %>
+<%= render layout: "admin/modal", locals: { id: "confirm_dialog", title: "Naozaj?", footer:, data: { controller: "admin-confirm" } } do %>
+  <p data-admin-confirm-target="message"></p>
+<% end %>

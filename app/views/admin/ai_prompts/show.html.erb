@@ -24,8 +24,7 @@
      data-ai-prompt-playground-user-id-value="<%= current_user.id if current_user.is_a?(User) %>"
      data-ai-prompt-playground-draft-url-value="<%= admin_ai_prompt_draft_path(@prompt) %>"
      data-ai-prompt-playground-set-aside-url-value="<%= set_aside_admin_ai_prompt_draft_path(@prompt) %>"
-     data-ai-prompt-playground-storage-key-value="admin:ai-prompt-playground:<%= @prompt.name %>"
-     data-action="ai-prompt-checks:confirm->ai-prompt-playground#confirmRequested">
+     data-ai-prompt-playground-storage-key-value="admin:ai-prompt-playground:<%= @prompt.name %>">
   <%= tag.section class: "panel prompt-panel", data: {
         controller: [ "ai-prompt-views", ("ai-prompt-checks" if @prompt.checks_editor?) ].compact.join(" "),
         ai_prompt_views_storage_key_value: "admin:ai-prompt-playground:#{@prompt.name}:view",
@@ -167,14 +166,6 @@
           <% end %>
         </section>
       </div>
-    <% end %>
-
-    <% footer = capture do %>
-      <form method="dialog"><button autofocus>Zrušiť</button></form>
-      <button type="button" class="primary danger" data-action="ai-prompt-playground#confirmed"><%= lucide_icon("trash-2") %> Zmazať</button>
-    <% end %>
-    <%= render layout: "admin/modal", locals: { id: "confirm_dialog", title: "Naozaj?", footer:, data: { ai_prompt_playground_target: "confirmDialog" } } do %>
-      <p data-ai-prompt-playground-target="confirmMessage"></p>
     <% end %>
   <% end %>
 
