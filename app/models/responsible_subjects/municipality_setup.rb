@@ -1,10 +1,12 @@
-# The portal setup of a municipality shared by BasicActivation and ProActivation: the municipality at its boundary in
-# its district (kraj) and its responsible subject, both inactive until the Triage setup is done.
+# The portal setup of a municipality shared by BasicActivation and ProActivation: the municipality in its district
+# (kraj) and its responsible subject, both inactive until the Triage setup is done.
 #
-# The municipality named NAME (case-insensitive) in DISTRICT is reused when it exists and is not active (on production the archived
-# ones, locally the ones the dev seeds leave inactive), with its responsible subject when it has one, whatever is
-# missing is created. DISTRICT is required, names repeat across Slovakia. BOUNDARY_ID defaults to the existing
-# municipality's own. Its responsible subject is
+# The municipality named NAME (case-insensitive) in DISTRICT has to exist and not be active: on production the archived
+# ones and those created in the admin (/admin/municipalities/new), locally the ones the dev seeds leave inactive. Its
+# responsible subject is reused when it has one, otherwise created. DISTRICT is required, names repeat across Slovakia.
+# Its boundaries are the ones mapped to it in the admin (/admin/municipality_boundaries), the activation doesn't change
+# them: one without a boundary is activated too, with a warning, no issue can be reported there until it is mapped (a
+# municipality with several boundaries is fine, every one is listed). Its responsible subject is
 # the one of type Mesto; others of the municipality (Iný subjekt, e.g. its city police) are left as they are. It has to
 # be named NAME too: Triage finds the organization and its users by the responsible subject's name, and the group and
 # the 700 trigger by the municipality's. A municipality with city parts (Banská Bystrica, Trenčín) is supported when its
@@ -13,13 +15,13 @@
 #
 # portal_headings list the municipality, those of the same name in other districts, the boundary, the responsible
 # subjects and the issues, existing or new, with what the activation changes (see ResponsibleSubjects::Checklist), the
-# rake tasks show them and ask to confirm reusing an existing municipality. It counts the existing municipality's issues that are not in Triage by their original state:
+# rake tasks show them and ask to confirm activating the municipality. It counts the existing municipality's issues that are not in Triage by their original state:
 # an archived municipality's issues are in state Archivovaný, the one they had is archived_state. Those created since
 # TRIAGE_IMPORT_FROM have to be imported into Triage (import_mode) first, this task doesn't import them and refuses to
 # go on until @issues_imported (IMPORTED=1) says they are, older ones stay only in the portal. Issues in another state than Archivovaný are hidden only while the municipality is archived or its
 # responsible subject inactive (see Issue#archived?), the activation makes them public and open to comments and changes.
 #
-# Expects name, district_name, @boundary_id and @issues_imported.
+# Expects name, district_name and @issues_imported.
 module ResponsibleSubjects::MunicipalitySetup
   include ResponsibleSubjects::Checklist
 
@@ -35,11 +37,12 @@ module ResponsibleSubjects::MunicipalitySetup
     END
   SQL
 
-  def boundary
-    @boundary ||= if @boundary_id.present?
-      MunicipalityBoundary.find_by(id: @boundary_id)
+  # the municipality boundaries mapped to the existing municipality in the admin
+  def boundaries
+    @boundaries ||= if existing_municipality
+      MunicipalityBoundary.municipalities.where(municipality: existing_municipality).order(:id).to_a
     else
-      existing_boundary
+      []
     end
   end
 
@@ -85,7 +88,7 @@ module ResponsibleSubjects::MunicipalitySetup
       municipality_heading,
       city_parts_heading,
       other_municipalities_heading,
-      boundary_heading,
+      boundaries_heading,
       responsible_subject_heading(responsible_subject_attributes),
       issues_heading
     ]
@@ -103,12 +106,7 @@ module ResponsibleSubjects::MunicipalitySetup
       checklist_entry(errors.any? ? :stop : :ok, describe_municipality(existing_municipality), action: errors.presence || "reuse",
         changes: attribute_changes(existing_municipality, active: true, archived: false))
     else
-      checklist_entry(:new, action: "create", changes: [
-        Value.new("name", name),
-        Value.new("district", district.name),
-        Value.new("location", "a point inside boundary #{boundary&.id}"),
-        Value.new("active", true)
-      ])
+      checklist_entry(:stop, checklist_title, link: portal_link(:admin_municipalities_url), action: missing_municipality_error)
     end
     checklist_heading("municipality", entries, plural: "municipalities named #{name} in #{district&.name}")
   end
@@ -143,41 +141,33 @@ module ResponsibleSubjects::MunicipalitySetup
     end
   end
 
-  def boundary_heading
-    if boundary.nil?
-      return checklist_heading("boundary", checklist_entry(:stop, @boundary_id.presence&.to_s, action: boundary_errors))
+  # the boundaries mapped to the municipality, without one it is activated with a warning
+  def boundaries_heading
+    return unless existing_municipality
+
+    if boundaries.empty?
+      return checklist_heading("boundary", checklist_entry(:fix, "none", link: portal_link(:admin_municipality_boundaries_url, matched: [ "unmatched" ]),
+        action: "map it to #{name} in the admin, no issue can be reported in #{name} until then"))
     end
 
-    linked = boundary.municipality
-    others = municipalities_located_in_boundary
-    description = [
-      boundary.id,
-      ("a #{boundary.boundary_kind} boundary" if boundary.boundary_kind != "municipality"),
-      *others.map { "contains the location of #{_1.name} (#{_1.id}), #{_1.district&.name || "no district"}" }
-    ].compact.join(", ")
-    errors = boundary_errors
-    status, action = if errors.any?
-      [ :stop, errors ]
-    elsif linked
-      [ :ok, "keep, already linked to #{linked.name} (#{linked.id})" ]
-    elsif others.any?
-      [ :fix, "link to #{name}, check it is the boundary of #{name}, not of the municipality it contains" ]
-    else
-      [ :ok, "link to #{name}" ]
-    end
-    changes = if errors.empty? && linked.nil?
-      [ Change.new("municipality", nil, existing_municipality ? "#{name} (#{existing_municipality.id})" : "the new #{name}") ]
-    else
-      []
-    end
-    checklist_heading("boundary", checklist_entry(status, description, link: portal_link(:admin_municipality_boundaries_url, boundary: boundary.id),
-      action:, changes:))
+    checklist_heading("boundary", boundaries.map do |boundary|
+      others = municipalities_located_in_boundary(boundary)
+      description = [
+        boundary.id,
+        *others.map { "contains the location of #{_1.name} (#{_1.id}), #{_1.district&.name || "no district"}" }
+      ].join(", ")
+      status, action = if others.any?
+        [ :fix, "keep, check it is the boundary of #{name}, not of the municipality it contains" ]
+      else
+        [ :ok, "keep, mapped to #{name}" ]
+      end
+      checklist_entry(status, description, link: portal_link(:admin_municipality_boundaries_url, boundary: boundary.id), action:)
+    end)
   end
 
-  # municipalities other than the one activated and the one linked to the boundary whose location lies in the
-  # boundary, the boundary may be theirs
-  def municipalities_located_in_boundary
-    Municipality.where.not(id: [ existing_municipality&.id, boundary.municipality_id ].compact)
+  # municipalities other than the one activated whose location lies in its boundary, the boundary may be theirs
+  def municipalities_located_in_boundary(boundary)
+    Municipality.where.not(id: existing_municipality.id)
       .where.not(latitude: nil).where.not(longitude: nil)
       .where(
         "ST_Covers((SELECT boundary FROM municipality_boundaries WHERE id = ?), " \
@@ -198,7 +188,7 @@ module ResponsibleSubjects::MunicipalitySetup
         changes << Change.new("external_id", nil, "the new Triage user")
       end
       [ checklist_entry(errors.any? ? :stop : :ok, describe_responsible_subject(responsible_subject), action: errors.presence || "reuse", changes:) ]
-    elsif name.present?
+    elsif existing_municipality
       [ checklist_entry(:new, action: "create", changes: [
         Value.new("subject_name", name),
         Value.new("type", RESPONSIBLE_SUBJECT_TYPE),
@@ -308,22 +298,17 @@ module ResponsibleSubjects::MunicipalitySetup
     ResponsibleSubject.where(municipality: existing_municipality)
   end
 
-  def existing_boundary
-    MunicipalityBoundary.municipalities.find_by(municipality: existing_municipality) if existing_municipality
-  end
-
   def municipality_errors
     errors = []
     errors << "NAME is missing" if name.blank?
-    errors.concat(boundary_errors)
 
     if existing_municipalities.many?
       errors << "Several municipalities are named #{name} in #{district.name}: " \
                 "#{existing_municipalities.map { describe_municipality(_1) }.join("; ")}, this task cannot tell them apart"
     elsif existing_municipality
       errors.concat(existing_municipality_errors)
-    elsif name.present? && responsible_subjects_named_name.exists?
-      errors << "Responsible subject #{name} already exists"
+    elsif name.present? && district
+      errors << missing_municipality_error
     end
 
     errors << "Responsible subject type #{RESPONSIBLE_SUBJECT_TYPE} does not exist" unless responsible_subjects_type
@@ -340,20 +325,10 @@ module ResponsibleSubjects::MunicipalitySetup
     end
   end
 
-  def boundary_errors
-    if boundary.nil? && @boundary_id.blank?
-      existing_municipality ? [ "Municipality #{name} has no boundary, pass BOUNDARY_ID" ] : [ "BOUNDARY_ID is missing" ]
-    elsif boundary.nil?
-      [ "Municipality boundary #{@boundary_id.inspect} does not exist, find it in /admin/municipality_boundaries" ]
-    elsif boundary.boundary_kind != "municipality"
-      [ "Municipality boundary #{boundary.id} is a #{boundary.boundary_kind}, only municipality boundaries are supported" ]
-    elsif boundary.municipality.present? && boundary.municipality != existing_municipality
-      [ "Municipality boundary #{boundary.id} already belongs to municipality #{boundary.municipality.name} (#{boundary.municipality_id})" ]
-    elsif existing_boundary && existing_boundary != boundary
-      [ "Municipality #{name} already has boundary #{existing_boundary.id}, not #{boundary.id}" ]
-    else
-      []
-    end
+  def missing_municipality_error
+    others = municipalities_in_other_districts.map { "#{_1.district&.name || "no district"} (#{_1.id})" }
+    "Municipality #{name} does not exist in #{district.name}#{", only in #{others.join(", ")}" if others.any?}, " \
+      "create it in /admin/municipalities/new and map its boundary in /admin/municipality_boundaries"
   end
 
   def existing_municipality_errors
@@ -462,11 +437,10 @@ module ResponsibleSubjects::MunicipalitySetup
     ].compact.join(", ")
   end
 
-  # the inactive municipality and responsible subject, existing or created
+  # the inactive municipality and its responsible subject, existing or created
   def prepare_portal_records(email:, pro:)
     ActiveRecord::Base.transaction do
-      municipality = existing_municipality || create_municipality!
-      boundary.update!(municipality: municipality)
+      municipality = existing_municipality
 
       responsible_subject = existing_responsible_subject
       if responsible_subject
@@ -482,16 +456,11 @@ module ResponsibleSubjects::MunicipalitySetup
         )
       end
 
-      @log.call("Portal: #{existing_municipality ? "existing" : "new"} municipality #{municipality.id}, " \
+      @log.call("Portal: municipality #{municipality.id}, " \
         "#{existing_responsible_subject ? "existing" : "new"} responsible subject #{responsible_subject.id}, both inactive")
 
       [ municipality, responsible_subject ]
     end
-  end
-
-  def create_municipality!
-    latitude, longitude = point_on_boundary
-    Municipality.create!(name: name, district: district, latitude: latitude, longitude: longitude, active: false)
   end
 
   # an archived municipality is not archived any more, nor are its city parts
@@ -499,12 +468,6 @@ module ResponsibleSubjects::MunicipalitySetup
     municipality.update!(active: true, archived: false)
     municipality.municipality_districts.update_all(active: true, archived: false, updated_at: Time.current)
     responsible_subject.update!(active: true)
-  end
-
-  # a point inside the boundary, unlike its centroid, which lies outside of a C shaped municipality
-  def point_on_boundary
-    MunicipalityBoundary.where(id: boundary.id)
-      .pick(Arel.sql("ST_Y(ST_PointOnSurface(boundary))"), Arel.sql("ST_X(ST_PointOnSurface(boundary))"))
   end
 
   def responsible_subjects_type

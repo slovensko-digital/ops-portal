@@ -473,12 +473,16 @@ back: when a step fails, the steps printed before it are done.
 
 ### BASIC
 
-`activate_basic` creates the municipality and its responsible subject in the portal, and in Triage the volunteer's
+First create the municipality in `/admin/municipalities/new` (unless it exists, archived) and map its boundary in
+`/admin/municipality_boundaries`, the tasks don't create municipalities. Without a boundary the activation only warns,
+no issue can be reported in the municipality until it is mapped.
+
+`activate_basic` creates the municipality's responsible subject in the portal, and in Triage the volunteer's
 group, the 700 trigger and the municipality's organization with its users, then activates it. Triage emails the
 municipality's users about its tickets.
 
 ```bash
-bin/rails responsible_subjects:activate_basic BOUNDARY_ID=1273 NAME="Nižná" DISTRICT="Žilinský kraj" \
+bin/rails responsible_subjects:activate_basic NAME="Nižná" DISTRICT="Žilinský kraj" \
   USERS="podatelna@nizna.sk, starosta@nizna.sk" TRIAGE_ZAMMAD_AGENT_EMAIL=… DRY_RUN=1
 ```
 
@@ -490,7 +494,7 @@ bin/rails responsible_subjects:activate_basic BOUNDARY_ID=1273 NAME="Nižná" DI
 `Connector::Tenant`, a later `upgrade_to_pro` enables them again. Both ask to confirm, `YES=1` doesn't.
 
 ```bash
-bin/rails responsible_subjects:activate_pro BOUNDARY_ID=… NAME="Stupava" DISTRICT="Bratislavský kraj" \
+bin/rails responsible_subjects:activate_pro NAME="Stupava" DISTRICT="Bratislavský kraj" \
   TRIAGE_ZAMMAD_AGENT_EMAIL=… BACKOFFICE_URL=https://stupava.odkazprestarostu.sk/ DRY_RUN=1
 bin/rails responsible_subjects:upgrade_to_pro NAME="Malacky" BACKOFFICE_URL=https://malacky.odkazprestarostu.sk/ DRY_RUN=1
 bin/rails responsible_subjects:downgrade_to_basic NAME="Malacky" USERS="podatelna@malacky.sk, jan.novak@malacky.sk"

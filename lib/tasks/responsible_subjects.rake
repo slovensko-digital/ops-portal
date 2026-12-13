@@ -45,9 +45,10 @@ namespace :responsible_subjects do
   activation_question = lambda do |activation|
     questions = []
     if activation.existing_municipality
-      questions << "Municipality #{activation.name} exists, check above that it is the one to activate."
-    elsif activation.municipalities_in_other_districts.any?
-      questions << "Municipality #{activation.name} exists in another district, check above that a new one is to be created in #{activation.district.name}."
+      questions << "Check above that municipality #{activation.name} is the one to activate."
+      if activation.boundaries.empty?
+        questions << "It has no boundary, no issue can be reported in it until it is mapped in /admin/municipality_boundaries."
+      end
     end
     questions << "Some things are to be changed by hand in Triage after it, see above." if activation.triage_fixes.any?
     questions.join(" ").presence
@@ -85,14 +86,14 @@ namespace :responsible_subjects do
   end
 
   ACTIVATE_BASIC_HELP = <<~HELP.freeze
-    Activates a municipality as a BASIC (pro: false) responsible subject in the portal and in Triage. An existing
-    municipality that is not active (archived on production) is reused, with its responsible subject of type Mesto.
+    Activates a municipality as a BASIC (pro: false) responsible subject in the portal and in Triage. The municipality
+    has to exist and not be active: archived on production, or created in /admin/municipalities/new, with its boundary
+    mapped in /admin/municipality_boundaries. Its responsible subject of type Mesto is reused, or created.
     A municipality with city parts (Banská Bystrica, Trenčín) is activated as a whole: its responsible subject covers
     them all, the city parts are activated with it and the 700 trigger matches their tickets too.
 
     Usage:
       bin/rails responsible_subjects:activate_basic \\
-        BOUNDARY_ID=1273 \\
         NAME="Nižná" \\
         DISTRICT="Žilinský kraj" \\
         USERS="podatelna@nizna.sk, starosta@nizna.sk, jan.novak@nizna.sk" \\
@@ -100,18 +101,16 @@ namespace :responsible_subjects do
         DRY_RUN=1
 
     Arguments:
-      BOUNDARY_ID             id of the municipality boundary (not a district), see /admin/municipality_boundaries,
-                              defaults to the existing municipality's own
       NAME                    name of the municipality and its responsible subject, e.g. Nižná
       DISTRICT                name of the district (kraj) of the municipality, e.g. Žilinský kraj, required, the
-                              existing municipality is looked up by NAME in it, case-insensitive
+                              municipality is looked up by NAME in it, case-insensitive
       USERS                   emails of people who log in to the portal on behalf of the responsible subject,
                               comma separated, the first one is the responsible subject's email and is notified
                               about the municipality's tickets, the others reply to issues
       TRIAGE_ZAMMAD_AGENT_EMAIL  email of the Triage Zammad agent (volunteer) who reviews, accepts and rejects
                                  incoming issues from the municipality
       DRY_RUN=1               only validate and list the changes, change nothing
-      YES=1                   do not ask to confirm reusing an existing municipality
+      YES=1                   do not ask to confirm activating the municipality
       IMPORTED=1              the existing municipality's issues created since 2020-01-01 that are not in Triage are
                               imported into Triage (import_mode), required when it has any
 
@@ -125,9 +124,8 @@ namespace :responsible_subjects do
                                      TRIAGE_ZAMMAD_ADMIN_API_TOKEN=... bin/rails responsible_subjects:activate_basic ...
 
     First validates everything and stops without changing anything when:
-      - the boundary does not exist, is a district or already belongs to another municipality,
-      - several municipalities named NAME are in DISTRICT, the municipality is active or has city parts with their
-        own responsible subjects (Bratislava, Košice),
+      - no municipality named NAME is in DISTRICT (create it in /admin/municipalities/new), several are, the
+        municipality is active or has city parts with their own responsible subjects (Bratislava, Košice),
       - the existing municipality has several responsible subjects of type Mesto, or one that is active, has a Triage
         user or is named differently than NAME (Triage finds the organization by the responsible subject's name and
         the group and the trigger by the municipality's), another responsible subject, of any type, is named NAME.
@@ -146,13 +144,15 @@ namespace :responsible_subjects do
     a new record), those to change by hand in Triage (⚠ by hand) and a link to the record in the portal or Triage of
     the environment. It ends with the problems that stop the activation and what to change by hand in Triage after it.
 
-    The boundary names any other municipality whose location lies in it. When the municipality exists, it shows the
-    municipality and its responsible subject with their issues that are not in Triage by their original state
-    (archived_state of an archived one), and asks to confirm reusing them. Those created since 2020-01-01 have to be
+    It lists the boundaries mapped to the municipality and names any other municipality whose location lies in one.
+    A municipality without a boundary is activated too, with a warning: no issue can be reported in it until its
+    boundary is mapped in /admin/municipality_boundaries. It shows the municipality and its responsible subject with
+    their issues that are not in Triage by their original state (archived_state of an archived one), and asks to
+    confirm activating them. Those created since 2020-01-01 have to be
     imported into Triage (import_mode) first, this task doesn't and stops until IMPORTED=1 says they are: restrict
     public access to Triage and the Backoffices first. Older ones stay only in the portal. Those in another state
-    than Archivovaný are public and open to comments and changes once the municipality is active. When a municipality
-    named NAME exists only in another district, it shows it and asks to confirm creating a new one in DISTRICT.
+    than Archivovaný are public and open to comments and changes once the municipality is active. Municipalities named
+    NAME in other districts are listed and left as they are.
 
     A group, 700 trigger or organization NAME that an earlier activation left in Triage is reused (Triage can't
     delete groups and organizations) and set as the task would create it: the checklist shows what is there now and
@@ -164,8 +164,8 @@ namespace :responsible_subjects do
     there and deletes it, or deactivates it when Triage refuses to delete it.
 
     Then creates:
-      Portal  municipality NAME in DISTRICT at the boundary (inactive), responsible subject NAME of type Mesto with the
-              first of USERS as its email (inactive), or reuses the existing ones
+      Portal  responsible subject NAME of type Mesto of the municipality with the first of USERS as its email
+              (inactive), or reuses the existing one
       Triage  the responsible subject's user with role Zodpovedný Subjekt (its external_id),
               group NAME for the agent, sending from podnety@triaz.odkazprestarostu.sk and accessible to the
               Portal Tech Account role, the agent gets full access to it,
@@ -185,14 +185,13 @@ namespace :responsible_subjects do
 
   desc "Activate a BASIC municipality in the portal and Triage, run without arguments for help"
   task activate_basic: :environment do
-    required = %w[BOUNDARY_ID NAME DISTRICT USERS TRIAGE_ZAMMAD_AGENT_EMAIL]
+    required = %w[NAME DISTRICT USERS TRIAGE_ZAMMAD_AGENT_EMAIL]
     if ENV["HELP"].present? || required.all? { ENV[_1].blank? }
       puts ACTIVATE_BASIC_HELP
       next
     end
 
     activation = ResponsibleSubjects::BasicActivation.new(
-      boundary_id: ENV["BOUNDARY_ID"],
       name: ENV["NAME"],
       district_name: ENV["DISTRICT"],
       user_emails: ENV["USERS"],
@@ -225,7 +224,6 @@ namespace :responsible_subjects do
 
     Usage:
       bin/rails responsible_subjects:activate_pro \\
-        BOUNDARY_ID=1273 \\
         NAME="Nižná" \\
         DISTRICT="Žilinský kraj" \\
         TRIAGE_ZAMMAD_AGENT_EMAIL=jozef.mak@odkazprestarostu.sk \\
@@ -233,7 +231,7 @@ namespace :responsible_subjects do
         DRY_RUN=1
 
     Arguments:
-      BOUNDARY_ID, NAME, DISTRICT, TRIAGE_ZAMMAD_AGENT_EMAIL, DRY_RUN, YES and IMPORTED as in
+      NAME, DISTRICT, TRIAGE_ZAMMAD_AGENT_EMAIL, DRY_RUN, YES and IMPORTED as in
       responsible_subjects:activate_basic
     #{BACKOFFICE_ARGUMENTS_HELP.gsub(/^/, "  ").rstrip}
 
@@ -242,12 +240,12 @@ namespace :responsible_subjects do
 
     First validates everything and stops without changing anything when:
       - anything responsible_subjects:activate_basic checks about the municipality, Triage and the agent is wrong,
-        an existing municipality is reused and confirmed as there,
+        the municipality is confirmed as there,
       - a Connector::Tenant named NAME exists, a URL is not http(s).
 
     Then creates:
-      Portal  municipality NAME and responsible subject NAME, as responsible_subjects:activate_basic, without an email,
-              or reuses the existing ones
+      Portal  responsible subject NAME, as responsible_subjects:activate_basic, without an email, or reuses the
+              existing one
       Triage  the responsible subject's user, group NAME for the agent and the 700 trigger, as
               responsible_subjects:activate_basic. No organization and no users, the municipality works its tickets
               in the Backoffice
@@ -262,14 +260,13 @@ namespace :responsible_subjects do
 
   desc "Activate a PRO municipality with its own Backoffice, run without arguments for help"
   task activate_pro: :environment do
-    required = %w[BOUNDARY_ID NAME DISTRICT TRIAGE_ZAMMAD_AGENT_EMAIL BACKOFFICE_URL]
+    required = %w[NAME DISTRICT TRIAGE_ZAMMAD_AGENT_EMAIL BACKOFFICE_URL]
     if ENV["HELP"].present? || required.all? { ENV[_1].blank? }
       puts ACTIVATE_PRO_HELP
       next
     end
 
     activation = ResponsibleSubjects::ProActivation.new(
-      boundary_id: ENV["BOUNDARY_ID"],
       name: ENV["NAME"],
       district_name: ENV["DISTRICT"],
       triage_agent_email: ENV["TRIAGE_ZAMMAD_AGENT_EMAIL"],

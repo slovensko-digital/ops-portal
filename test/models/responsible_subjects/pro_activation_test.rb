@@ -9,17 +9,17 @@ class ResponsibleSubjects::ProActivationTest < ActiveSupport::TestCase
   setup do
     @client = ZammadApiClient.new(url: ENV.fetch("TRIAGE_ZAMMAD_URL"), http_token: "token")
     stub_triage
+    # as created in /admin/municipalities/new, its boundary mapped in /admin/municipality_boundaries
+    @municipality = Municipality.create!(name: "Nižná", district: districts(:za_kraj), latitude: 48.5, longitude: 17.5, active: false)
+    municipality_boundaries(:unmatched_municipality).update!(municipality: @municipality)
   end
 
-  test "call creates the municipality, the responsible subject, their Triage setup without an organization and the Backoffice connection" do
+  test "call creates the responsible subject of a municipality created in the admin, their Triage setup without an organization and the Backoffice connection" do
     stub_creation
 
     tenant = build_activation.call
 
-    municipality = Municipality.find_by!(name: "Nižná")
-    assert_predicate municipality, :active?
-    assert_equal districts(:za_kraj), municipality.district
-    assert_equal municipality, municipality_boundaries(:unmatched_municipality).reload.municipality
+    assert_predicate @municipality.reload, :active?
 
     responsible_subject = ResponsibleSubject.find_by!(subject_name: "Nižná")
     assert_predicate responsible_subject, :active?
@@ -49,8 +49,7 @@ class ResponsibleSubjects::ProActivationTest < ActiveSupport::TestCase
   end
 
   test "call reuses the existing inactive municipality and responsible subject as PRO" do
-    municipality = Municipality.create!(name: "Nižná", district: districts(:za_kraj), latitude: 48.5, longitude: 17.5, active: false)
-    municipality_boundaries(:unmatched_municipality).update!(municipality: municipality)
+    municipality = @municipality
     existing = ResponsibleSubject.create!(
       subject_name: "Nižná", email: "nizna@not-existing-domain.com", municipality: municipality,
       responsible_subjects_type: responsible_subjects_types(:city), pro: false, active: false
@@ -58,7 +57,7 @@ class ResponsibleSubjects::ProActivationTest < ActiveSupport::TestCase
     stub_creation
 
     assert_no_difference -> { ResponsibleSubject.count } do
-      build_activation(boundary_id: nil).call
+      build_activation.call
     end
 
     assert_predicate municipality.reload, :active?
@@ -131,7 +130,6 @@ class ResponsibleSubjects::ProActivationTest < ActiveSupport::TestCase
 
   def build_activation(**overrides)
     ResponsibleSubjects::ProActivation.new(
-      boundary_id: municipality_boundaries(:unmatched_municipality).id,
       name: "Nižná",
       district_name: "žilinský kraj",
       triage_agent_email: "agent@example.org",

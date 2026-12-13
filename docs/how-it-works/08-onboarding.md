@@ -4,10 +4,15 @@
 
 ```
 bin/rails responsible_subjects:activate_basic \
-  BOUNDARY_ID=… NAME="Rajec" DISTRICT="Žilinský" \
+  NAME="Rajec" DISTRICT="Žilinský" \
   USERS="podatelna@rajec.sk,jan.novak@rajec.sk" \
   TRIAGE_ZAMMAD_AGENT_EMAIL=volunteer@… [DRY_RUN=1] [YES=1] [IMPORTED=1]
 ```
+
+The municipality has to exist: an archived one on production, or one created
+in `/admin/municipalities/new` (inactive, with its name, kraj and aliases),
+with its boundary mapped in `/admin/municipality_boundaries`. The task doesn't
+create municipalities nor change their boundaries.
 
 Needs `TRIAGE_ZAMMAD_ADMIN_API_TOKEN`. Code:
 `lib/tasks/responsible_subjects.rake`,
@@ -20,10 +25,9 @@ flowchart TD
   P[print checklist: verdict, every record by kind,<br/>its changes old → new, links,<br/>problems and changes by hand] --> V{all checks,<br/>nothing written}
   V -->|problems| X[abort]
   V -->|DRY_RUN| S[stop]
-  V -->|existing municipality| Q{confirm y/N<br/>or YES=1}
+  V --> Q{confirm y/N<br/>or YES=1}
   Q -->|no| S
-  Q --> A
-  V -->|new municipality| A[Portal tx: Municipality NAME inactive + boundary,<br/>RS subject_name NAME, pro false, inactive,<br/>or the existing ones]
+  Q --> A[Portal tx: the municipality NAME,<br/>RS subject_name NAME, pro false, inactive,<br/>or the existing one]
   A --> B[Triage: RS user ops-rs-id, role Zodpovedný Subjekt]
   B --> C[Triage: group NAME, email podnety@triaz…,<br/>group added to Portal Tech Account,<br/>or the existing one set like a new one]
   C --> D[Triage: organization NAME,<br/>or the existing one set like a new one]
@@ -35,6 +39,9 @@ flowchart TD
 
 What it refuses, and why:
 
+- **A municipality that doesn't exist in DISTRICT**: create it in
+  `/admin/municipalities/new` first. The error names those of the same name in
+  other kraje.
 - **An active municipality**, one whose city parts have their own RS
   (Bratislava, Košice), and several municipalities named NAME in DISTRICT
   (names repeat across Slovakia, DISTRICT tells them apart, see below).
@@ -87,18 +94,28 @@ an existing one and deletes it, like `upgrade_to_pro`
 ### Existing municipality
 
 The municipality named NAME in DISTRICT (case-insensitive, `nižná` finds
-Nižná, the task then asks for its exact name, which Triage gets) is reused
-when it exists and is not active. On production these are the archived ones, there are no inactive
-ones that are not archived. Locally the dev seeds leave Banská Bystrica,
+Nižná, the task then asks for its exact name, which Triage gets) is activated
+when it is not active. On production these are the archived ones and those
+created in `/admin/municipalities/new`. Locally the dev seeds leave Banská Bystrica,
 Trenčín (both with city parts), Trnava, Nitra, Malacky and Pezinok inactive with their RS, Nižná in Žilinský kraj
 inactive without an RS (like a municipality created in `/admin/municipalities/new`), and archive Zázrivá,
 Svätý Jur, Liptovská Teplička, Jarok, Nižná (Trnavský kraj) and Žilina (with its city parts) like production does, with old
 issues not in Triage, one case each (`db/seeds/archived_municipalities.rb`). Its RS of type
 `Mesto` (of the municipality as a whole, not of a city part) is reused too, or
 created when it has none. Its RS of other types (`Iný subjekt`, e.g. the city
-police) are listed in the plan and left as they are. `DISTRICT` is required, `BOUNDARY_ID` defaults to the municipality's
-own. Step A links the boundary, sets the RS email to the first of USERS and
-`pro` false; step H also sets `archived` false. The rest is the same.
+police) are listed in the plan and left as they are. `DISTRICT` is required.
+Step A sets the RS email to the first of USERS and `pro` false; step H also
+sets `archived` false.
+
+### Boundaries
+
+The checklist lists the municipality boundaries mapped to the municipality in
+`/admin/municipality_boundaries`, each with its link, and names any other
+municipality whose location lies in one (⚠, the boundary may be theirs). A
+municipality may have several. One without a boundary is activated too, with a
+warning (⚠) and a question to confirm: `Municipality.find_by_coordinates`
+finds no municipality there, so no issue can be reported in it until its
+boundary is mapped.
 
 ### Municipality with city parts
 
@@ -202,11 +219,9 @@ Elasticsearch understands, without it the list is empty (the local Triage).
 The municipality and the RS have no admin page in the portal, the issues to
 import and those that become public link to their pages (the first 20).
 
-The boundary names any other municipality whose location lies in it, the
-boundary may be theirs. Without DISTRICT it lists every municipality named NAME
-to pick it from. When an existing municipality is reused the task asks to
-confirm that it's the one to activate, `YES=1` skips the question, `DRY_RUN=1`
-only prints.
+Without DISTRICT it lists every municipality named NAME to pick it from. The
+task asks to confirm that the municipality is the one to activate, `YES=1`
+skips the question, `DRY_RUN=1` only prints.
 
 It also counts the issues of the municipality and its RS that are not in
 Triage (no `triage_external_id` and no `resolution_external_id`) by their
@@ -225,9 +240,9 @@ open to comments and changes, and `SyncIssueToTriageJob` would create their
 tickets outside import mode on their next sync, the checklist lists them as
 `in another state than Archivovaný`.
 
-When a municipality named NAME exists only in another DISTRICT (a mistyped
-kraj, or another municipality of the same name), the plan lists it and the
-task asks to confirm creating a new one.
+Municipalities named NAME in other kraje are listed and left as they are. When
+one exists only in another DISTRICT (a mistyped kraj, or another municipality
+of the same name), the task refuses it, see above.
 
 `bin/activate-seeded-municipalities` runs it with `YES=1` for every seeded
 inactive municipality, see "Seeded data" in the README. The seeded issues are
@@ -236,7 +251,7 @@ not sent to Triage.
 What it doesn't handle:
 
 - **No rollback for Triage.** If step C–G fails, the portal still has the
-  inactive municipality, and Triage has a partial setup. A re-run fails
+  inactive municipality and RS, and Triage has a partial setup. A re-run fails
   validation on the already-created group or organization. The cleanup is
   manual.
 - City parts with their own RS (Bratislava, Košice), see
@@ -248,20 +263,20 @@ What it doesn't handle:
 
 ```
 bin/rails responsible_subjects:activate_pro \
-  BOUNDARY_ID=… NAME="Stupava" DISTRICT="Bratislavský" \
+  NAME="Stupava" DISTRICT="Bratislavský" \
   TRIAGE_ZAMMAD_AGENT_EMAIL=volunteer@… \
   BACKOFFICE_URL=https://stupava.odkazprestarostu.sk/ [DRY_RUN=1]
 ```
 
-Like `activate_basic`, with the same checks on the boundary, the district, the
-agent, the existing municipality and its RS, the same reuse of an existing
-group and trigger with the fixes to do by hand in Triage, and the same
-confirmation of an existing municipality. It also refuses a `Connector::Tenant` named NAME,
+Like `activate_basic`, with the same checks on the district, the agent, the
+municipality, its boundaries and its RS, the same reuse of an existing group
+and trigger with the fixes to do by hand in Triage, and the same confirmation
+of the municipality. It also refuses a `Connector::Tenant` named NAME,
 and points an active BASIC RS to `upgrade_to_pro`. Code:
 `app/models/responsible_subjects/pro_activation.rb`, tested in
 `test/models/responsible_subjects/pro_activation_test.rb`.
 
-1. Portal: municipality NAME and RS NAME as `activate_basic` does, with
+1. Portal: RS NAME of the municipality as `activate_basic` does, with
    `pro` true and no email (step A above).
 2. Triage: RS user, group NAME for the volunteer and the 700 trigger
    (steps B, C, E and F above). No organization and no users, the
