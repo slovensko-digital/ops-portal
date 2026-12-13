@@ -28,7 +28,7 @@ class Admin::AiPromptsController < ApplicationController
     @prompt.publish!(by: (current_user if current_user.is_a?(User)), published_version_id: params.require(:published_version_id).to_i,
                      draft_lock_version: params.require(:lock_version).to_i, note: params[:note])
 
-    redirect_to admin_ai_prompt_path(@prompt), notice: "Koncept je publikovaný, produkcia ho posiela od teraz."
+    redirect_to admin_ai_prompt_path(@prompt), notice: "Koncept je publikovaný a začal sa využívať v produkcii."
   rescue Ai::Prompt::LiveVersionChanged
     # the draft stays as it is, the page shows it against the new published version
     redirect_to admin_ai_prompt_path(@prompt), alert: "Koncept nie je publikovaný: medzitým niekto publikoval inú verziu. " \

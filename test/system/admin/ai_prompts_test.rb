@@ -374,7 +374,7 @@ class Admin::AiPromptsTest < ApplicationSystemTestCase
       click_on "Publikovať"
     end
 
-    assert_text "Koncept je publikovaný, produkcia ho posiela od teraz."
+    assert_text "Koncept je publikovaný a začal sa využívať v produkcii."
     assert_field "Úvod", with: "edited checks prompt\n\n---"
     assert_check "Zlé parkovanie", "back"
     assert_no_text "Nepublikované zmeny"
