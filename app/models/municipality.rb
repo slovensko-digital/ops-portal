@@ -56,6 +56,16 @@ class Municipality < ApplicationRecord
     end
   end
 
+  # A municipality created in the admin (Admin::MunicipalitiesController#create) needs a name unique in its kraj: the
+  # activation (ResponsibleSubjects::MunicipalitySetup) finds it by them. Its aliases are the legacy URL slugs
+  # (Legacy::RedirectsController), which find the municipality by one of them, so no other municipality may have one.
+  # Its location finds the municipalities whose boundary the activation pairs (ResponsibleSubjects::MunicipalitySetup).
+  validates :name, :district, :latitude, :longitude, presence: true, on: :admin
+  validate :name_unique_in_district, :aliases_unique, on: :admin
+
+  normalizes :name, with: ->(name) { name.strip }
+  normalizes :aliases, with: ->(aliases) { aliases.map { it.to_s.strip }.compact_blank.uniq }
+
   enum :municipality_type, huge: 2, other: 1
   enum :category, regional_capital: 1, town: 2, village: 3 # TODO Pomenovanie ciselnych hodnot iba podla nasho usudku
 
@@ -65,6 +75,15 @@ class Municipality < ApplicationRecord
     else
       archived? ? "archived" : "inactive"
     end
+  end
+
+  # "nizna, nizna-tvrdosin" in the admin form
+  def aliases_text
+    aliases.join(", ")
+  end
+
+  def aliases_text=(text)
+    self.aliases = text.to_s.split(",")
   end
 
   def whitelisted_street?(name)
@@ -100,5 +119,20 @@ class Municipality < ApplicationRecord
     end
 
     [ nil, nil ]
+  end
+
+  private
+
+  def name_unique_in_district
+    return if name.blank? || district.nil?
+
+    if Municipality.where(district: district).where.not(id: id).where("lower(name) = lower(?)", name).exists?
+      errors.add(:name, :taken)
+    end
+  end
+
+  def aliases_unique
+    taken = Municipality.where.not(id: id).where("aliases && ARRAY[?]::varchar[]", aliases).pluck(:aliases).flatten & aliases
+    errors.add(:aliases_text, :aliases_taken, aliases: taken.join(", ")) if taken.any?
   end
 end

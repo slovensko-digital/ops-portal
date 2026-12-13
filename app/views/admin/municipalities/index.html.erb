@@ -21,6 +21,10 @@
       </label>
     <% end %>
     <%= button_to "Zrušiť filter", admin_municipalities_path, method: :get %>
+    <%= link_to new_admin_municipality_path, class: "admin-toolbar-action admin-button" do %>
+      <%= lucide_icon("plus", size: 16) %>
+      Pridať obec
+    <% end %>
   </div>
 
   <%= turbo_frame_tag "municipalities", data: { turbo_action: "advance" } do %>

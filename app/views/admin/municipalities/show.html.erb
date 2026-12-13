@@ -1,33 +1,56 @@
 <% content_for(:title, @municipality.name) %>
+<% content_for(:head) { stylesheet_link_tag "leaflet" } %><%# not tracked: Turbo would reload the next admin page, which lacks it, and lose its flash %>
 
 <main class="admin-page">
   <p><%= link_to "‹ Obce", admin_municipalities_path %></p>
 
-  <h1><%= @municipality.name %></h1>
+  <div class="admin-heading">
+    <h1><%= @municipality.name %></h1>
+    <%= link_to edit_admin_municipality_path(@municipality), class: "admin-button" do %>
+      <%= lucide_icon("pencil", size: 16) %>
+      Upraviť
+    <% end %>
+  </div>
 
-  <h2>Obec</h2>
-  <dl>
-    <dt>ID</dt><dd><%= @municipality.id %></dd>
-    <dt>Stav</dt><dd><%= admin_municipality_state(@municipality) %></dd>
-    <dt>Aktívna</dt><dd><%= admin_yes_no(@municipality.active?) %></dd>
-    <dt>Archivovaná</dt><dd><%= admin_yes_no(@municipality.archived?) %></dd>
-    <dt>Na starom portáli</dt><dd><%= admin_yes_no(@municipality.active_on_old_portal?) %></dd>
-    <dt>Kraj</dt><dd><%= @municipality.district&.name || "–" %></dd>
-    <dt>Aliasy</dt><dd><%= admin_list(@municipality.aliases) %></dd>
-    <dt>Počet obyvateľov</dt><dd><%= @municipality.population || "–" %></dd>
-    <dt>Podnety</dt><dd><%= @municipality.issues.count %></dd>
-    <dt>Hranica</dt>
-    <dd>
-      <% if @municipality.municipality_boundaries.exists? %>
-        <%= link_to "na mape", admin_municipality_boundaries_path(municipality_ids: [ @municipality.id ]) %>
+  <div class="admin-columns">
+    <section>
+      <h2>Obec</h2>
+      <dl>
+        <dt>ID</dt><dd><%= @municipality.id %></dd>
+        <dt>Stav</dt><dd><%= admin_municipality_state(@municipality) %></dd>
+        <dt>Aktívna</dt><dd><%= admin_yes_no(@municipality.active?) %></dd>
+        <dt>Archivovaná</dt><dd><%= admin_yes_no(@municipality.archived?) %></dd>
+        <dt>Na starom portáli</dt><dd><%= admin_yes_no(@municipality.active_on_old_portal?) %></dd>
+        <dt>Kraj</dt><dd><%= @municipality.district&.name || "–" %></dd>
+        <dt>Poloha</dt><dd><%= admin_municipality_location(@municipality) %></dd>
+        <dt>Aliasy</dt><dd><%= admin_list(@municipality.aliases) %></dd>
+        <dt>Počet obyvateľov</dt><dd><%= @municipality.population || "–" %></dd>
+        <dt>Podnety</dt><dd><%= @municipality.issues.count %></dd>
+        <dt>Hranica</dt>
+        <dd>
+          <% if @municipality.municipality_boundaries.exists? %>
+            <%= link_to "na mape", admin_municipality_boundaries_path(municipality_ids: [ @municipality.id ]) %>
+          <% else %>
+            –
+          <% end %>
+        </dd>
+        <dt>Legacy ID</dt><dd><%= @municipality.legacy_id || "–" %></dd>
+        <dt>Vytvorená</dt><dd><%= admin_time(@municipality.created_at) %></dd>
+        <dt>Zmenená</dt><dd><%= admin_time(@municipality.updated_at) %></dd>
+      </dl>
+    </section>
+
+    <section>
+      <h2>Poloha</h2>
+      <% if @municipality.latitude && @municipality.longitude %>
+        <div class="admin-location-map" data-controller="municipality-point"
+             data-municipality-point-latitude-value="<%= @municipality.latitude %>"
+             data-municipality-point-longitude-value="<%= @municipality.longitude %>"></div>
       <% else %>
-        –
+        <p class="muted">Obec nemá polohu.</p>
       <% end %>
-    </dd>
-    <dt>Legacy ID</dt><dd><%= @municipality.legacy_id || "–" %></dd>
-    <dt>Vytvorená</dt><dd><%= admin_time(@municipality.created_at) %></dd>
-    <dt>Zmenená</dt><dd><%= admin_time(@municipality.updated_at) %></dd>
-  </dl>
+    </section>
+  </div>
 
   <h2>Zodpovedné subjekty</h2>
   <% if @municipality.responsible_subjects.any? %>

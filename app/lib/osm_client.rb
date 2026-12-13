@@ -52,6 +52,25 @@ module OsmClient
     )
   end
 
+  # Municipalities in Slovakia named like the query, each with its center (the admin centre of its boundary). Nominatim
+  # finds a village both as its boundary and as its place node, only the boundary is kept.
+  def search_municipalities(query, downloader: default_downloader)
+    return [] if query.blank?
+
+    response = downloader.get("/search", { q: query, format: :jsonv2, countrycodes: :sk, featureType: :settlement, limit: 10 })
+    raise Faraday::Error, "Nominatim search returned #{response.status}" unless response.success?
+
+    response.body.select { it["category"] == "boundary" }.map do |place|
+      south, north, west, east = place["boundingbox"].map(&:to_f)
+      {
+        name: place["display_name"],
+        latitude: place["lat"].to_f,
+        longitude: place["lon"].to_f,
+        bounds: [ [ south, west ], [ north, east ] ]
+      }
+    end
+  end
+
   def fetch_and_write_to_file(lat, lon, file_path, downloader: default_downloader)
     details = fetch_osm_details(lat, lon, downloader: downloader)
     File.write(file_path, JSON.pretty_generate(details))
