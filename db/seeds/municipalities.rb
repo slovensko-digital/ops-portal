@@ -5,7 +5,7 @@ DEV_SEED_MUNICIPALITIES = [
     districts: [
       { name: "Staré Mesto", latitude: 48.1440, longitude: 17.1090, streets: [ "Obchodná", "Michalská", "Panská", "Palisády", "Štúrova", "Hlavné námestie" ] },
       { name: "Ružinov", latitude: 48.1580, longitude: 17.1650, streets: [ "Bajkalská", "Trnavská cesta", "Ružinovská", "Tomášikova", "Prievozská" ] },
-      { name: "Vrakuňa", latitude: 48.1290, longitude: 17.2170, streets: [ "Hradská", "Kaštieľska", "Popradská" ] },
+      { name: "Vrakuňa", latitude: 48.1519, longitude: 17.2096, streets: [ "Hradská", "Kaštieľska", "Popradská" ] },
       { name: "Podunajské Biskupice", latitude: 48.1200, longitude: 17.2300, streets: [ "Biskupická", "Kazanská", "Uzbecká" ] },
       { name: "Nové Mesto", latitude: 48.1720, longitude: 17.1250, streets: [ "Račianska", "Vajnorská", "Pionierska", "Škultétyho", "Kukučínova" ] },
       { name: "Rača", latitude: 48.2110, longitude: 17.1510, streets: [ "Alstrova", "Detvianska", "Kadnárova" ] },
@@ -54,13 +54,18 @@ DEV_SEED_MUNICIPALITIES = [
   { name: "Malacky", region: "Bratislavský kraj", category: :town, municipality_type: :other,
     population: 18_210, latitude: 48.4361, longitude: 17.0217, streets: [ "Záhorácka", "Kollárova", "Pezinská" ] },
   { name: "Pezinok", region: "Bratislavský kraj", category: :town, municipality_type: :other,
-    population: 23_669, latitude: 48.2894, longitude: 17.2667, streets: [ "Holubyho", "Myslenická", "Moyzesova" ] }
+    population: 23_669, latitude: 48.2894, longitude: 17.2667, streets: [ "Holubyho", "Myslenická", "Moyzesova" ] },
+  # Nižná near Tvrdošín, the way a municipality created in the admin (/admin/municipalities/new) is: inactive, no
+  # responsible subject, no issues. The import maps its boundary by its location. The archived Nižná near Piešťany
+  # (db/seeds/archived_municipalities.rb) has the same name in Trnavský kraj, the activation tells them apart by DISTRICT.
+  { name: "Nižná", region: "Žilinský kraj", category: :village, municipality_type: :other,
+    population: 4_169, latitude: 49.3184, longitude: 19.5069, streets: [ "Hlavná", "Medvedzie" ], no_issues: true }
 ].freeze
 
 DEV_SEED_MUNICIPALITIES.each do |data|
-  municipality = Municipality.find_or_initialize_by(name: data[:name])
+  # by its kraj too, Nižná is in two
+  municipality = Municipality.find_or_initialize_by(name: data[:name], district: District.find_by!(name: data[:region]))
   municipality.assign_attributes(
-    district: District.find_by!(name: data[:region]),
     latitude: data[:latitude],
     longitude: data[:longitude],
     population: data[:population],
@@ -79,6 +84,9 @@ DEV_SEED_MUNICIPALITIES.each do |data|
   Array(data[:districts]).each do |district_data|
     district = MunicipalityDistrict.find_or_initialize_by(municipality: municipality, name: district_data[:name])
     district.assign_attributes(
+      # the district boundary import matches the city part's boundary by it
+      latitude: district_data[:latitude],
+      longitude: district_data[:longitude],
       active: true,
       archived: false,
       aliases: [ district_data[:name], district_data[:name].parameterize ]

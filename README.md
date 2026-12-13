@@ -426,7 +426,7 @@ After `bin/activate-seeded-municipalities`:
 
 | Municipality | Responsible subject | In Triage |
 |---|---|---|
-| Banská Bystrica, Trenčín, Nitra, Pezinok | BASIC, Banská Bystrica and Trenčín as a whole with their city parts | group and 700 trigger of the volunteer `dobrovolnik@example.org` (the trigger of Banská Bystrica and Trenčín also matches their city parts), organization with `podatelna@<municipality>.example.com` and `jan.novak@<municipality>.example.com` |
+| Banská Bystrica, Trenčín, Nitra, Pezinok, Nižná (Žilinský kraj) | BASIC, Banská Bystrica and Trenčín as a whole with their city parts | group and 700 trigger of the volunteer `dobrovolnik@example.org` (the trigger of Banská Bystrica and Trenčín also matches their city parts), organization with `podatelna@<municipality>.example.com` and `jan.novak@<municipality>.example.com` |
 | Malacky | PRO when its Backoffice runs, otherwise BASIC | group and 700 trigger, no organization when PRO |
 | Trnava | PRO with `--backoffices=malacky,trnava` (activated BASIC, then upgraded), otherwise BASIC | group and 700 trigger, no organization when PRO |
 | Bratislava and its city parts | BASIC, seeded active | nothing, `activate_basic` doesn't support city parts with their own responsible subjects yet |
@@ -434,11 +434,14 @@ After `bin/activate-seeded-municipalities`:
 
 The archived municipalities are the cases of activating an existing one (`db/seeds/archived_municipalities.rb`):
 Zázrivá is reused with its RS, Svätý Jur also has its city police, which is left as it is, Liptovská Teplička has no
-RS and gets one, Jarok's RS is named `Obec Jarok` and is refused until renamed, and `NAME=Nižná DISTRICT="Žilinský
-kraj"` with the Tvrdošín boundary asks to confirm creating a new Nižná next to the archived one. Žilina is activated
-as a whole with its archived city parts, its 700 trigger matches each of them. A database seeded
+RS and gets one, Jarok's RS is named `Obec Jarok` and is refused until renamed, and Nižná (Trnavský kraj) shares its name
+with the Nižná in Žilinský kraj that `bin/activate-seeded-municipalities` activates, `DISTRICT` tells them apart. The
+one in Žilinský kraj is seeded the way a municipality created in `/admin/municipalities/new` is: inactive, without a
+responsible subject or issues, its boundary mapped by its location. Žilina is activated as a whole with its archived city parts, its 700 trigger matches each of them. A database seeded
 before they were added gets them by `bin/rails runner 'load "db/seeds/archived_municipalities.rb"'` and
-`bin/rails municipality_boundaries:match_municipalities_by_location`.
+`bin/rails municipality_boundaries:match_municipalities_by_location`. The city parts and Nižná in Žilinský kraj come
+by `bin/rails runner 'load "db/seeds/municipalities.rb"'`, then `bin/rails municipality_boundaries:import_all` maps
+their boundaries by their location.
 
 New issues in an activated municipality go to the volunteer's group in Triage. The seeded issues stay only in the
 portal, the seeds don't send them to Triage.

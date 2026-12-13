@@ -77,12 +77,12 @@ class MunicipalityBoundary < ApplicationRecord
     end
   end
 
-  # The municipality boundary at a municipality's location, an unmatched one first, which the admin likely maps to it.
-  def self.municipality_boundary_at(latitude, longitude)
+  # The boundary of the kind at the location of a municipality ("municipality") or a city part ("district"), an
+  # unmatched one first, which the admin likely maps to it.
+  def self.boundary_at(kind, latitude, longitude)
     return if latitude.nil? || longitude.nil?
 
-    where(boundary_kind: "municipality").containing_point(latitude, longitude)
-      .order(Arel.sql("municipality_boundaries.municipality_id IS NOT NULL"), :id).first
+    where(boundary_kind: kind).containing_point(latitude, longitude).order(Arel.sql(MATCHED_SQL), :id).first
   end
 
   def matched?

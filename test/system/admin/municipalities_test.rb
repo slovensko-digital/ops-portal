@@ -181,6 +181,27 @@ class Admin::MunicipalitiesTest < ApplicationSystemTestCase
     assert_not vinodol.active?
   end
 
+  test "admin opens a municipality's boundary on the map" do
+    login_as(@admin)
+
+    visit admin_municipality_path(municipalities(:bratislava))
+    click_link "na mape"
+
+    # selected, as when clicked on the map
+    assert_selector "path.boundary-#{municipality_boundaries(:bratislava).id}.selected-boundary"
+    within("aside") { assert_selector "h2", text: "Bratislava" }
+  end
+
+  test "a municipality with only its city parts' boundaries is mapped on the map" do
+    municipality_boundaries(:bratislava).destroy!
+    login_as(@admin)
+
+    visit admin_municipality_path(municipalities(:bratislava))
+
+    assert_link "Spárovať na mape"
+    assert_no_link "na mape", exact: true
+  end
+
   test "admin opens the boundary at the location of a municipality without a boundary to map it" do
     vinodol = municipalities(:Vinodol)
     boundary = municipality_boundaries(:unmatched_municipality)

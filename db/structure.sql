@@ -1452,7 +1452,9 @@ CREATE TABLE public.municipality_districts (
     legacy_id integer,
     aliases character varying[] DEFAULT '{}'::character varying[] NOT NULL,
     archived boolean DEFAULT false NOT NULL,
-    active boolean DEFAULT false NOT NULL
+    active boolean DEFAULT false NOT NULL,
+    latitude double precision,
+    longitude double precision
 );
 
 
@@ -4514,6 +4516,7 @@ ALTER TABLE ONLY public.cms_categories
 SET search_path TO "$user", public;
 
 INSERT INTO "schema_migrations" (version) VALUES
+('20261213171330'),
 ('20261213100000'),
 ('20261116100000'),
 ('20261109100000'),

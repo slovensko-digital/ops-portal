@@ -43,16 +43,28 @@ class MunicipalityBoundaryTest < ActiveSupport::TestCase
     unmatched = municipality_boundaries(:unmatched_municipality)
     matched = MunicipalityBoundary.create!(boundary_kind: "municipality", municipality: municipalities(:trencin), boundary: unmatched.boundary)
 
-    assert_equal unmatched, MunicipalityBoundary.municipality_boundary_at(48.5, 17.5)
+    assert_equal unmatched, MunicipalityBoundary.boundary_at("municipality", 48.5, 17.5)
     unmatched.destroy!
-    assert_equal matched, MunicipalityBoundary.municipality_boundary_at(48.5, 17.5)
+    assert_equal matched, MunicipalityBoundary.boundary_at("municipality", 48.5, 17.5)
   end
 
   test "the municipality boundary at a location skips city parts' boundaries and is nil outside of them" do
     # inside the unmatched Bratislava district boundary, which lies inside Bratislava
-    assert_equal municipality_boundaries(:bratislava), MunicipalityBoundary.municipality_boundary_at(48.08, 17.15)
-    assert_nil MunicipalityBoundary.municipality_boundary_at(49.5, 21.5)
-    assert_nil MunicipalityBoundary.municipality_boundary_at(nil, 17.5)
+    assert_equal municipality_boundaries(:bratislava), MunicipalityBoundary.boundary_at("municipality", 48.08, 17.15)
+    assert_nil MunicipalityBoundary.boundary_at("municipality", 49.5, 21.5)
+    assert_nil MunicipalityBoundary.boundary_at("municipality", nil, 17.5)
+  end
+
+  test "the district boundary at a location is an unmatched one before a matched one, and skips municipality boundaries" do
+    unmatched = municipality_boundaries(:bratislava_unmatched_district)
+    matched = MunicipalityBoundary.create!(boundary_kind: "district", municipality: municipalities(:bratislava),
+                                           municipality_district: municipality_districts(:Vrakuňa), boundary: unmatched.boundary)
+
+    assert_equal unmatched, MunicipalityBoundary.boundary_at("district", 48.08, 17.15)
+    unmatched.destroy!
+    assert_equal matched, MunicipalityBoundary.boundary_at("district", 48.08, 17.15)
+    # inside Bratislava only
+    assert_nil MunicipalityBoundary.boundary_at("district", 48.2, 17.1)
   end
 
   test "a district boundary maps to a city part and to its municipality" do

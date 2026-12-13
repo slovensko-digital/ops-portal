@@ -1,4 +1,5 @@
 <% content_for(:title, @municipality_district.name) %>
+<% content_for(:head) { stylesheet_link_tag "leaflet" } %><%# not tracked: Turbo would reload the next admin page, which lacks it, and lose its flash %>
 
 <main class="admin-page">
   <nav class="breadcrumbs" aria-label="Omrvinky">
@@ -8,19 +9,37 @@
 
   <h1><%= @municipality_district.name %></h1>
 
-  <h2>Mestská časť</h2>
-  <dl>
-    <dt>ID</dt><dd><%= @municipality_district.id %></dd>
-    <dt>Obec</dt><dd><%= link_to @municipality.name, admin_municipality_path(@municipality) %> <%= admin_municipality_state(@municipality) %></dd>
-    <dt>Stav</dt><dd><%= admin_municipality_state(@municipality_district) %></dd>
-    <dt>Aktívna</dt><dd><%= admin_yes_no(@municipality_district.active?) %></dd>
-    <dt>Archivovaná</dt><dd><%= admin_yes_no(@municipality_district.archived?) %></dd>
-    <dt>Aliasy</dt><dd><%= admin_list(@municipality_district.aliases) %></dd>
-    <dt>Podnety</dt><dd><%= @municipality_district.issues.count %></dd>
-    <dt>Legacy ID</dt><dd><%= @municipality_district.legacy_id || "–" %></dd>
-    <dt>Vytvorená</dt><dd><%= admin_time(@municipality_district.created_at) %></dd>
-    <dt>Zmenená</dt><dd><%= admin_time(@municipality_district.updated_at) %></dd>
-  </dl>
+  <div class="admin-columns">
+    <section>
+      <h2>Mestská časť</h2>
+      <dl>
+        <dt>ID</dt><dd><%= @municipality_district.id %></dd>
+        <dt>Obec</dt><dd><%= link_to @municipality.name, admin_municipality_path(@municipality) %> <%= admin_municipality_state(@municipality) %></dd>
+        <dt>Stav</dt><dd><%= admin_municipality_state(@municipality_district) %></dd>
+        <dt>Aktívna</dt><dd><%= admin_yes_no(@municipality_district.active?) %></dd>
+        <dt>Archivovaná</dt><dd><%= admin_yes_no(@municipality_district.archived?) %></dd>
+        <dt>Poloha</dt><dd><%= admin_municipality_location(@municipality_district) %></dd>
+        <dt>Aliasy</dt><dd><%= admin_list(@municipality_district.aliases) %></dd>
+        <dt>Podnety</dt><dd><%= @municipality_district.issues.count %></dd>
+        <dt>Hranica</dt>
+        <dd><%= render "admin/municipalities/boundary", boundary: @boundary, boundary_at_location: @boundary_at_location %></dd>
+        <dt>Legacy ID</dt><dd><%= @municipality_district.legacy_id || "–" %></dd>
+        <dt>Vytvorená</dt><dd><%= admin_time(@municipality_district.created_at) %></dd>
+        <dt>Zmenená</dt><dd><%= admin_time(@municipality_district.updated_at) %></dd>
+      </dl>
+    </section>
+
+    <section>
+      <h2>Poloha</h2>
+      <% if @municipality_district.latitude && @municipality_district.longitude %>
+        <div class="admin-location-map" data-controller="municipality-point"
+             data-municipality-point-latitude-value="<%= @municipality_district.latitude %>"
+             data-municipality-point-longitude-value="<%= @municipality_district.longitude %>"></div>
+      <% else %>
+        <p class="muted">Mestská časť nemá polohu.</p>
+      <% end %>
+    </section>
+  </div>
 
   <h2>Zodpovedné subjekty</h2>
   <% if @municipality_district.responsible_subjects.any? %>
