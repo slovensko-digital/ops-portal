@@ -525,12 +525,17 @@ class ZammadApiClient
 
   def add_user_to_group(user_identifier, group_name)
     user = @client.user.find(user_identifier)
-    user_groups = user.groups
+    # the gem gives the groups with symbol keys, the group as a string key next to its symbol would be a duplicate key
+    user_groups = user.groups.to_h.transform_keys(&:to_s)
     user_groups[group_name] = "full"
     user.groups = user_groups
 
     user.save
   end
+
+  # Zammad's answers to creating a user whose login or email is taken, also by a job that created the same user just
+  # before (the import runs several at once)
+  USER_TAKEN_ERRORS = [ "is already used for another user.", "This object already exists.", "Invalid user login generation" ].freeze
 
   def create_customer!(user)
     begin
@@ -543,7 +548,7 @@ class ZammadApiClient
       )
       zammad_user.id
     rescue RuntimeError => e
-      raise e unless e.message.include? "is already used for another user."
+      raise e unless USER_TAKEN_ERRORS.any? { |error| e.message.include?(error) }
 
       result = find_zammad_user("ops-user-#{user.id}")
       raise "Can't find nor create triage zammad user with login: ops-user-#{user.id}" unless result
@@ -571,7 +576,7 @@ class ZammadApiClient
       )
       zammad_user.id
     rescue RuntimeError => e
-      raise e unless e.message.include? "is already used for another user."
+      raise e unless USER_TAKEN_ERRORS.any? { |error| e.message.include?(error) }
 
       result = find_zammad_user(user.email)
       raise "Can't find nor create triage zammad user with email: #{user.email}" unless result
@@ -588,7 +593,7 @@ class ZammadApiClient
       )
       zammad_user.id
     rescue RuntimeError => e
-      raise e unless e.message.include? "is already used for another user."
+      raise e unless USER_TAKEN_ERRORS.any? { |error| e.message.include?(error) }
 
       result = find_zammad_user(responsible_subject.subject_name)
       raise "Can't create triage zammad user for responsible subject: #{responsible_subject.subject_name}" unless result

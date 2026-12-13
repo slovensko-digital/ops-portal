@@ -928,6 +928,15 @@ class ZammadApiClientTest < ActiveSupport::TestCase
       body: { "groups" => { "Incoming" => "full", "Dobrovoľníci::Bratislava" => "full" } }
   end
 
+  test "add_user_to_group on a user already in the group sends the group once" do
+    stub_zammad(:get, "users/3", fixture: "zammad/user_agent", overrides: { groups: { "Žilina" => [ "full" ] } })
+    stub_zammad(:put, "users/3", fixture: "zammad/user_agent")
+
+    @client.add_user_to_group(3, "Žilina")
+
+    assert_requested :put, zammad_url("users/3"), query: hash_including({}), body: { "groups" => { "Žilina" => "full" } }
+  end
+
   test "update_customer renames the portal user in Zammad" do
     user = users(:one)
     stub_zammad(:get, "users/search", body: [ zammad_fixture("zammad/user_portal", firstname: "Staré meno") ])
@@ -953,6 +962,25 @@ class ZammadApiClientTest < ActiveSupport::TestCase
     stub_zammad(:get, "users/search", body: [])
 
     assert_equal false, @client.update_customer(users(:one))
+  end
+
+  test "create_customer! returns the user another job created just before" do
+    user = users(:one)
+    [ "This object already exists.", "Invalid user login generation for login ops-user-#{user.id}!" ].each do |error|
+      stub_zammad(:post, "users", status: 422, body: { error: error })
+      stub_zammad(:get, "users/search", body: [ zammad_fixture("zammad/user_portal", id: 55) ])
+
+      assert_equal 55, @client.create_customer!(user)
+      assert_requested :get, zammad_url("users/search"), query: hash_including("query" => "ops-user-#{user.id}")
+      WebMock.reset!
+    end
+  end
+
+  test "create_agent! returns the agent another job created just before" do
+    stub_zammad(:post, "users", status: 422, body: { error: "This object already exists." })
+    stub_zammad(:get, "users/search", body: [ zammad_fixture("zammad/user_agent") ])
+
+    assert_equal 3, @client.create_agent!(users(:one))
   end
 
   test "create_agent! creates an agent" do
