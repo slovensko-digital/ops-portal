@@ -22,7 +22,7 @@ const DRAFT_POLL_INTERVAL = 10 * 1000
 // the version before it and restores it into the draft. Restoring, discarding the changes, naming a version and
 // publishing are forms: the draft is saved first, the page reloads.
 //
-// generatechecks has a checks view of the text too (prompt-checks), it edits the text in the box.
+// generatechecks has a checks view of the text too (ai-prompt-checks), it edits the text in the box.
 export default class extends Controller {
   static targets = [
     "prompt", "model", "summary", "outcome", "runAll", "saveState", "conflict", "conflictMessage",
@@ -34,7 +34,7 @@ export default class extends Controller {
     "confirmDialog", "confirmMessage", "count", "testCase", "testCaseDialog", "testCaseFrame", "testCaseTitle"
   ]
   // publishedContent and publishedVersionId: the live version. draft: the draft as the server has it
-  // (Admin::PromptDraftsHelper#prompt_draft_state), its content included at first.
+  // (Admin::AiPromptsHelper#ai_prompt_draft_state), its content included at first.
   static values = {
     publishedContent: String, publishedVersionId: Number, draft: Object, userId: Number, storageKey: String, draftUrl: String, setAsideUrl: String
   }
@@ -214,7 +214,7 @@ export default class extends Controller {
   }
 
   #renderVersion() {
-    this.compareButtonTargets.forEach(button => button.setAttribute("aria-pressed", button.dataset.promptPlaygroundWithParam === this.compare))
+    this.compareButtonTargets.forEach(button => button.setAttribute("aria-pressed", button.dataset.aiPromptPlaygroundWithParam === this.compare))
     if (!this.selected) return
 
     const { content, previous_content: previous } = this.selected

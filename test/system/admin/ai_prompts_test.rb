@@ -1,6 +1,6 @@
 require "application_system_test_case"
 
-class Admin::PromptPlaygroundTest < ApplicationSystemTestCase
+class Admin::AiPromptsTest < ApplicationSystemTestCase
   setup do
     @admin = users(:one)
     @original_admin_emails = ENV["ADMIN_EMAILS"]
@@ -933,7 +933,7 @@ class Admin::PromptPlaygroundTest < ApplicationSystemTestCase
   test "the playground is not available to users who are not admins" do
     login_as(users(:two))
 
-    visit admin_prompt_path("generatechecks")
+    visit admin_ai_prompt_path("generatechecks")
 
     assert_no_selector "h1", text: "Testovanie promptu"
   end
@@ -943,8 +943,8 @@ class Admin::PromptPlaygroundTest < ApplicationSystemTestCase
   # runs what the page does every 10 seconds
   def poll_draft
     execute_script <<~JS
-      const element = document.querySelector("[data-controller=prompt-playground]")
-      Stimulus.getControllerForElementAndIdentifier(element, "prompt-playground").poll()
+      const element = document.querySelector("[data-controller=ai-prompt-playground]")
+      Stimulus.getControllerForElementAndIdentifier(element, "ai-prompt-playground").poll()
     JS
   end
 
@@ -963,7 +963,7 @@ class Admin::PromptPlaygroundTest < ApplicationSystemTestCase
 
   # The model and the view are kept in localStorage, start every test without them
   def visit_playground(prompt_name = "generatechecks")
-    visit admin_prompt_path(prompt_name)
+    visit admin_ai_prompt_path(prompt_name)
     execute_script "localStorage.clear()"
     refresh
   end

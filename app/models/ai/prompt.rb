@@ -1,5 +1,5 @@
 # A system prompt sent to Gemini. Admins edit, test and publish prompts in the prompt playground
-# (/admin/prompt_playground). A prompt has:
+# (/admin/ai_prompts). A prompt has:
 # - a draft (Ai::PromptDraft): the working copy, one per prompt, shared by all admins and saved as they type,
 # - versions (Ai::PromptVersion): saved copies of the text, never changed: named by an admin, backups of the
 #   draft taken before it was overwritten, and the versions published,

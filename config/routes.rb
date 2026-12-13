@@ -190,18 +190,21 @@ Rails.application.routes.draw do
       resources :municipality_boundaries, only: [ :index, :show, :edit, :update ]
       resources :responsible_subjects, only: [ :index, :show ]
       resources :users, only: [ :index, :show ]
-      resources :prompts, path: "prompt_playground", param: :name, only: [ :index, :show ] do
+      # the prompt playground, see Ai::Prompt
+      resources :ai_prompts, param: :name, only: [ :index, :show ] do
         post :publish, on: :member
 
-        resource :draft, controller: "prompt_drafts", only: [ :show, :update ] do
-          post :set_aside
-          post :restore
-          post :discard
-        end
-        resources :versions, controller: "prompt_versions", only: [ :create, :show ]
-        resources :test_cases, controller: "prompt_test_cases", except: [ :index, :show ] do
-          post :run, on: :member
-          post :rename_expected, on: :collection
+        scope module: :ai_prompts do
+          resource :draft, only: [ :show, :update ] do
+            post :set_aside
+            post :restore
+            post :discard
+          end
+          resources :versions, only: [ :create, :show ]
+          resources :test_cases, except: [ :index, :show ] do
+            post :run, on: :member
+            post :rename_expected, on: :collection
+          end
         end
       end
     end

@@ -7,16 +7,16 @@ const HEADING = /^## Checks dictionary[ \t]*$/
 const SEPARATOR = /^---[ \t]*$/
 const ENABLED = /^Enabled:[ \t]*(true|false)[ \t]*$/
 
-// The checks view of the generatechecks prompt in the prompt playground (prompt-playground).
+// The checks view of the generatechecks prompt in the prompt playground (ai-prompt-playground).
 // The prompt text stays the only version: the view reads the intro (the text above
 // "## Checks dictionary") and the checks of the dictionary under it, and writes every edit
 // back into the text, as if typed. The text box is read-only for this prompt, the text is
-// edited here. prompt-views switches between the views.
+// edited here. ai-prompt-views switches between the views.
 //
-// The test cases expect checks by their title (expected-checks on each case, the outlets): the view marks
+// The test cases expect checks by their title (ai-prompt-expected-checks on each case, the outlets): the view marks
 // those the draft has no check for, shows next to each check how many cases expect it, offers to rename it
 // in them when its title changes, and warns about them before publishing. The test case form picks checks
-// from this view (expected-checks-picker, checks).
+// from this view (ai-prompt-expected-checks-picker, checks).
 //
 // A check can be disabled (the Aktívna box in its dialog unticked): it stays in the text with an "Enabled: false" line,
 // the portal leaves it out of the prompt it sends (Ai::GenerateChecks.without_disabled_checks), so the model never
@@ -24,14 +24,14 @@ const ENABLED = /^Enabled:[ \t]*(true|false)[ \t]*$/
 // written. The test cases expecting a disabled check are marked like those expecting a missing one.
 //
 // More Info links a check to a page of the CMS root category (pages, title and path). The dialog picks it
-// from any of them with a search (page-picker, the outlet) and opens it, to see it is the right one. The CMS may change the path of a page: a link it has no
+// from any of them with a search (ai-prompt-page-picker, the outlet) and opens it, to see it is the right one. The CMS may change the path of a page: a link it has no
 // page for is marked on the check and warned about above the page (missingPagesWarning, the id of the
 // warning, it is with the page's flash messages), the dialog keeps it until another is picked.
 //
 // Writing the text, a check keeps the lines it has in it unless it was edited, so the diff
 // shows just what changed, and the checks are separated by a --- line, added where missing.
 // Its fields are separated by a blank line, added where missing too: markdown would join the
-// lines of the fields into one paragraph (the markdown view, prompt-views). An Enabled line is
+// lines of the fields into one paragraph (the markdown view, ai-prompt-views). An Enabled line is
 // added under the title where missing.
 //
 // A check in the dictionary, as the model reads it:
@@ -52,7 +52,7 @@ export default class extends Controller {
     "pageLink", "pageMissing", "activeBox"
   ]
   static values = { renameExpectedUrl: String, pages: Array, missingPagesWarning: String }
-  static outlets = ["expected-checks", "page-picker"]
+  static outlets = ["ai-prompt-expected-checks", "ai-prompt-page-picker"]
 
   connect() {
     this.render()
@@ -84,11 +84,11 @@ export default class extends Controller {
     return parsed.error ? null : parsed.checks.map(({ title, action, disabled }) => ({ title, action, disabled }))
   }
 
-  expectedChecksOutletConnected() {
+  aiPromptExpectedChecksOutletConnected() {
     this.#renderExpected()
   }
 
-  expectedChecksOutletDisconnected() {
+  aiPromptExpectedChecksOutletDisconnected() {
     this.#renderExpected()
   }
 
@@ -202,7 +202,7 @@ export default class extends Controller {
   #renderExpected(parsed = this.#parse()) {
     const titles = parsed.error ? null : parsed.checks.map(check => check.title)
     const disabled = parsed.checks.filter(check => check.disabled).map(check => check.title)
-    for (const testCase of this.expectedChecksOutlets) testCase.mark(titles, disabled)
+    for (const testCase of this.aiPromptExpectedChecksOutlets) testCase.mark(titles, disabled)
 
     for (const item of this.listTarget.children) {
       const usage = item.querySelector("[data-check-usage]")
@@ -212,7 +212,7 @@ export default class extends Controller {
     }
 
     const failing = Map.groupBy(
-      this.expectedChecksOutlets.flatMap(testCase =>
+      this.aiPromptExpectedChecksOutlets.flatMap(testCase =>
         titles ? testCase.titlesValue.filter(title => !titles.includes(title) || disabled.includes(title)).map(title => ({ title, testCase })) : []),
       ({ title }) => title
     )
@@ -232,7 +232,7 @@ export default class extends Controller {
   }
 
   #casesExpecting(title) {
-    return title ? this.expectedChecksOutlets.filter(testCase => testCase.titlesValue.includes(title)) : []
+    return title ? this.aiPromptExpectedChecksOutlets.filter(testCase => testCase.titlesValue.includes(title)) : []
   }
 
   // Saved right away: the test cases have no draft. The renamed cases come back as turbo streams.
@@ -293,7 +293,7 @@ export default class extends Controller {
   #openDialog(title, check) {
     for (const field of FIELDS) this.formTarget.elements[field].value = check[field] ?? ""
     this.activeBoxTarget.checked = !check.disabled
-    this.pagePickerOutlet.load(check.more_info?.trim() ?? "")
+    this.aiPromptPagePickerOutlet.load(check.more_info?.trim() ?? "")
     this.pageChanged()
     this.editedTitle = check.title ?? null
     this.renameExpectedTarget.hidden = true

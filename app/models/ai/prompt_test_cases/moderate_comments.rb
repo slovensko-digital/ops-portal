@@ -18,6 +18,8 @@ module Ai
   module PromptTestCases
     class ModerateComments < Ai::PromptTestCase
       VERDICTS = { "ok" => "Komentár je v poriadku", "flagged" => "Komentár je nevhodný" }.freeze
+      # when a case passes, shown above the cases
+      RULE = "Test prejde, ak má každé očakávané kritérium skóre nad 0,5. Pri komentári v poriadku žiadne kritérium nesmie byť nad 0,5 a komentár sa nesmie skryť."
 
       store_accessor :input, :issue_title, :issue_description, :comment_text
 

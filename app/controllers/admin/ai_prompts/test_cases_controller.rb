@@ -1,5 +1,5 @@
-# Test cases of a prompt in the prompt playground, see Admin::PromptsController.
-class Admin::PromptTestCasesController < ApplicationController
+# Test cases of a prompt in the prompt playground, see Admin::AiPromptsController.
+class Admin::AiPrompts::TestCasesController < ApplicationController
   before_action :set_prompt
   before_action :set_test_case, only: [ :edit, :update, :destroy, :run ]
 
@@ -56,7 +56,7 @@ class Admin::PromptTestCasesController < ApplicationController
   private
 
   def set_prompt
-    @prompt = Ai::Prompt.find_by!(name: params[:prompt_name])
+    @prompt = Ai::Prompt.find_by!(name: params[:ai_prompt_name])
     raise ActiveRecord::RecordNotFound unless @prompt.testable?
   end
 

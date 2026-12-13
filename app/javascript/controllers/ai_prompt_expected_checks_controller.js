@@ -1,7 +1,7 @@
 import { Controller } from "@hotwired/stimulus"
 
 // The checks a generatechecks test case expects, on its card in the prompt playground. The checks view of the
-// prompt (prompt-checks, which has these as outlets) marks those its draft has no check for (renamed or removed
+// prompt (ai-prompt-checks, which has these as outlets) marks those its draft has no check for (renamed or removed
 // since) and those disabled in it: the test cannot pass with them.
 export default class extends Controller {
   static targets = ["check", "note"]

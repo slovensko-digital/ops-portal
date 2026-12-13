@@ -44,7 +44,7 @@ module Ai
 
     # The prompt without the checks an admin disabled in the playground's checks view: a check with an
     # "Enabled: false" line (a check without an Enabled line is enabled). The model never sees them, so it
-    # never returns them. The text is read the way the checks view (prompt-checks) reads it: a check runs from its Title:
+    # never returns them. The text is read the way the checks view (ai-prompt-checks) reads it: a check runs from its Title:
     # line to the next one, its --- line included, and a line in its Info block (```) is not a field.
     # The prompt comes back as it is when no check is disabled.
     def self.without_disabled_checks(prompt)

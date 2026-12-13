@@ -1,7 +1,7 @@
 # The draft of a prompt in the prompt playground (Ai::PromptDraft): one per prompt, shared by all admins.
 # The page saves it as the admin types (update) and polls it for other admins' changes and a newly
 # published version (show).
-class Admin::PromptDraftsController < ApplicationController
+class Admin::AiPrompts::DraftsController < ApplicationController
   before_action :set_prompt
 
   # lock_version and published_version_id: the draft and the live version the page has. Their content is
@@ -34,20 +34,20 @@ class Admin::PromptDraftsController < ApplicationController
     version = @prompt.versions.find(params.require(:version_id))
     @draft.replace!(version.content, cause: "restore", by: current_admin)
 
-    redirect_to admin_prompt_path(@prompt), notice: "Koncept je teraz verzia #{helpers.prompt_version_label(version)}. " \
+    redirect_to admin_ai_prompt_path(@prompt), notice: "Koncept je teraz verzia #{helpers.ai_prompt_version_label(version)}. " \
       "Predošlý koncept je v histórii.#{" Produkcia ju začne posielať, až keď ju publikujete." if @draft.unpublished_changes?}"
   end
 
   def discard
     @draft.replace!(@prompt.live_content, cause: "discard", by: current_admin)
 
-    redirect_to admin_prompt_path(@prompt), notice: "Koncept je rovnaký ako publikovaná verzia. Zahodený koncept je v histórii."
+    redirect_to admin_ai_prompt_path(@prompt), notice: "Koncept je rovnaký ako publikovaná verzia. Zahodený koncept je v histórii."
   end
 
   private
 
   def set_prompt
-    @prompt = Ai::Prompt.find_by!(name: params[:prompt_name])
+    @prompt = Ai::Prompt.find_by!(name: params[:ai_prompt_name])
     @draft = @prompt.draft
   end
 
@@ -61,12 +61,12 @@ class Admin::PromptDraftsController < ApplicationController
   end
 
   def draft_json(with_content: false)
-    { draft: helpers.prompt_draft_state(@draft, with_content:) }
+    { draft: helpers.ai_prompt_draft_state(@draft, with_content:) }
   end
 
   def published_json(with_content:)
     live = @prompt.live_publication
-    { version_id: live.version_id, label: helpers.prompt_publication_label(live), content: (live.version.content if with_content) }
+    { version_id: live.version_id, label: helpers.ai_prompt_publication_label(live), content: (live.version.content if with_content) }
   end
 
   # The versions saved since the newest one the page lists, to put at the top of the history.
@@ -75,7 +75,7 @@ class Admin::PromptDraftsController < ApplicationController
     saved = newest ? @prompt.versions.where("(created_at, id) > (?, ?)", newest.created_at, newest.id) : @prompt.versions.none
     return if saved.empty?
 
-    turbo_stream.prepend("prompt_versions", partial: "admin/prompts/version", collection: saved.includes(:author, last_publication: :published_by),
+    turbo_stream.prepend("prompt_versions", partial: "admin/ai_prompts/version", collection: saved.includes(:author, last_publication: :published_by),
                                             locals: { prompt: @prompt })
   end
 end

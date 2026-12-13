@@ -6,7 +6,7 @@ const markdown = new Marked({ renderer: { html: ({ text }) => escapeHtml(text) }
 
 // The views of the prompt in the prompt playground, switched by the buttons above it: the text box, the
 // text rendered as markdown, only to read, to see that it reads as intended, and for generatechecks the
-// checks view (prompt-checks). The page remembers the view of each prompt.
+// checks view (ai-prompt-checks). The page remembers the view of each prompt.
 export default class extends Controller {
   static targets = ["button", "view", "text", "markdown"]
   static values = { storageKey: String, default: String }
@@ -31,7 +31,7 @@ export default class extends Controller {
 
     localStorage.setItem(this.storageKeyValue, view)
     for (const target of this.viewTargets) target.hidden = target.dataset.view !== view
-    for (const button of this.buttonTargets) button.setAttribute("aria-pressed", button.dataset.promptViewsViewParam === view)
+    for (const button of this.buttonTargets) button.setAttribute("aria-pressed", button.dataset.aiPromptViewsViewParam === view)
     this.render()
   }
 }

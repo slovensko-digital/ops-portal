@@ -20,6 +20,9 @@ module Ai
 
       validates :title, :description, presence: true
 
+      # when a case passes, shown above the cases
+      RULE = "Test prejde, ak model vráti presne očakávané kontroly."
+
       def self.form_attributes = [ :title, :description, :address, expected: [] ]
 
       def returned_titles(output)

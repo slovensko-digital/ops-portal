@@ -1,4 +1,4 @@
-<%# The prompt playground, admin/prompts/show. The admin layout has the styles shared by every admin page. %>
+<%# The prompt playground, admin/ai_prompts/show. The admin layout has the styles shared by every admin page. %>
 <style>
   .prompt-panel { display: flex; flex-direction: column; }
   /* Wide screens: the playground fills the window and only its two columns scroll, each on its own.
@@ -54,14 +54,14 @@
   .check-rules:empty { display: none; }
   .check-link { display: flex; align-items: center; gap: 4px; }
   .check-link[hidden], .check-link [hidden] { display: none; }
-  .page-picker { display: flex; align-items: center; gap: 12px; }
-  .page-picker .check-picker { flex: 1; min-width: 0; }
-  .page-picker .check-picker-field { anchor-name: --page-picker; }
-  .page-picker-path { color: #666; font-size: 12px; }
+  .ai-prompt-page-picker { display: flex; align-items: center; gap: 12px; }
+  .ai-prompt-page-picker .check-picker { flex: 1; min-width: 0; }
+  .ai-prompt-page-picker .check-picker-field { anchor-name: --ai-prompt-page-picker; }
+  .ai-prompt-page-picker-path { color: #666; font-size: 12px; }
   #page_options [aria-selected=true] .check-picker-title { font-weight: 600; }
   #page_options .missing .check-picker-title { color: #cf222e; }
-  .page-picker a { display: inline-flex; align-items: center; gap: 4px; white-space: nowrap; }
-  .page-picker a[hidden] { display: none; }
+  .ai-prompt-page-picker a { display: inline-flex; align-items: center; gap: 4px; white-space: nowrap; }
+  .ai-prompt-page-picker a[hidden] { display: none; }
   #check_fields .flash { margin: 6px 0 0; }
   #check_fields label:first-of-type { margin-top: 0; }
   /* the actions stay in view under the long prompt */
@@ -150,7 +150,7 @@
   .scores .flagged { color: #cf222e; font-weight: 600; }
   /* the checks a generatechecks case expects, red when the draft has no such check (#cf222e on #ffebe9: 6.7:1) */
   .test-case dd.expected { white-space: normal; }
-  .expected-checks { display: flex; flex-wrap: wrap; gap: 4px; }
+  .ai-prompt-expected-checks { display: flex; flex-wrap: wrap; gap: 4px; }
   .expected-check { padding: 1px 8px; border: 1px solid #d0d7de; border-radius: 10px; background: #f6f8fa; color: #24292f; font-size: 12px; white-space: nowrap; }
   .expected-check.missing { border-color: #f5c2c0; background: #ffebe9; color: #cf222e; text-decoration: underline wavy #cf222e 1px; text-underline-offset: 3px; }
   .expected-check.disabled { border-style: dashed; text-decoration: line-through #cf222e 1px; }
@@ -166,7 +166,7 @@
   .callout > :last-child { margin-bottom: 0; }
   .callout ul { margin: 4px 0; padding-left: 20px; }
   /* the checks picker of a generatechecks case: the picked checks as pills, then the search */
-  .check-picker-field { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; padding: 3px 4px; border: 1px solid #bbb; border-radius: 4px; background: #fff; cursor: text; anchor-name: --expected-checks; }
+  .check-picker-field { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; padding: 3px 4px; border: 1px solid #bbb; border-radius: 4px; background: #fff; cursor: text; anchor-name: --ai-prompt-expected-checks; }
   .check-picker-field:focus-within { border-color: #0b5cad; box-shadow: 0 0 0 1px #0b5cad; }
   .check-picker-pills { display: contents; }
   .check-picker-field input[type=text] { flex: 1; min-width: 160px; width: auto; padding: 2px 4px; border: 0; outline: 0; }
@@ -178,11 +178,11 @@
   .check-pill-note::before { content: "· "; }
   .check-pill-note[hidden] { display: none; }
   /* a popover in the top layer above the modal, so the modal keeps its height, anchored under the field and
-     above it when it does not fit; without anchor positioning expected-checks-picker #place puts it there */
+     above it when it does not fit; without anchor positioning ai-prompt-expected-checks-picker #place puts it there */
   .check-picker-list { position: fixed; inset: auto; max-height: 240px; overflow-y: auto; margin: 0; padding: 4px 0; list-style: none; border: 1px solid #ddd; border-radius: 4px; background: #fff; box-shadow: 0 4px 12px rgba(0, 0, 0, .15); }
   @supports (anchor-name: --a) {
-    .check-picker-list { position-anchor: --expected-checks; top: anchor(bottom); left: anchor(left); width: anchor-size(width); margin-top: 2px; position-try-fallbacks: flip-block; }
-    #page_options { position-anchor: --page-picker; }
+    .check-picker-list { position-anchor: --ai-prompt-expected-checks; top: anchor(bottom); left: anchor(left); width: anchor-size(width); margin-top: 2px; position-try-fallbacks: flip-block; }
+    #page_options { position-anchor: --ai-prompt-page-picker; }
   }
   .check-picker-option { display: flex; align-items: center; gap: 8px; padding: 4px 10px; cursor: pointer; }
   .check-picker-option:hover, .check-picker-option.active { background: #eef5fc; }

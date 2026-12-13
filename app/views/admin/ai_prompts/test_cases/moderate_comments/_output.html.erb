@@ -10,7 +10,7 @@
     komentár by <%= test_case.hidden?(output) ? "sa skryl" : "zostal viditeľný" %>.
   </div>
   <% if !test_case.ok? && (missing = test_case.missing_criteria(output)).any? %>
-    <div>Neoznačené: <%= moderation_criteria_labels(missing) %></div>
+    <div>Neoznačené: <%= ai_prompt_criteria_labels(missing) %></div>
   <% end %>
   <div>Zdôvodnenie: <%= output["reason"] %></div>
 <% end %>

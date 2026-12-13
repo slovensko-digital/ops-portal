@@ -2,8 +2,8 @@ import { Controller } from "@hotwired/stimulus"
 
 const PLACEHOLDER = "Bez odkazu, vyhľadajte stránku…"
 
-// Picks the CMS page a check links to as More Info, in the check dialog of the checks view (prompt-checks,
-// which loads the check's link with load and is told of a pick by a page-picker:change event). A search
+// Picks the CMS page a check links to as More Info, in the check dialog of the checks view (ai-prompt-checks,
+// which loads the check's link with load and is told of a pick by an ai-prompt-page-picker:change event). A search
 // like the expected checks picker of a test case, for one page: the field shows the picked page, focused
 // it is empty with the picked page as its placeholder and lists them all, typing filters them by title or path. The link is in a hidden field (value). A link
 // the CMS has no page for stays in the list while the dialog is open, so saving keeps it.
@@ -172,7 +172,7 @@ export default class extends Controller {
     option.setAttribute("role", "option")
     option.setAttribute("aria-selected", link === this.valueTarget.value)
     option.append(element("span", title, "check-picker-title"))
-    if (link !== "") option.append(element("span", link, "page-picker-path"))
+    if (link !== "") option.append(element("span", link, "ai-prompt-page-picker-path"))
     option.addEventListener("click", () => this.#pick(link))
     return option
   }

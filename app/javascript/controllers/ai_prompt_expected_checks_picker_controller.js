@@ -2,7 +2,7 @@ import { Controller } from "@hotwired/stimulus"
 
 // Picks the checks a generatechecks test case expects, in the test case form of the prompt playground: the
 // picked checks as pills, then a search in the checks of the draft, which the checks view reads from the text
-// (prompt-checks, the outlet). Only a check of the draft can be picked, a new one is added in the checks view
+// (ai-prompt-checks, the outlet). Only a check of the draft can be picked, a new one is added in the checks view
 // first. A picked check the draft does not have (renamed or removed since) is a red pill, a disabled one too: the
 // test cannot pass with it. A disabled check can be picked, the list marks it.
 //
@@ -13,7 +13,7 @@ import { Controller } from "@hotwired/stimulus"
 export default class extends Controller {
   static targets = ["field", "pills", "inputs", "search", "options", "hint", "pillTemplate"]
   static values = { selected: Array, name: String }
-  static outlets = ["prompt-checks"]
+  static outlets = ["ai-prompt-checks"]
 
   connect() {
     this.selected = [...this.selectedValue]
@@ -110,7 +110,7 @@ export default class extends Controller {
 
   // The checks of the draft, null when the checks view cannot read it.
   #checks() {
-    return this.hasPromptChecksOutlet ? this.promptChecksOutlet.checks : null
+    return this.hasAiPromptChecksOutlet ? this.aiPromptChecksOutlet.checks : null
   }
 
   #matching() {
