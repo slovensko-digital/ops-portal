@@ -46,7 +46,9 @@ class Gemini
     if res.status != 200
       Rails.logger.error(res.body.to_s)
       Rollbar.error(res.body.to_s)
-      raise Error, "Gemini API returned status #{res.status}"
+      # Google says why, e.g. a model it no longer serves: "This model ... is no longer available to new users."
+      message = res.body.dig("error", "message") if res.body.is_a?(Hash)
+      raise Error, [ "Gemini API returned status #{res.status}", message ].compact.join(": ")
     end
 
     text = res.body.dig("candidates", 0, "content", "parts", 0, "text") if res.body.is_a?(Hash)

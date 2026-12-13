@@ -102,6 +102,17 @@ class Ai::PromptTestCaseTest < ActiveSupport::TestCase
     assert_equal "error", test_case.status(result)
   end
 
+  test "the error says why Google refused, e.g. a model it no longer serves" do
+    message = "This model models/gemini-2.5-pro is no longer available to new users. Please update your code to use models/gemini-3.5-flash-lite."
+    stub_request(:post, @gemini_url).to_return(
+      status: 404, body: { error: { code: 404, message:, status: "NOT_FOUND" } }.to_json, headers: { "Content-Type" => "application/json" }
+    )
+
+    result = ai_prompt_test_cases(:pothole).run(prompt: "prompt", model: "gemini-2.5-pro")
+
+    assert_equal "Gemini API returned status 404: #{message}", result.error
+  end
+
   test "the seeded test cases expect only checks from the generatechecks prompt" do
     titles = Rails.root.join("db/seeds/fixtures/ai_prompt_generatechecks.md").read.scan(/^Title:[ \t]*(.+?)[ \t]*$/).flatten
 
