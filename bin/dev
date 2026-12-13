@@ -9,4 +9,6 @@ end
 # foreman gives the first process PORT=5000 otherwise, which macOS AirPlay uses, Puma reads PORT
 ENV["PORT"] ||= "3000"
 
-exec "foreman", "start", "-f", "Procfile.dev", *ARGV
+# foreman loads .env into the environment otherwise, and dotenv doesn't overwrite what is set: the DATABASE_URL of
+# .env (main's database) would win over the one bin/worktree writes into .env.development.local. dotenv reads them.
+exec "foreman", "start", "-f", "Procfile.dev", "--env", "/dev/null", *ARGV
