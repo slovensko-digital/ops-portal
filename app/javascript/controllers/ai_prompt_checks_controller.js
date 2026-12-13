@@ -11,7 +11,8 @@ const ENABLED = /^Enabled:[ \t]*(true|false)[ \t]*$/
 // The prompt text stays the only version: the view reads the intro (the text above
 // "## Checks dictionary") and the checks of the dictionary under it, and writes every edit
 // back into the text, as if typed. The text box is read-only for this prompt, the text is
-// edited here. ai-prompt-views switches between the views.
+// edited here. ai-prompt-views switches between the views. A text the view cannot read (a version saved
+// before, a line it does not know) is fixed in the text box: it is editable until the view reads the text.
 //
 // The test cases expect checks by their title (ai-prompt-expected-checks on each case, the outlets): the view marks
 // those the draft has no check for, shows next to each check how many cases expect it, offers to rename it
@@ -47,7 +48,7 @@ const ENABLED = /^Enabled:[ \t]*(true|false)[ \t]*$/
 //   - one rule per line
 export default class extends Controller {
   static targets = [
-    "text", "editor", "intro", "list", "template", "count", "error", "problems",
+    "text", "editor", "intro", "list", "template", "count", "error", "errorMessage", "problems",
     "publishProblems", "publishWarning", "dialog", "dialogTitle", "form", "renameExpected", "renameExpectedBox", "renameExpectedLabel",
     "pageLink", "pageMissing", "activeBox"
   ]
@@ -100,6 +101,18 @@ export default class extends Controller {
     this.renameExpectedTarget.hidden = expecting.length === 0 || title === "" || title === this.editedTitle
     this.renameExpectedLabelTarget.textContent = `Premenovať aj ${inTestCases(expecting.length)}`
     this.renameExpectedLabelTarget.title = expecting.map(testCase => testCase.nameValue).join(" · ")
+  }
+
+  // The Opraviť v texte button of the error (ai-prompt-views shows the Text view): the line the view does not
+  // understand selected in the text box, to fix it there.
+  showError() {
+    const { errorLine } = this.#parse()
+    this.textTarget.focus()
+    if (errorLine === undefined) return
+
+    const lines = this.textTarget.value.split("\n")
+    const start = lines.slice(0, errorLine).reduce((offset, line) => offset + line.length + 1, 0)
+    this.textTarget.setSelectionRange(start, start + lines[errorLine].length)
   }
 
   // The page picked in the check dialog: the link to open it, the warning when the CMS has no such page.
@@ -177,8 +190,9 @@ export default class extends Controller {
 
   #renderChecks(parsed) {
     this.errorTarget.hidden = !parsed.error
-    this.errorTarget.textContent = parsed.error ?? ""
+    this.errorMessageTarget.textContent = parsed.error ?? ""
     this.editorTarget.hidden = Boolean(parsed.error)
+    this.textTarget.readOnly = !parsed.error
 
     this.listTarget.replaceChildren(...parsed.checks.map((check, index) => this.#item(check, index)))
     const disabled = parsed.checks.filter(check => check.disabled).length
@@ -336,17 +350,18 @@ export default class extends Controller {
   }
 
   // The intro (its lines), the heading line and the checks, each with the lines of its fields it has in
-  // the text (source). error: why the view cannot show the checks. The text box is read-only, such a text
-  // comes from a version in the history or a published version saved before.
+  // the text (source). error: why the view cannot show the checks, errorLine: the index of the line it does not
+  // understand. Such a text comes from a version in the history or a published version saved before, it is fixed
+  // in the text box.
   #parse() {
     const lines = this.textTarget.value.split("\n")
     const heading = lines.findIndex(line => HEADING.test(line))
     const checks = []
-    const result = (error) => ({ intro: lines.slice(0, heading), headingLine: lines[heading], checks: error ? [] : checks, error })
-    const restore = "Obnovte inú verziu z histórie alebo zahoďte zmeny."
+    const result = (error, errorLine) => ({ intro: lines.slice(0, heading), headingLine: lines[heading], checks: error ? [] : checks, error, errorLine })
+    const restore = "Opravte ho v texte, obnovte inú verziu z histórie alebo zahoďte zmeny."
     if (heading === -1) return result(`Prompt nemá nadpis „## Checks dictionary“, pod ktorým sú kontroly. ${restore}`)
 
-    const unknown = (index) => result(`Editor kontrol nerozumie riadku ${index + 1} v texte: „${lines[index]}“. ${restore}`)
+    const unknown = (index) => result(`Editor kontrol nerozumie riadku ${index + 1} v texte: „${lines[index]}“. ${restore}`, index)
     let i = heading + 1
     while (i < lines.length) {
       const line = lines[i]

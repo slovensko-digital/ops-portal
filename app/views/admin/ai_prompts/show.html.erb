@@ -45,7 +45,7 @@
         <% if @prompt.checks_editor? %>
           <button type="button" aria-pressed="true" data-ai-prompt-views-target="button" data-ai-prompt-views-view-param="checks" data-action="ai-prompt-views#show"><%= lucide_icon("list-checks") %> Kontroly</button>
         <% end %>
-        <%= tag.button "Text", type: "button", aria: { pressed: !@prompt.checks_editor? }, title: ("Text promptu, len na čítanie" if @prompt.checks_editor?),
+        <%= tag.button "Text", type: "button", aria: { pressed: !@prompt.checks_editor? }, title: ("Text promptu, len na čítanie, kým mu editor kontrol rozumie" if @prompt.checks_editor?),
                                data: { ai_prompt_views_target: "button", ai_prompt_views_view_param: "text", action: "ai-prompt-views#show" } %>
         <button type="button" aria-pressed="false" data-ai-prompt-views-target="button" data-ai-prompt-views-view-param="markdown" data-action="ai-prompt-views#show" title="Text promptu ako markdown, len na čítanie">Markdown</button>
       </div>
