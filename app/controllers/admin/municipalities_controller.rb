@@ -10,7 +10,9 @@ class Admin::MunicipalitiesController < ApplicationController
   def show
     @municipality = Municipality.includes(:district, responsible_subjects: [ :responsible_subjects_type, :municipality_district ]).find(params[:id])
     @municipality_districts = @municipality.municipality_districts.includes(:responsible_subjects).alphabetical
-    @boundary_at_location = MunicipalityBoundary.boundary_at("municipality", @municipality.latitude, @municipality.longitude)
+    # its own, not one of its city parts', which carry its id too
+    @boundary = @municipality.municipality_boundaries.municipalities.first
+    @boundary_at_location = MunicipalityBoundary.boundary_at("municipality", @municipality.latitude, @municipality.longitude) if @boundary.nil?
   end
 
   def new

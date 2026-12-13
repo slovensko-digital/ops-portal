@@ -64,9 +64,9 @@ class Admin::MunicipalityDistrictsTest < ApplicationSystemTestCase
     visit admin_municipality_municipality_district_path(bratislava, municipality_districts(:stare_mesto_ba))
     click_link "na mape"
 
-    assert_selector "summary", text: "Obec: Staré Mesto"
-    assert_selector "path.boundary-#{municipality_boundaries(:stare_mesto).id}"
-    assert_no_selector "path.boundary-#{municipality_boundaries(:ruzinov).id}"
+    # selected, as when clicked on the map
+    assert_selector "path.boundary-#{municipality_boundaries(:stare_mesto).id}.selected-boundary"
+    within("aside") { assert_selector "h2", text: "Staré Mesto" }
   end
 
   test "admin opens the boundary at the location of a city part without a boundary to map it" do

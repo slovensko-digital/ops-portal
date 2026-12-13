@@ -22,16 +22,7 @@
         <dt>Aliasy</dt><dd><%= admin_list(@municipality_district.aliases) %></dd>
         <dt>Podnety</dt><dd><%= @municipality_district.issues.count %></dd>
         <dt>Hranica</dt>
-        <dd>
-          <% if @municipality_district.municipality_boundaries.exists? %>
-            <%= link_to "na mape", admin_municipality_boundaries_path(municipality_district_ids: [ @municipality_district.id ]) %>
-          <% else %>
-            <%= link_to admin_municipality_boundaries_path(boundary: @boundary_at_location&.id), class: "admin-button" do %>
-              <%= lucide_icon("map", size: 16) %>
-              Spárovať na mape
-            <% end %>
-          <% end %>
-        </dd>
+        <dd><%= render "admin/municipalities/boundary", boundary: @boundary, boundary_at_location: @boundary_at_location %></dd>
         <dt>Legacy ID</dt><dd><%= @municipality_district.legacy_id || "–" %></dd>
         <dt>Vytvorená</dt><dd><%= admin_time(@municipality_district.created_at) %></dd>
         <dt>Zmenená</dt><dd><%= admin_time(@municipality_district.updated_at) %></dd>
