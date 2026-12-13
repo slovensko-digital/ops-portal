@@ -434,11 +434,10 @@ After `bin/activate-seeded-municipalities`:
 
 The archived municipalities are the cases of activating an existing one (`db/seeds/archived_municipalities.rb`):
 Zázrivá is reused with its RS, Svätý Jur also has its city police, which is left as it is, Liptovská Teplička has no
-RS and gets one, Jarok's RS is named `Obec Jarok` and is refused until renamed, and Nižná shares its name with the
-Nižná in Žilinský kraj that `bin/activate-seeded-municipalities` activates (`DISTRICT` tells them apart), seeded the way
-a municipality created in `/admin/municipalities/new` is: inactive, without a responsible subject or issues, its
-boundary mapped by its location. Žilina is activated
-as a whole with its archived city parts, its 700 trigger matches each of them. A database seeded
+RS and gets one, Jarok's RS is named `Obec Jarok` and is refused until renamed, and Nižná (Trnavský kraj) shares its name
+with the Nižná in Žilinský kraj that `bin/activate-seeded-municipalities` activates, `DISTRICT` tells them apart. The
+one in Žilinský kraj is seeded the way a municipality created in `/admin/municipalities/new` is: inactive, without a
+responsible subject or issues, its boundary mapped by its location. Žilina is activated as a whole with its archived city parts, its 700 trigger matches each of them. A database seeded
 before they were added gets them by `bin/rails runner 'load "db/seeds/archived_municipalities.rb"'` and
 `bin/rails municipality_boundaries:match_municipalities_by_location`. The city parts and Nižná in Žilinský kraj come
 by `bin/rails runner 'load "db/seeds/municipalities.rb"'`, then `bin/rails municipality_boundaries:import_all` maps
