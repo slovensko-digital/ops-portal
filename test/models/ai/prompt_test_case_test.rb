@@ -6,6 +6,7 @@ class Ai::PromptTestCaseTest < ActiveSupport::TestCase
 
   setup do
     @gemini_url = %r{generativelanguage\.googleapis\.com/v1beta/models/gemini-2\.5-pro:generateContent}
+    stub_request(:get, Ai::GeminiPrice::SOURCE_URL).to_return(body: file_fixture("webmock/openrouter/models.json").read)
   end
 
   teardown do

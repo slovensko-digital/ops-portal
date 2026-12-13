@@ -9,6 +9,7 @@ class Admin::AiPromptsTest < ApplicationSystemTestCase
     @live = ai_prompt_versions(:generatechecks_live).content
 
     Rails.cache.delete("gemini/models")
+    stub_request(:get, Ai::GeminiPrice::SOURCE_URL).to_return(body: file_fixture("webmock/openrouter/models.json").read)
     stub_request(:get, %r{generativelanguage\.googleapis\.com/v1beta/models\?}).to_return(
       body: file_fixture("webmock/gemini/models.json").read,
       headers: { "Content-Type" => "application/json" }

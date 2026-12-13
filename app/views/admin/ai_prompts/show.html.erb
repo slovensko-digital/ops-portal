@@ -195,7 +195,7 @@
                            data: { ai_prompt_playground_target: "model", action: "ai-prompt-playground#saveModel" } %>
           </label>
           <button type="button" class="info-note" popovertarget="price_info" title="O cenách" aria-label="O cenách"><%= lucide_icon("info") %></button>
-          <p id="price_info" class="hint info-note-popover" popover>Ceny sú za 1M tokenov vstupu / výstupu (výstup vrátane premýšľania) podľa <%= link_to "cenníka Gemini API", "https://ai.google.dev/gemini-api/docs/pricing", target: "_blank", rel: "noopener" %>, uložené v config/gemini_prices.yml.</p>
+          <p id="price_info" class="hint info-note-popover" popover>Ceny sú za 1M tokenov vstupu / výstupu (výstup vrátane premýšľania), odhad podľa verejného zoznamu modelov <%= link_to "OpenRouter", "https://openrouter.ai/models?q=gemini", target: "_blank", rel: "noopener" %>, ktorý preberá ceny Google. Presné ceny sú v <%= link_to "cenníku Gemini API", "https://ai.google.dev/gemini-api/docs/pricing", target: "_blank", rel: "noopener" %>.</p>
         </div>
         <p class="summary" data-ai-prompt-playground-target="summary"></p>
         <p class="hint"><%= @prompt.test_case_class::RULE %></p>
