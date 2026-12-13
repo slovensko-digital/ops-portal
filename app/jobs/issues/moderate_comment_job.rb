@@ -1,10 +1,6 @@
 class Issues::ModerateCommentJob < ApplicationJob
   queue_as :default
 
-  def self.hide?(evaluation)
-    Ai::ModerateComments.hide?(evaluation)
-  end
-
   def perform(comment)
     return if comment.text.blank? || comment.ai_evaluation.present?
 
@@ -15,7 +11,7 @@ class Issues::ModerateCommentJob < ApplicationJob
 
     # hidden is shared with triage: the comment syncs as an internal
     # article and an agent can unhide it by making the article public
-    comment.hidden = true if self.class.hide?(evaluation)
+    comment.hidden = true if Ai::ModerateComments.hide?(evaluation)
 
     comment.save!
   rescue StandardError => e
