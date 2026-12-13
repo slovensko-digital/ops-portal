@@ -1,8 +1,0 @@
-{
-  "data": [
-    { "id": "google/gemini-2.5-pro", "pricing": { "prompt": "0.00000125", "completion": "0.00001", "internal_reasoning": "0.00001" } },
-    { "id": "google/gemini-2.5-pro:batch", "pricing": { "prompt": "0.000000625", "completion": "0.000005" } },
-    { "id": "google/gemini-2.5-flash", "pricing": { "prompt": "0.0000003", "completion": "0.0000025", "internal_reasoning": "0.0000025" } },
-    { "id": "anthropic/claude-haiku-5-5", "pricing": { "prompt": "0.000001", "completion": "0.000005" } }
-  ]
-}

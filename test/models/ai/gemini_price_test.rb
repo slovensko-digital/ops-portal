@@ -5,13 +5,22 @@ class Ai::GeminiPriceTest < ActiveSupport::TestCase
     WebMock.reset!
   end
 
-  test "prices a Gemini model from OpenRouter's model list, per 1M tokens, Standard tier" do
-    stub_request(:get, Ai::GeminiPrice::SOURCE_URL).to_return(body: file_fixture("webmock/openrouter/models.json").read)
+  test "prices a Gemini model from LiteLLM's price list, per 1M tokens, with the day Google retires it" do
+    stub_request(:get, Ai::GeminiPrice::SOURCE_URL).to_return(body: file_fixture("webmock/litellm/model_prices.json").read)
+
+    assert_equal Ai::GeminiPrice.new(input: 0.30, output: 2.50, retires_on: Date.new(2026, 12, 1)), Ai::GeminiPrice.for("gemini-2.5-flash")
+    assert_equal Ai::GeminiPrice.new(input: 1.25, output: 10.00), Ai::GeminiPrice.for("gemini-2.5-pro")
+    # only the Gemini API (gemini/), with both prices
+    assert_equal %w[gemini-2.5-flash gemini-2.5-pro], Ai::GeminiPrice.all.keys
+    assert_nil Ai::GeminiPrice.for("gemini-unknown")
+  end
+
+  test "keeps the price of a model whose retirement date it cannot read" do
+    stub_request(:get, Ai::GeminiPrice::SOURCE_URL).to_return(
+      body: { "gemini/gemini-2.5-flash" => { input_cost_per_token: 3.0e-07, output_cost_per_token: 2.5e-06, deprecation_date: "soon" } }.to_json
+    )
 
     assert_equal Ai::GeminiPrice.new(input: 0.30, output: 2.50), Ai::GeminiPrice.for("gemini-2.5-flash")
-    assert_equal Ai::GeminiPrice.new(input: 1.25, output: 10.00), Ai::GeminiPrice.for("gemini-2.5-pro")
-    assert_equal %w[gemini-2.5-pro gemini-2.5-flash], Ai::GeminiPrice.all.keys
-    assert_nil Ai::GeminiPrice.for("gemini-unknown")
   end
 
   test "knows no price when the list cannot be fetched or read" do
@@ -19,6 +28,9 @@ class Ai::GeminiPriceTest < ActiveSupport::TestCase
     assert_nil Ai::GeminiPrice.for("gemini-2.5-flash")
 
     stub_request(:get, Ai::GeminiPrice::SOURCE_URL).to_return(body: "<html>maintenance</html>")
+    assert_nil Ai::GeminiPrice.for("gemini-2.5-flash")
+
+    stub_request(:get, Ai::GeminiPrice::SOURCE_URL).to_return(body: "[]")
     assert_nil Ai::GeminiPrice.for("gemini-2.5-flash")
 
     stub_request(:get, Ai::GeminiPrice::SOURCE_URL).to_timeout

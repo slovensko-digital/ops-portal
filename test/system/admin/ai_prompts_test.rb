@@ -9,7 +9,7 @@ class Admin::AiPromptsTest < ApplicationSystemTestCase
     @live = ai_prompt_versions(:generatechecks_live).content
 
     Rails.cache.delete("gemini/models")
-    stub_request(:get, Ai::GeminiPrice::SOURCE_URL).to_return(body: file_fixture("webmock/openrouter/models.json").read)
+    stub_request(:get, Ai::GeminiPrice::SOURCE_URL).to_return(body: file_fixture("webmock/litellm/model_prices.json").read)
     stub_request(:get, %r{generativelanguage\.googleapis\.com/v1beta/models\?}).to_return(
       body: file_fixture("webmock/gemini/models.json").read,
       headers: { "Content-Type" => "application/json" }
@@ -39,10 +39,13 @@ class Admin::AiPromptsTest < ApplicationSystemTestCase
     assert_field "Úvod", with: "checks prompt\n\n---"
     assert_no_text "Nepublikované zmeny"
 
-    assert_select "Model", selected: "gemini-2.5-flash (produkcia) · 0,30 $ / 2,50 $ za 1M tokenov"
+    assert_select "Model", selected: "gemini-2.5-flash (produkcia)"
+    assert_selector ".model-info", text: "Vstup 0,30 $, výstup 2,50 $ za 1M tokenov"
+    assert_selector ".model-info .retired", text: "Google ho vyradil 1. 12. 2026"
 
     fill_in "Úvod", with: "edited\nprompt"
-    select "gemini-2.5-pro · 1,25 $ / 10,00 $ za 1M tokenov", from: "Model"
+    select "gemini-2.5-pro", from: "Model"
+    assert_selector ".model-info", exact_text: "Vstup 1,25 $, výstup 10,00 $ za 1M tokenov"
     click_on "Spustiť všetky testy"
 
     assert_button "Vyhodnocujú sa testy…", disabled: true
@@ -64,7 +67,7 @@ class Admin::AiPromptsTest < ApplicationSystemTestCase
     refresh
 
     assert_field "Úvod", with: "edited\nprompt"
-    assert_select "Model", selected: "gemini-2.5-pro · 1,25 $ / 10,00 $ za 1M tokenov"
+    assert_select "Model", selected: "gemini-2.5-pro"
   end
 
   test "admin discards the changes of the draft, the discarded draft goes to the history" do

@@ -25,7 +25,7 @@ const DRAFT_POLL_INTERVAL = 10 * 1000
 // generatechecks has a checks view of the text too (ai-prompt-checks), it edits the text in the box.
 export default class extends Controller {
   static targets = [
-    "prompt", "model", "summary", "outcome", "runAll", "saveState", "conflict", "conflictMessage",
+    "prompt", "model", "modelPrice", "modelRetirement", "summary", "outcome", "runAll", "saveState", "conflict", "conflictMessage",
     "changed", "unchanged", "draftAction", "discardButton", "publishedLabel",
     "diffDialog", "diffTitle", "diffLegend", "diff", "discardDialog", "saveVersionDialog", "versionName", "saveVersionInfo",
     "publishDialog", "publishEditors", "publishDiff", "publishButton", "publishedVersionField",
@@ -45,6 +45,7 @@ export default class extends Controller {
     // a prompt without test cases has no model to pick
     const { model } = this.#stored()
     if (this.hasModelTarget && model && [...this.modelTarget.options].some(option => option.value === model)) this.modelTarget.value = model
+    if (this.hasModelTarget) this.#showModelInfo()
 
     this.conflict = null // the draft another admin saved, when this admin's save was refused
     this.saveFailed = false
@@ -74,8 +75,18 @@ export default class extends Controller {
     this.saveTimer = setTimeout(() => this.#saveDraft(), SAVE_DELAY)
   }
 
-  saveModel() {
+  modelChanged() {
     localStorage.setItem(this.storageKeyValue, JSON.stringify({ model: this.modelTarget.value }))
+    this.#showModelInfo()
+  }
+
+  // The price and the retirement of the model picked, red when Google has retired it.
+  #showModelInfo() {
+    const { price, retirement, retired } = this.modelTarget.selectedOptions[0].dataset
+    this.modelPriceTarget.textContent = price
+    this.modelRetirementTarget.hidden = !retirement
+    this.modelRetirementTarget.textContent = retirement ?? ""
+    this.modelRetirementTarget.classList.toggle("retired", retired === "true")
   }
 
   // Another admin's change of the draft and a newly published version. Also retries a failed save.

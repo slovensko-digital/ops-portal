@@ -15,7 +15,7 @@ Each prompt has one name in every layer: the prompt `generatechecks`, the class
 | Sending a prompt | `Gemini` (`app/lib/gemini.rb`, the HTTP client), `Ai::GenerateChecks`, `Ai::GenerateSuggestions`, `Ai::ModerateComments` (request, response schema, reading the answer), called by the jobs | production |
 | The live prompt | `Ai::Prompt.get`, the version of the latest `Ai::PromptPublication` | production |
 | Draft, versions, publishing | `Ai::Prompt`, `Ai::PromptDraft`, `Ai::PromptVersion`, `Ai::PromptPublication` (tables `ai_prompt_*`), `Admin::AiPromptsController`, `Admin::AiPrompts::{Drafts,Versions}Controller` | admin |
-| Test cases | `Ai::PromptTestCase` and `Ai::PromptTestCases::*`, `Ai::GeminiPrice` (prices from OpenRouter's model list), `Admin::AiPrompts::TestCasesController` | admin |
+| Test cases | `Ai::PromptTestCase` and `Ai::PromptTestCases::*`, `Ai::GeminiPrice` (prices from LiteLLM's price list), `Admin::AiPrompts::TestCasesController` | admin |
 | Playground page | `/admin/ai_prompts/<prompt>`, views in `app/views/admin/ai_prompts/`, `Admin::AiPromptsHelper` (helpers named `ai_prompt_*`), Stimulus controllers `ai_prompt_*_controller.js` (`ai-prompt-*`) | admin |
 
 The classes that send the prompts know nothing of the playground: what the
@@ -199,13 +199,15 @@ red. A draft the checks view cannot read marks nothing.
 (`Admin::AiPrompts::TestCasesController#run`) and shows its result; **Spustiť
 všetky testy** does the same for every case. The model is picked from the
 models Gemini lists (`Gemini.models`, cached for an hour), with their price.
-The Gemini API has no prices, so `Ai::GeminiPrice` takes them from
-OpenRouter's public model list (`google/<model>`, which resells Gemini at
-Google's Standard prices), cached for a day: an estimate that may lag behind
-Google's price list. A model it does not list, or a list that cannot be
-fetched, shows "cena neznáma". A result shows its tokens and cost, the summary
-the total and an estimate per 1 000 requests. A page runs at most 3 cases at a time, the others
-wait, so the playground leaves the web server's threads to the portal. Results
+The Gemini API has no prices, so `Ai::GeminiPrice` takes them from LiteLLM's
+public price list (`model_prices_and_context_window.json` on GitHub, the
+`gemini/<model>` entries: Google's Standard prices, retired models included),
+cached for a day: an estimate that may lag behind Google's price list. The
+list also has the day Google retires a model, the picker shows it. A model it
+does not list, or a list that cannot be fetched, shows "cena neznáma". A
+result shows its tokens and cost, the summary the total and an estimate per
+1 000 requests. A page runs at most 3 cases at a time, the others wait, so the
+playground leaves the web server's threads to the portal. Results
 are not stored: a reload or a closed tab loses them. A case waits for Gemini
 at most `Ai::PromptTestCase::RUN_TIMEOUT` (120 s), below the proxy's
 `response_timeout` in `config/deploy.yml`.

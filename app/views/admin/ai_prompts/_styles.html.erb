@@ -22,6 +22,11 @@
   }
   .toolbar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; margin-bottom: 10px; }
   .toolbar label { display: inline-flex; align-items: center; gap: 6px; margin: 0; }
+  .model-info { margin: -4px 0 10px; }
+  .model-info strong { font-weight: normal; }
+  .model-info strong::before { content: "· "; color: #666; }
+  .model-info strong.retired { color: #cf222e; font-weight: 600; }
+  .model-info [hidden] { display: none; }
   .summary { font-weight: 600; }
   .prompt-label { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 0 0 4px; }
   .prompt-label button { white-space: nowrap; }
