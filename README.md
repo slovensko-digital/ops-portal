@@ -540,6 +540,7 @@ Backoffice (a PRO municipality), and with Trnava a hand-off from one PRO municip
 | `unrecognized configuration parameter "transaction_timeout"` | Your Postgres is older than 17. Use the Docker one or upgrade. |
 | `failed to execute: psql` | Install the PostgreSQL client, see [Prerequisites](#prerequisites). |
 | `bin/ops`: `is a worktree without an environment of its own` | The worktree was made by `git worktree add`, it would share the databases of `main`. Make it with `bin/worktree new <branch>`, see [Work on several branches at once](#work-on-several-branches-at-once). |
+| `bin/dev` of a worktree serves the data of `main`, while `bin/rails db:migrate` uses its own database | Its branch has a `bin/dev` that lets foreman load `.env`, whose `DATABASE_URL` names `ops_development`. Rebase the branch on `main`, or run `bin/dev --env /dev/null`. |
 | `docker compose`: `permission denied` (Linux) | `sudo usermod -aG docker $USER`, then log out and in. |
 | `bin/rails db:test:prepare` drops the development database | Use `RAILS_ENV=test bin/rails db:prepare`. `db:test:prepare` reads `DATABASE_URL` from `.env`, which names the development database. |
 | The new issue wizard says "Samospráva nie je zatiaľ zapojená do portálu Odkaz pre starostu" | The municipality boundaries are missing (step 5 of [Run only the portal](#run-only-the-portal)), or the place is outside an active municipality. |
