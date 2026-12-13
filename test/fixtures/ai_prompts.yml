@@ -1,0 +1,11 @@
+_fixture:
+  model_class: Ai::Prompt
+
+generatechecks:
+  name: generatechecks
+
+generatesuggestions:
+  name: generatesuggestions
+
+moderatecomments:
+  name: moderatecomments

@@ -60,7 +60,6 @@ x-portal: &portal
     # as staging (config/deploy.staging.yml)
     LEGACY_PORTAL_URL: https://www.odkazprestarostu.sk
     CMS_ROOT_CATEGORY_ID: 15
-    CMS_AI_CATEGORY_ID: 18
     COMMENT_EDITING_WINDOW_SECONDS: 10
     USER_ISSUE_CREATION_MONTHLY_LIMIT: 100
     USER_ISSUE_UPDATE_DAILY_LIMIT: 50
