@@ -53,6 +53,24 @@
       .admin-panel dt { color: #666; }
       .admin-panel dd { margin: 0; }
       .admin-panel-close { position: absolute; top: 8px; right: 8px; border: 0; background: none; font-size: 22px; line-height: 1; cursor: pointer; color: #666; }
+      .boundary-mapping-open { margin-top: 12px; padding: 4px 12px; font: inherit; }
+      .boundary-mapping-dialog { width: min(480px, 90vw); max-height: 85vh; padding: 16px; border: 1px solid #bbb; border-radius: 6px; box-shadow: 0 8px 24px rgba(0, 0, 0, .2); }
+      .boundary-mapping-dialog::backdrop { background: rgba(0, 0, 0, .3); }
+      .boundary-mapping-form { display: flex; flex-direction: column; gap: 8px; }
+      .boundary-mapping-form h2 { margin: 0; font-size: 16px; }
+      .boundary-mapping-form p { margin: 0; }
+      .boundary-mapping-list input[type=search] { width: 100%; padding: 4px 6px; margin-bottom: 6px; }
+      .boundary-mapping-list ul { list-style: none; margin: 0; padding: 0; }
+      .boundary-mapping-list > ul { height: 45vh; overflow-y: auto; border: 1px solid #e5e5e5; padding: 4px 8px; }
+      .boundary-mapping-list ul ul { padding-left: 22px; }
+      .boundary-mapping-list label { display: flex; align-items: baseline; gap: 6px; padding: 2px 0; cursor: pointer; }
+      .boundary-mapping-list small { color: #888; }
+      .boundary-mapping-group { display: block; padding: 2px 0; font-weight: 600; }
+      .boundary-mapping-summary { min-height: 2.6em; color: #444; }
+      .boundary-mapping-actions { display: flex; justify-content: flex-end; gap: 8px; }
+      .boundary-mapping-actions button { padding: 4px 12px; font: inherit; }
+      .admin-flash { margin: 0; padding: 8px 16px; background: #d1e7dd; }
+      .admin-flash-alert { background: #f8d7da; }
     </style>
 
     <%= javascript_include_tag "es-module-shims", "data-turbo-track": "reload", async: true %>
@@ -61,6 +79,7 @@
 
   <body>
     <%= render "layouts/admin_nav" %>
+    <%= render "layouts/admin_flash" %>
     <%= yield %>
   </body>
 </html>

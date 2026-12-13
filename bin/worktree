@@ -1,0 +1,428 @@
+#!/usr/bin/env ruby
+# Local development only: makes and removes environments, one per branch, to work on several branches at once. See
+# "Work on several branches at once" in README.md.
+#
+#   ops/                                             the project's folder
+#     portal, triage-zammad, backoffice-saas         the clones, on main: the environment main
+#     admin-home/portal                              worktree on feat/admin-home
+#     admin-home/triage-zammad -> ../triage-zammad   link to the clone, the branch doesn't change Triage
+#     admin-home/backoffice-saas -> ../backoffice-saas
+#
+# Commands:
+#   bin/worktree new BRANCH [--name=NAME] [--triage] [--backoffice]  # Environment for a new or an existing branch
+#   bin/worktree pr NUMBER [--name=NAME]                             # Environment for a pull request
+#   bin/worktree add triage|backoffice [NAME]                        # Worktree on the branch instead of the link
+#   bin/worktree list                                                # Environments, their branches, which one runs
+#   bin/worktree rm NAME [--yes]                                     # Remove it, its data and its merged branches
+#
+# NAME is the branch without its prefix (feat/admin-home: admin-home) unless --name. A new branch starts from
+# origin/main. Triage and the Backoffice get a worktree on the branch when they have one of the same name (on origin
+# or local) or with --triage, --backoffice, otherwise a link to their clone. add without NAME is the
+# environment of this checkout.
+#
+# Each environment has databases, a Triage and Backoffices of its own (bin/lib/environment.rb), bin/ops in it
+# starts them. They share the ports: one runs at a time.
+#
+# Options:
+require "fileutils"
+require "json"
+require "open3"
+require "optparse"
+require "socket"
+require "uri"
+require "yaml"
+require_relative "lib/environment"
+
+APP_ROOT = File.expand_path("..", __dir__)
+# the folders of the clones and the worktrees, the repos are ops-portal, ops-triage-zammad and ops-backoffice-saas
+REPOS = { "portal" => "portal", "triage" => "triage-zammad", "backoffice" => "backoffice-saas" }.freeze
+LOCAL_BACKOFFICES = YAML.load_file(File.join(APP_ROOT, "config/local_backoffices.yml")).map { _1["instance"] }.freeze
+# downloaded by the boundary import, they take minutes to download again
+BOUNDARY_DOWNLOADS = %w[tmp/zbgis_ah.zip tmp/USJ_hranice_0.gpkg tmp/municipalities.geojson].freeze
+PORTAL_PORT = 3000
+
+def run!(*command, chdir: nil, env: {})
+  puts "\n== #{command.join(" ")}#{" (in #{chdir})" if chdir}"
+  system(env, *command, exception: true, **({ chdir: chdir } if chdir).to_h)
+end
+
+def capture(*command, chdir: Dir.pwd)
+  output, status = Open3.capture2(*command, chdir: chdir, err: File::NULL)
+  status.success? ? output : ""
+end
+
+def git(dir, *args) = capture("git", "-C", dir, *args).strip
+def git?(dir, *args) = system("git", "-C", dir, *args, out: File::NULL, err: File::NULL)
+
+# ops/portal, the clone of this checkout, and the project's folder with the other clones and the environments
+MAIN_PORTAL = File.dirname(git(APP_ROOT, "rev-parse", "--path-format=absolute", "--git-common-dir"))
+ROOT = File.dirname(MAIN_PORTAL)
+
+def main?(name) = name == LocalDev::Environment::MAIN
+def main_repo(key) = File.join(ROOT, REPOS.fetch(key))
+# the clones are the environment main
+def env_dir(name) = main?(name) ? ROOT : File.join(ROOT, name)
+def repo_dir(name, key) = File.join(env_dir(name), REPOS.fetch(key))
+def environment(name) = LocalDev::Environment.new(repo_dir(name, "portal"), name: name)
+def main_environment = LocalDev::Environment.new(MAIN_PORTAL, name: LocalDev::Environment::MAIN)
+
+def check_layout!
+  missing = REPOS.keys.map { main_repo(_1) }.reject { Dir.exist?(File.join(_1, ".git")) }
+  return if missing.empty?
+
+  abort "bin/worktree needs the clones next to each other in the project's folder, e.g. ops/portal, " \
+    "ops/triage-zammad and ops/backoffice-saas, missing #{missing.join(", ")}. " \
+    "Clones named after their repos (ops-portal, ...) are renamed, see \"Move to this layout\" in README.md"
+end
+
+# the branch without its prefix, feat/admin-home: admin-home
+def default_name(branch) = branch.split("/").last.downcase.gsub(/[^a-z0-9-]+/, "-")[0, 25].gsub(/\A-+|-+\z/, "")
+
+def check_name!(name)
+  unless LocalDev::Environment.valid_name?(name)
+    abort "#{name.inspect} can't name an environment: lowercase letters, digits and -, at most 25, not main. " \
+      "Pick one with --name"
+  end
+  abort "#{env_dir(name)} exists already, pick another name with --name, or bin/worktree rm #{name}" if File.exist?(env_dir(name))
+end
+
+def local_branch?(repo, branch) = git?(repo, "rev-parse", "--verify", "--quiet", "refs/heads/#{branch}")
+def remote_branch?(repo, branch) = git?(repo, "rev-parse", "--verify", "--quiet", "refs/remotes/origin/#{branch}")
+
+def fetch(*keys)
+  keys.each { run! "git", "-C", main_repo(_1), "fetch", "--quiet", "--prune", "origin" }
+end
+
+# a worktree on the local branch, on origin's, or on a new one from origin/main
+def add_worktree(repo, dir, branch)
+  if local_branch?(repo, branch)
+    run! "git", "-C", repo, "worktree", "add", dir, branch
+    upstream = git(dir, "rev-parse", "--abbrev-ref", "@{upstream}")
+    return if upstream.empty?
+
+    # e.g. a PR with commits since the branch was checked out
+    fast_forwarded = system("git", "-C", dir, "merge", "--ff-only", "--quiet", "@{upstream}", out: File::NULL, err: File::NULL)
+    puts "== The local #{branch} differs from #{upstream}, left as it is" unless fast_forwarded
+  elsif remote_branch?(repo, branch)
+    run! "git", "-C", repo, "worktree", "add", "--track", "-b", branch, dir, "origin/#{branch}"
+  else
+    run! "git", "-C", repo, "worktree", "add", "--no-track", "-b", branch, dir, "origin/main"
+  end
+end
+
+def link(name, key)
+  File.symlink(File.join("..", REPOS.fetch(key)), repo_dir(name, key))
+  puts "\n== #{repo_dir(name, key)} -> ../#{REPOS.fetch(key)}"
+end
+
+def with_database(url, database) = URI(url).tap { _1.path = "/#{database}" }.to_s
+
+def port_open?(url)
+  uri = URI(url)
+  Socket.tcp(uri.host, uri.port || 5432, connect_timeout: 1).close
+  true
+rescue SystemCallError, SocketError, IOError
+  false
+end
+
+# .env from main, the environment's databases in .env.development.local and .env.test.local, the gems, the test
+# database and the boundary downloads
+def setup_portal(name)
+  dir = repo_dir(name, "portal")
+  environment = environment(name)
+  main_env = File.join(MAIN_PORTAL, ".env")
+  FileUtils.cp(main_env, dir) if File.exist?(main_env)
+  database_url = File.read(File.join(dir, File.exist?(main_env) ? ".env" : ".env.sample"))[/^DATABASE_URL=(\S+)/, 1]
+  test_url = File.read(File.join(dir, ".env.test"))[/^DATABASE_URL=(\S+)/, 1]
+  File.write(File.join(dir, ".env.development.local"), <<~ENV)
+    # written by bin/worktree: the environment #{name} has databases of its own, see "Work on several branches at once"
+    # in README.md. bin/ops reads OPS_ENV for the names of its Triage and Backoffices.
+    OPS_ENV=#{name}
+    DATABASE_URL=#{with_database(database_url, environment.portal_database)}
+  ENV
+  File.write(File.join(dir, ".env.test.local"), <<~ENV)
+    # written by bin/worktree: the test database of the environment #{name}
+    DATABASE_URL=#{with_database(test_url, environment.portal_test_database)}
+  ENV
+  puts "\n== .env, .env.development.local and .env.test.local in #{dir}"
+
+  BOUNDARY_DOWNLOADS.each do |file|
+    source = File.join(MAIN_PORTAL, file)
+    next unless File.exist?(source)
+
+    # a hard link takes no space, a reset in either removes only its own
+    File.link(source, File.join(dir, file))
+  rescue SystemCallError
+    FileUtils.cp(source, File.join(dir, file))
+  end
+
+  system("bundle", "check", chdir: dir, out: File::NULL) || run!("bundle", "install", chdir: dir)
+  if port_open?(database_url)
+    run! "bin/rails", "db:prepare", chdir: dir, env: { "RAILS_ENV" => "test" }
+  else
+    puts "\n== No Postgres answers, create the test database later: RAILS_ENV=test bin/rails db:prepare"
+  end
+end
+
+# Triage reads its .env, the same for every environment
+def setup_triage(name)
+  source = File.join(main_repo("triage"), ".env")
+  FileUtils.cp(source, repo_dir(name, "triage")) if File.exist?(source)
+end
+
+def describe(name)
+  REPOS.each_key.map do |key|
+    dir = repo_dir(name, key)
+    state =
+      if File.symlink?(dir) then "-> the clone (#{git(main_repo(key), "branch", "--show-current")})"
+      elsif Dir.exist?(dir) then git(dir, "branch", "--show-current").then { _1.empty? ? "detached #{git(dir, "rev-parse", "--short", "HEAD")}" : _1 }
+      else "missing"
+      end
+    [ REPOS[key], state ]
+  end
+end
+
+def new_environment(branch, options, pr: nil)
+  check_layout!
+  name = options[:name] || default_name(branch)
+  check_name!(name)
+  fetch(*REPOS.keys)
+  FileUtils.mkdir_p(env_dir(name))
+  begin
+    if pr
+      # from a fork, gh fetches it
+      run! "git", "-C", MAIN_PORTAL, "worktree", "add", "--detach", repo_dir(name, "portal"), "origin/main"
+      run! "gh", "pr", "checkout", pr.to_s, "-R", github_repo, chdir: repo_dir(name, "portal")
+    else
+      add_worktree(MAIN_PORTAL, repo_dir(name, "portal"), branch)
+    end
+    %w[triage backoffice].each do |key|
+      repo = main_repo(key)
+      if options[key.to_sym] || local_branch?(repo, branch) || remote_branch?(repo, branch)
+        add_worktree(repo, repo_dir(name, key), branch)
+        setup_triage(name) if key == "triage"
+      else
+        link(name, key)
+      end
+    end
+    setup_portal(name)
+  rescue RuntimeError => e
+    abort "\n#{e.message}. Fix it and run bin/worktree rm #{name}, then again"
+  end
+
+  puts "\n== Environment #{name} in #{env_dir(name)}"
+  describe(name).each { |repo, state| puts "  #{repo.ljust(20)} #{state}" }
+  puts <<~TEXT
+
+    Next:
+      cd #{repo_dir(name, "portal")}
+      bin/ops up                            # its own Triage and Backoffices, the other environments' stop
+      bin/activate-seeded-municipalities
+      bin/dev
+    Only the portal: bin/rails db:prepare, then bin/dev. Tests: bin/rails test, the test database is ready.
+  TEXT
+end
+
+# owner/repo of origin, gh would ask which remote to use when there are more
+def github_repo
+  git(MAIN_PORTAL, "remote", "get-url", "origin")[%r{github\.com[:/](.+?)(?:\.git)?\z}, 1] || abort("origin of #{MAIN_PORTAL} is not on GitHub")
+end
+
+def pr_environment(number, options)
+  check_layout!
+  info = capture("gh", "pr", "view", number, "-R", github_repo, "--json", "headRefName,isCrossRepository,title")
+  abort "gh found no pull request #{number}" if info.empty?
+
+  info = JSON.parse(info)
+  puts "== ##{number} #{info["title"]} (#{info["headRefName"]})"
+  new_environment(info["headRefName"], options, pr: (number if info["isCrossRepository"]))
+end
+
+def add(key, name)
+  check_layout!
+  abort "Add triage or backoffice, see bin/worktree --help" unless %w[triage backoffice].include?(key)
+  name ||= LocalDev::Environment.new(APP_ROOT).name
+  abort "main is the clones, add a worktree to another environment: bin/worktree add #{key} NAME" if main?(name)
+  dir = repo_dir(name, key)
+  abort "No environment #{name} in #{ROOT}" unless Dir.exist?(env_dir(name))
+  abort "#{dir} is a worktree already" unless File.symlink?(dir)
+  branch = git(repo_dir(name, "portal"), "branch", "--show-current")
+  abort "#{repo_dir(name, "portal")} is on no branch, check one out first" if branch.empty?
+
+  fetch(key)
+  File.delete(dir)
+  begin
+    add_worktree(main_repo(key), dir, branch)
+  rescue RuntimeError => e
+    link(name, key)
+    abort "\n#{e.message}, the link to the clone is back"
+  end
+  setup_triage(name) if key == "triage"
+  if key == "backoffice"
+    # the Backoffices set up by bin/ops before, dev/up wrote their .env.<instance> into the clone
+    LOCAL_BACKOFFICES.each do |instance|
+      file = ".env.#{environment(name).backoffice_instance(instance)}"
+      FileUtils.mv(File.join(main_repo(key), file), dir) if File.exist?(File.join(main_repo(key), file))
+    end
+  end
+  puts "\n== #{dir} is a worktree on #{branch}. Build it: bin/ops up --build in #{repo_dir(name, "portal")}"
+end
+
+def environments
+  # a folder with a worktree of the portal, its .git is a file
+  worktrees = Dir[File.join(ROOT, "*", REPOS["portal"], ".git")].select { File.file?(_1) }
+  [ LocalDev::Environment::MAIN, *worktrees.map { File.basename(File.dirname(_1, 2)) }.sort ]
+end
+
+def running_projects = capture("docker", "ps", "--format", '{{.Label "com.docker.compose.project"}}').split.uniq
+
+def list
+  check_layout!
+  running = running_projects
+  portal = LocalDev.listening_dir(PORTAL_PORT)
+  current = LocalDev::Environment.new(APP_ROOT).name
+  rows = environments.map do |name|
+    environment = main?(name) ? main_environment : environment(name)
+    stack = [
+      ("bin/dev" if portal == File.realpath(repo_dir(name, "portal"))),
+      ("Triage" if running.include?(environment.triage_project)),
+      *LOCAL_BACKOFFICES.select { running.include?(environment.backoffice_project(_1)) }
+    ].compact
+    [ "#{name == current ? "*" : " "} #{name}", *describe(name).map(&:last), stack.empty? ? "" : "runs #{stack.join(", ")}" ]
+  end
+  rows.unshift([ "  environment", *REPOS.values, "" ])
+  widths = rows.transpose.map { |column| column.map(&:length).max }
+  rows.each { |row| puts row.zip(widths).map { |cell, width| cell.ljust(width) }.join("  ").rstrip }
+end
+
+def postgres_ready!
+  url = main_environment.database_url
+  return url if port_open?(url)
+
+  # bin/ops down stopped it
+  if capture("docker", "inspect", "-f", "{{.State.Status}}", "ops-postgres").strip == "exited"
+    run! "docker", "start", "ops-postgres"
+    30.times do
+      return url if system("docker", "exec", "ops-postgres", "pg_isready", "-q", out: File::NULL, err: File::NULL)
+
+      sleep 1
+    end
+  end
+  abort "No Postgres answers at #{URI(url).host}:#{URI(url).port}, the databases can't be dropped: start it, e.g. bin/ops up"
+end
+
+# containers, volumes, networks and the images compose built, images by name: services built alike share an id
+def project_ids(kind, project)
+  command =
+    case kind
+    when "container" then %w[docker ps -aq]
+    when "image" then %w[docker image ls --format {{.Repository}}:{{.Tag}}]
+    else [ "docker", kind, "ls", "-q" ]
+    end
+  capture(*command, "--filter", "label=com.docker.compose.project=#{project}").split
+end
+
+def confirm!(message, yes)
+  return if yes
+  abort "#{message}\nRun it with --yes." unless $stdin.tty?
+
+  print "#{message}\nContinue? [y/N] "
+  abort "Nothing changed." unless $stdin.gets.to_s.strip.downcase.start_with?("y")
+end
+
+# Removes everything of the environment, before that checks it all, so it changes nothing when it can't
+def remove(name, options)
+  check_layout!
+  abort "main is the clones, it stays" if main?(name)
+  abort "No environment #{name} in #{ROOT}" unless Dir.exist?(env_dir(name))
+
+  environment = environment(name)
+  worktrees = REPOS.keys.select { Dir.exist?(repo_dir(name, _1)) && !File.symlink?(repo_dir(name, _1)) }
+  links = REPOS.keys.select { File.symlink?(repo_dir(name, _1)) }
+  dirty = worktrees.map { repo_dir(name, _1) }.reject { git(_1, "status", "--porcelain").empty? }
+  abort "Uncommitted or untracked files in #{dirty.join(", ")}: commit, stash or remove them first" if dirty.any?
+  if Dir.exist?(repo_dir(name, "portal")) && LocalDev.listening_dir(PORTAL_PORT) == File.realpath(repo_dir(name, "portal"))
+    abort "bin/dev of #{name} runs, stop it first"
+  end
+
+  postgres_url = main_environment.postgres_url
+  postgres_ready!
+  candidates = [ environment.portal_database, environment.portal_test_database, environment.triage_database,
+    *LOCAL_BACKOFFICES.map { environment.backoffice_database(_1) } ]
+  existing = capture("psql", postgres_url, "-XtAc", "SELECT datname FROM pg_database").split
+  databases = candidates & existing
+  projects = [ environment.triage_project, *LOCAL_BACKOFFICES.map { environment.backoffice_project(_1) } ]
+    .select { |project| %w[container volume image].any? { project_ids(_1, project).any? } }
+  env_files = LOCAL_BACKOFFICES.map { File.join(main_repo("backoffice"), ".env.#{environment.backoffice_instance(_1)}") }.select { File.exist?(_1) }
+  fetch(*worktrees)
+  branches = worktrees.filter_map do |key|
+    branch = git(repo_dir(name, key), "branch", "--show-current")
+    [ key, branch, git?(main_repo(key), "merge-base", "--is-ancestor", branch, "origin/main") ] unless branch.empty?
+  end
+
+  listed = ->(items) { items.empty? ? "none" : items.join(", ") }
+  merged, kept = branches.partition(&:last).map { |part| part.map { |key, branch| "#{branch} (#{REPOS[key]})" } }
+  confirm!(<<~TEXT.chomp, options[:yes])
+    This removes the environment #{name} in #{env_dir(name)}:
+      worktrees: #{listed.(worktrees.map { REPOS[_1] })}
+      links to the clones: #{listed.(links.map { REPOS[_1] })}
+      databases: #{listed.(databases)}
+      Docker compose projects with their volumes and images: #{listed.(projects)}
+      branches in origin/main, deleted: #{listed.(merged)}
+      branches not in origin/main, kept: #{listed.(kept)}
+  TEXT
+
+  projects.each do |project|
+    containers = project_ids("container", project)
+    run! "docker", "rm", "-f", *containers if containers.any?
+    %w[volume network image].each do |kind|
+      ids = project_ids(kind, project)
+      run! "docker", kind, "rm", *ids if ids.any?
+    end
+  end
+  databases.each { run! "psql", postgres_url, "-Xqc", %(DROP DATABASE IF EXISTS "#{_1}" WITH (FORCE)) }
+  env_files.each { File.delete(_1) }
+  worktrees.each { run! "git", "-C", main_repo(_1), "worktree", "remove", repo_dir(name, _1) }
+  branches.each do |key, branch, merged|
+    # -D: merged into origin/main, the clone's main may be behind it
+    if merged
+      run! "git", "-C", main_repo(key), "branch", "-D", branch
+    else
+      puts "\n== #{branch} stays in #{REPOS[key]}, it is not in origin/main. Delete it: git -C #{main_repo(key)} branch -D #{branch}"
+    end
+  end
+  links.each { File.delete(repo_dir(name, _1)) }
+  left = Dir.children(env_dir(name)) - [ ".DS_Store" ]
+  if left.empty?
+    FileUtils.rm_rf(env_dir(name))
+    puts "\n== Removed the environment #{name}"
+  else
+    puts "\n== #{env_dir(name)} still has #{left.join(", ")}, remove them by hand"
+  end
+  puts "   cd #{MAIN_PORTAL}" if Dir.pwd.start_with?(env_dir(name) + "/")
+end
+
+$stdout.sync = true
+options = {}
+parser = OptionParser.new do |opts|
+  # the help is the first comment block of this file
+  opts.banner = File.readlines(__FILE__).drop(1).take_while { _1.start_with?("#") }.map { _1.sub(/^# ?/, "") }.join.chomp
+  opts.on("--name=NAME", "new, pr: the environment's folder, by default the branch without its prefix") { options[:name] = _1 }
+  opts.on("--triage", "new: a worktree of Triage on the branch, also when it has no branch of the name yet") { options[:triage] = true }
+  opts.on("--backoffice", "new: a worktree of the Backoffice on the branch, the same") { options[:backoffice] = true }
+  opts.on("--yes", "rm: don't ask") { options[:yes] = true }
+end
+arguments = begin
+  parser.parse(ARGV)
+rescue OptionParser::ParseError => e
+  abort "#{e.message}, see bin/worktree --help"
+end
+
+case arguments.shift
+when "new" then new_environment(arguments.shift || abort(parser.help), options)
+when "pr" then pr_environment(arguments.shift&.delete_prefix("#") || abort(parser.help), options)
+when "add" then add(arguments.shift, arguments.shift)
+when "list" then list
+when "rm" then remove(arguments.shift || abort(parser.help), options)
+else abort parser.help
+end

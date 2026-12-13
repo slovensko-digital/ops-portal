@@ -6,9 +6,11 @@ class ResponsibleSubjects::ProDowngradeTest < ActiveSupport::TestCase
 
   setup do
     @client = ZammadApiClient.new(url: ENV.fetch("TRIAGE_ZAMMAD_URL"), http_token: "token")
+    @municipality = municipalities(:Malacky)
     @responsible_subject = responsible_subjects(:pro)
+    @responsible_subject.update!(subject_name: "Malacky", municipality: @municipality)
     @backoffice_client = clients(:pro_backoffice)
-    @tenant = Connector::Tenant.create!(name: "Mesto Malacky", ops_api_subject_identifier: @backoffice_client.id)
+    @tenant = Connector::Tenant.create!(name: "Malacky", ops_api_subject_identifier: @backoffice_client.id)
     stub_pro_setup
   end
 
@@ -28,10 +30,10 @@ class ResponsibleSubjects::ProDowngradeTest < ActiveSupport::TestCase
     assert_not @backoffice_client.reload.active?
     assert_predicate @tenant.reload, :inactive?
 
-    assert_requested :post, zammad_url("organizations"), query: hash_including({}), body: hash_including("name" => "Mesto Malacky")
+    assert_requested :post, zammad_url("organizations"), query: hash_including({}), body: hash_including("name" => "Malacky")
     assert_requested :put, zammad_url("users/59"), body: { "organization_id" => 5, "roles" => [ "Portal User", "Externý zodpovedný subjekt" ] }
     assert_requested :post, zammad_url("users"), query: hash_including({}), body: hash_including(
-      "email" => "jan.novak@malacky.sk", "organization" => "Mesto Malacky", "roles" => [ "Customer" ]
+      "email" => "jan.novak@malacky.sk", "organization" => "Malacky", "roles" => [ "Customer" ]
     )
     assert_not_requested :post, zammad_url("groups"), query: hash_including({})
     assert_not_requested :post, zammad_url("triggers")
@@ -43,33 +45,34 @@ class ResponsibleSubjects::ProDowngradeTest < ActiveSupport::TestCase
 
   test "plan lists the users, the disabled connection and the new email" do
     assert_equal [
-      "Triage: keep responsible subject user 4242, group Mesto Malacky and the 700 trigger",
-      "Triage: create organization Mesto Malacky",
-      "Triage and portal: add existing user podatelna@malacky.sk (59, Customer, Portal User) to organization Mesto Malacky, Externý zodpovedný subjekt",
-      "Triage and portal: create user jan.novak@malacky.sk to organization Mesto Malacky, Customer",
+      "Triage: keep responsible subject user 4242, group Malacky and the 700 trigger",
+      "Triage: create organization Malacky",
+      "Triage and portal: add existing user podatelna@malacky.sk (59, Customer, Portal User) to organization Malacky, Externý zodpovedný subjekt",
+      "Triage and portal: create user jan.novak@malacky.sk to organization Malacky, Customer",
       "Portal: disable Client #{@backoffice_client.id} and Connector::Tenant #{@tenant.id}",
       "Portal: set responsible subject #{@responsible_subject.id} BASIC, email podatelna@malacky.sk"
     ], build_downgrade.plan
   end
 
-  test "validate! rejects a missing, BASIC or not connected responsible subject" do
-    assert_invalid "Responsible subject Vinodol does not exist", name: "Vinodol"
+  test "validate! rejects a missing municipality, a missing, BASIC or not connected responsible subject" do
+    assert_invalid "Municipality 0 does not exist, find its id in /admin/municipalities", municipality_id: 0
+    assert_invalid "Municipality Vinodol (3) has no Mesto responsible subject", municipality_id: municipalities(:Vinodol).id
 
     @backoffice_client.update!(active: false)
-    assert_invalid "Responsible subject Mesto Malacky has no active Client"
+    assert_invalid "Responsible subject Malacky has no active Client"
 
     @responsible_subject.update!(pro: false)
-    assert_invalid "Responsible subject Mesto Malacky is not PRO"
+    assert_invalid "Responsible subject Malacky is not PRO"
   end
 
   test "validate! rejects an existing organization, a user in an organization and a user of another responsible subject" do
-    stub_zammad(:get, "organizations/search", body: [ { id: 5, name: "Mesto Malacky" } ])
+    stub_zammad(:get, "organizations/search", body: [ { id: 5, name: "Malacky" } ])
     stub_zammad(:get, "users/search", body: [
       zammad_fixture("zammad/user_organization_member", id: 59, email: "podatelna@malacky.sk", organization: "Mesto Pezinok")
     ]).with(query: hash_including("query" => "podatelna@malacky.sk"))
 
     error = assert_raises(ResponsibleSubjects::ProDowngrade::Invalid) { build_downgrade.validate! }
-    assert_includes error.message, "Triage organization Mesto Malacky already exists"
+    assert_includes error.message, "Triage organization Malacky already exists"
     assert_includes error.message, "Triage user podatelna@malacky.sk (59) is in organization Mesto Pezinok"
 
     assert_invalid "Portal user nitra@mesto.sk is a user of responsible subject", user_emails: "nitra@mesto.sk"
@@ -81,15 +84,15 @@ class ResponsibleSubjects::ProDowngradeTest < ActiveSupport::TestCase
     stub_zammad(:get, "groups", body: [ { id: 1, name: "Incoming" } ])
     stub_zammad(:get, "triggers", body: [])
     error = assert_raises(ResponsibleSubjects::ProDowngrade::Invalid) { build_downgrade.validate! }
-    assert_includes error.message, "Triage group Mesto Malacky does not exist"
-    assert_includes error.message, "Triage 700 trigger for Mesto Malacky does not exist"
+    assert_includes error.message, "Triage group Malacky does not exist"
+    assert_includes error.message, "Triage 700 trigger for Malacky does not exist"
   end
 
   private
 
   def build_downgrade(**overrides)
     ResponsibleSubjects::ProDowngrade.new(
-      name: "Mesto Malacky",
+      municipality_id: @municipality.id,
       user_emails: "podatelna@malacky.sk, jan.novak@malacky.sk",
       client: @client,
       **overrides
@@ -107,10 +110,10 @@ class ResponsibleSubjects::ProDowngradeTest < ActiveSupport::TestCase
       { id: 3, name: "Customer", group_ids: {} },
       { id: 7, name: "Externý zodpovedný subjekt", group_ids: {} }
     ])
-    stub_zammad(:get, "groups", body: [ { id: 1, name: "Incoming" }, { id: 9, name: "Mesto Malacky" } ])
+    stub_zammad(:get, "groups", body: [ { id: 1, name: "Incoming" }, { id: 9, name: "Malacky" } ])
     stub_zammad(:get, "triggers", body: [
-      { id: 70, name: "700 - Priradenie podnetu skupine Mesto Malacky Agent Smith",
-        condition: { "ticket.address_municipality" => { operator: "is", value: [ "Mesto Malacky" ] } } }
+      { id: 70, name: "700 - Priradenie podnetu skupine Malacky Agent Smith",
+        condition: { "ticket.address_municipality" => { operator: "is", value: [ "Malacky" ] } } }
     ])
     stub_zammad(:get, "organizations/search", body: [])
     stub_zammad(:get, "users/search", body: [])
@@ -121,12 +124,12 @@ class ResponsibleSubjects::ProDowngradeTest < ActiveSupport::TestCase
   end
 
   def stub_creation
-    stub_zammad(:post, "organizations", status: 201, body: { id: 5, name: "Mesto Malacky" })
+    stub_zammad(:post, "organizations", status: 201, body: { id: 5, name: "Malacky" })
     stub_zammad(:put, "users/59", body: { id: 59 })
     stub_zammad(:post, "users", status: 201, body: { id: 61 })
     { 59 => "podatelna@malacky.sk", 61 => "jan.novak@malacky.sk" }.each do |id, email|
       stub_zammad(:get, "users/#{id}", fixture: "zammad/user_organization_member",
-        overrides: { id: id, login: email, email: email, organization: "Mesto Malacky" })
+        overrides: { id: id, login: email, email: email, organization: "Malacky" })
     end
   end
 end

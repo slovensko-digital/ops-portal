@@ -8,6 +8,9 @@ class ZammadApiClient
   DEFAULT_ORIGIN = "portal"
   DEFAULT_ARTICLE_CONTENT_TYPE = "text/html"
   USERS_PER_PAGE = 1000
+  # of the group and the organization of a municipality (ResponsibleSubjects::TriageSetup and OrganizationSetup)
+  GROUP_ATTRIBUTES = { follow_up_possible: "yes", follow_up_assignment: true, active: true }.freeze
+  ORGANIZATION_ATTRIBUTES = { shared: false, domain_assignment: false, vip: false, active: true }.freeze
   # TODO: consider seeding this value
   DEFAULT_OPS_ADMIN_USER = {
     firstname: "Dobrovoľník Odkazu pre starostu",
@@ -595,13 +598,11 @@ class ZammadApiClient
   end
 
   def create_group!(name, email_address_id:)
-    @client.group.create(
-      name: name,
-      email_address_id: email_address_id,
-      follow_up_possible: "yes",
-      follow_up_assignment: true,
-      active: true
-    ).id
+    @client.group.create(name: name, email_address_id: email_address_id, **GROUP_ATTRIBUTES).id
+  end
+
+  def update_group!(group_id, attributes)
+    raw_api_request(:put, "groups/#{group_id}", attributes)
   end
 
   def find_email_address(email)
@@ -624,7 +625,11 @@ class ZammadApiClient
   end
 
   def create_organization!(name)
-    @client.organization.create(name: name, shared: false, domain_assignment: false, vip: false, active: true).id
+    @client.organization.create(name: name, **ORGANIZATION_ATTRIBUTES).id
+  end
+
+  def update_organization!(organization_id, attributes)
+    raw_api_request(:put, "organizations/#{organization_id}", attributes)
   end
 
   def get_organization(organization_id)
@@ -656,6 +661,10 @@ class ZammadApiClient
 
   def create_trigger!(attributes)
     raw_api_request(:post, "triggers", attributes)["id"]
+  end
+
+  def update_trigger!(trigger_id, attributes)
+    raw_api_request(:put, "triggers/#{trigger_id}", attributes)
   end
 
   def find_ticket_responsible_subject(ticket_id)

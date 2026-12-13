@@ -1,0 +1,86 @@
+[
+  {
+    "place_id": 186679872,
+    "licence": "Data © OpenStreetMap contributors, ODbL 1.0. http://osm.org/copyright",
+    "osm_type": "relation",
+    "osm_id": 2204237,
+    "lat": "48.5340465",
+    "lon": "17.6543968",
+    "category": "boundary",
+    "type": "administrative",
+    "place_rank": 16,
+    "importance": 0.43398728502681116,
+    "addresstype": "municipality",
+    "name": "Nižná",
+    "display_name": "Nižná, okres Piešťany, Trnavský kraj, 922 06, Slovensko",
+    "boundingbox": [
+      "48.5094830",
+      "48.5462602",
+      "17.6324960",
+      "17.6774439"
+    ]
+  },
+  {
+    "place_id": 184437004,
+    "licence": "Data © OpenStreetMap contributors, ODbL 1.0. http://osm.org/copyright",
+    "osm_type": "relation",
+    "osm_id": 2167089,
+    "lat": "49.3108177",
+    "lon": "19.5211633",
+    "category": "boundary",
+    "type": "administrative",
+    "place_rank": 16,
+    "importance": 0.42771066427573406,
+    "addresstype": "municipality",
+    "name": "Nižná",
+    "display_name": "Nižná, okres Tvrdošín, Žilinský kraj, Slovensko",
+    "boundingbox": [
+      "49.2845315",
+      "49.3520000",
+      "19.4335420",
+      "19.5543189"
+    ]
+  },
+  {
+    "place_id": 184880866,
+    "licence": "Data © OpenStreetMap contributors, ODbL 1.0. http://osm.org/copyright",
+    "osm_type": "node",
+    "osm_id": 26038403,
+    "lat": "49.3108177",
+    "lon": "19.5211633",
+    "category": "place",
+    "type": "village",
+    "place_rank": 19,
+    "importance": 0.42771066427573406,
+    "addresstype": "village",
+    "name": "Nižná",
+    "display_name": "Nižná, okres Tvrdošín, Žilinský kraj, 027 43, Slovensko",
+    "boundingbox": [
+      "49.2908177",
+      "49.3308177",
+      "19.5011633",
+      "19.5411633"
+    ]
+  },
+  {
+    "place_id": 188719887,
+    "licence": "Data © OpenStreetMap contributors, ODbL 1.0. http://osm.org/copyright",
+    "osm_type": "relation",
+    "osm_id": 2384768,
+    "lat": "48.6237142",
+    "lon": "21.3639050",
+    "category": "boundary",
+    "type": "administrative",
+    "place_rank": 16,
+    "importance": 0.5075637005087831,
+    "addresstype": "municipality",
+    "name": "Nižná Myšľa",
+    "display_name": "Nižná Myšľa, okres Košice-okolie, Košický kraj, 044 15, Slovensko",
+    "boundingbox": [
+      "48.6049687",
+      "48.6546811",
+      "21.3312958",
+      "21.3840105"
+    ]
+  }
+]

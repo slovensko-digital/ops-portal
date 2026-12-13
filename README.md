@@ -15,9 +15,18 @@ Update the matching file there when you change a flow.
 
 Tested on macOS and Linux.
 
-1. **Ruby** through a version manager: mise (the [Installing Ruby on Rails](https://guides.rubyonrails.org/install_ruby_on_rails.html)
-   guide sets it up), asdf or rbenv. The repo pins the version in `.ruby-version` and `.tool-versions`, don't
+1. **Ruby** through [asdf](https://asdf-vm.com), which installs the version pinned in `.tool-versions`. Don't
    install Ruby or Rails by hand.
+
+   ```bash
+   # macOS, with Homebrew; on Linux see https://asdf-vm.com/guide/getting-started.html
+   brew install asdf openssl@3 readline libyaml gmp autoconf
+   asdf plugin add ruby
+   ```
+
+   Then put asdf's shims on your `PATH` as its [guide](https://asdf-vm.com/guide/getting-started.html) says, for
+   zsh add `export PATH="${ASDF_DATA_DIR:-$HOME/.asdf}/shims:$PATH"` to `~/.zshrc`. mise or rbenv work too, they
+   read `.tool-versions` or `.ruby-version`.
 2. **System libraries**, including the PostgreSQL client: `db:prepare` loads `db/structure.sql` with `psql`.
 
    ```bash
@@ -53,11 +62,13 @@ Tested on macOS and Linux.
 
 To work on the portal itself, e.g. the frontend, without Triage and the Backoffices:
 
-1. Clone the repo and install Ruby:
+1. Clone the repo as `portal` into a folder `ops/`, the project's folder: Triage, the Backoffice and the environments
+   of [`bin/worktree`](#work-on-several-branches-at-once) go next to it. Then install Ruby:
 
    ```bash
-   git clone https://github.com/slovensko-digital/ops-portal.git && cd ops-portal
-   mise install   # or asdf install, rbenv install; check with ruby -v
+   mkdir ops && cd ops
+   git clone https://github.com/slovensko-digital/ops-portal.git portal && cd portal
+   asdf install   # or mise install, rbenv install; check with ruby -v
    ```
 
 2. Copy the local settings:
@@ -112,11 +123,12 @@ The portal, a local Triage and local Backoffices, to click through the whole flo
    Backoffices run in it. Give it about 4.5 GB of memory (about 1.5 GB per Zammad: Triage and two Backoffices).
 
 2. Clone [ops-triage-zammad](https://github.com/slovensko-digital/ops-triage-zammad) and
-   [ops-backoffice-saas](https://github.com/slovensko-digital/ops-backoffice-saas) next to this repo:
+   [ops-backoffice-saas](https://github.com/slovensko-digital/ops-backoffice-saas) next to this repo, in `ops/`, as
+   `triage-zammad` and `backoffice-saas`:
 
    ```bash
-   cd .. && git clone https://github.com/slovensko-digital/ops-triage-zammad.git \
-     && git clone https://github.com/slovensko-digital/ops-backoffice-saas.git && cd ops-portal
+   cd .. && git clone https://github.com/slovensko-digital/ops-triage-zammad.git triage-zammad \
+     && git clone https://github.com/slovensko-digital/ops-backoffice-saas.git backoffice-saas && cd portal
    ```
 
 3. Install the gems:
@@ -178,15 +190,15 @@ Options:
 ```
 
 `up` and `reset` start the Backoffices in `--backoffices` (`none`: only Triage). Without it they start the ones set
-up before, running or stopped (each has a `.env.<instance>` in `../ops-backoffice-saas`), Malacky when there are
+up before, running or stopped (each has a `.env.<instance>` in `../backoffice-saas`), Malacky when there are
 none. So after `up --backoffices=none` a plain `reset` starts the stopped Backoffices again. The list of Backoffices
 is in `config/local_backoffices.yml`.
 
 `bin/ops` only touches the compose projects `ops-triage-zammad`, `ops-backoffice-<instance>`, the container
 `ops-postgres` and the databases `ops_triage_development` and `ops_backoffice_<instance>_development` in it, other
 projects (e.g. `ops-triage-e2e`) keep running. It starts Triage with `docker-compose.ops-postgres.yml`, which leaves
-out Triage's own Postgres, the Backoffices' `dev/compose` does the same. The worktrees of this repo share its ports and
-Postgres, run `bin/ops` and `bin/dev` in one of them at a time.
+out Triage's own Postgres, the Backoffices' `dev/compose` does the same. In an environment of `bin/worktree` these
+names have the environment in them, see [Work on several branches at once](#work-on-several-branches-at-once).
 
 ### up
 
@@ -275,6 +287,101 @@ bin/ops logs triage zammad-railsserver
 bin/ops logs malacky
 ```
 
+## Work on several branches at once
+
+`bin/worktree` gives each branch an environment: a folder in the project's folder `ops/`, next to the clones, with a
+worktree of this repo on the branch. Triage and the Backoffice are a worktree on the same branch when the branch
+changes them, otherwise a link to their clone, the same rule as the [PR previews](#pr-preview-environments) (the
+branch of the same name, `main` when there is none).
+
+```
+ops/                                             the project's folder
+  portal, triage-zammad, backoffice-saas         the clones, keep them on main: the environment main
+  admin-home/portal                              worktree on feat/admin-home
+  admin-home/triage-zammad -> ../triage-zammad   link to the clone, the branch doesn't change Triage
+  admin-home/backoffice-saas -> ../backoffice-saas
+  opsi-links/portal                              worktree on feat/opsi-links
+  opsi-links/triage-zammad                       worktree on feat/opsi-links
+  opsi-links/backoffice-saas -> ../backoffice-saas
+```
+
+Each environment has databases, a Triage and Backoffices of its own: its migrations, seeds and tickets don't reach
+the others. They share the ports and the Postgres, so one stack runs at a time: `bin/ops up` in an environment stops
+the Triage and the Backoffices of the others, their data stays, and warns when `bin/dev` of another one runs on port
+3000 (Triage sends its webhooks there). Tests need no stack, they run in several environments at once.
+
+```
+$ bin/worktree
+Commands:
+  bin/worktree new BRANCH [--name=NAME] [--triage] [--backoffice]  # Environment for a new or an existing branch
+  bin/worktree pr NUMBER [--name=NAME]                             # Environment for a pull request
+  bin/worktree add triage|backoffice [NAME]                        # Worktree on the branch instead of the link
+  bin/worktree list                                                # Environments, their branches, which one runs
+  bin/worktree rm NAME [--yes]                                     # Remove it, its data and its merged branches
+```
+
+Test a pull request locally, from any checkout:
+
+```bash
+bin/worktree pr 284                  # also from a fork; Triage and the Backoffice on its branch when they have one
+cd ../triage-trigger-districts/portal          # from the clone, bin/worktree prints where
+bin/ops up                           # builds the images of its own Triage the first time
+bin/activate-seeded-municipalities
+bin/dev
+```
+
+Start new work, the branch starts from `origin/main`:
+
+```bash
+bin/worktree new feat/admin-home     # the environment admin-home, Triage and the Backoffice linked to their clones
+bin/worktree new fix/x --triage      # with a worktree of Triage on fix/x from the start
+bin/worktree add triage              # later, in the environment: Triage on its branch instead of the link
+bin/ops up --build                   # after add, and after changing Triage or the Backoffice
+```
+
+Clean up after the merge, with its `bin/dev` stopped:
+
+```bash
+bin/worktree rm admin-home
+```
+
+`rm` lists what it removes and asks first: the worktrees and links, the databases, the Docker containers, volumes
+and images of its Triage and Backoffices, and the branches that are in `origin/main`. A branch that isn't, e.g.
+squash merged or not merged yet, stays, `rm` prints how to delete it. It refuses while a worktree has uncommitted or
+untracked files.
+
+`new` copies `.env` from the clone, writes the environment's databases into `.env.development.local` and
+`.env.test.local`, links the boundary downloads of `tmp/`, installs the gems and creates the test database. The
+names:
+
+| | `main` | the environment `admin-home` |
+|---|---|---|
+| Portal databases | `ops_development`, `ops_test` | `ops_development_admin_home`, `ops_test_admin_home` |
+| Triage | compose project `ops-triage-zammad`, database `ops_triage_development` | `ops-triage-zammad-admin-home`, `ops_triage_development_admin_home` |
+| Backoffice Malacky | http://malacky.localhost:8081, compose project `ops-backoffice-malacky`, database `ops_backoffice_malacky_development` | http://malacky-admin-home.localhost:8081, `ops-backoffice-malacky-admin-home`, `ops_backoffice_malacky_admin_home_development` |
+
+The ports are the same in each environment, see [Local URLs](#local-urls). `bin/lib/environment.rb` makes the
+names, `bin/ops` and `bin/activate-seeded-municipalities` use them. Keep the clones on `main`: the links run
+whatever is checked out there. `bin/ops` refuses to run in a worktree made without `bin/worktree`, it would use
+the databases of `main`.
+
+### Move to this layout
+
+The clones go next to each other into one folder, `ops/` is the name we suggest, without the `ops-` of their repos'
+names. From clones named after their repos, with `bin/dev` stopped:
+
+```bash
+cd ops   # the folder with the clones
+mv ops-portal portal && mv ops-triage-zammad triage-zammad && mv ops-backoffice-saas backoffice-saas
+for repo in portal triage-zammad backoffice-saas; do git -C "$repo" worktree repair; done   # their worktrees find them again
+cd portal && bin/ops up   # recreates the containers from the renamed folders, the data stays
+```
+
+A worktree made before by `git worktree add` (e.g. `ops-portal-admin-home` next to the clones) has no environment of
+its own, `bin/ops` refuses to run in it: commit or stash its changes, `git worktree remove` it and make it again with
+`bin/worktree new <its branch>`. Replace a second clone (e.g. `ops-portal-2`) the same way: push its branch, remove
+it, then `bin/worktree new <its branch>`.
+
 ## Local URLs
 
 | What | URL | Login |
@@ -291,7 +398,8 @@ bin/ops logs malacky
 | Databases of the portal, Triage and the Backoffices | `postgresql://ops:ops@localhost:5432/<database>`: `ops_development`, `ops_triage_development`, `ops_backoffice_malacky_development`, `ops_backoffice_trnava_development` | `ops` / `ops` |
 
 Each Backoffice has a host name of its own. Cookies ignore ports, so on the same host name Triage and the
-Backoffices log each other out. Chrome and Firefox resolve `*.localhost` without any setup.
+Backoffices log each other out. Chrome and Firefox resolve `*.localhost` without any setup. In an environment of `bin/worktree`
+the Backoffices have it in their host name, e.g. http://malacky-admin-home.localhost:8081, the ports stay the same.
 
 Who calls whom: the portal calls Triage at `localhost:8080` and a Backoffice at `localhost:<port>`. Triage and the
 Backoffices call the portal at `host.docker.internal:3000` (webhooks signed with `WEBHOOK_SECRET`,
@@ -318,10 +426,22 @@ After `bin/activate-seeded-municipalities`:
 
 | Municipality | Responsible subject | In Triage |
 |---|---|---|
-| Banská Bystrica, Nitra, Pezinok | BASIC | group and 700 trigger of the volunteer `dobrovolnik@example.org`, organization with `podatelna@<municipality>.example.com` and `jan.novak@<municipality>.example.com` |
+| Banská Bystrica, Trenčín, Nitra, Pezinok, Nižná (Žilinský kraj) | BASIC, Banská Bystrica and Trenčín as a whole with their city parts | group and 700 trigger of the volunteer `dobrovolnik@example.org` (the trigger of Banská Bystrica and Trenčín also matches their city parts), organization with `podatelna@<municipality>.example.com` and `jan.novak@<municipality>.example.com` |
 | Malacky | PRO when its Backoffice runs, otherwise BASIC | group and 700 trigger, no organization when PRO |
 | Trnava | PRO with `--backoffices=malacky,trnava` (activated BASIC, then upgraded), otherwise BASIC | group and 700 trigger, no organization when PRO |
-| Bratislava and its city parts | BASIC, seeded active | nothing, `activate_basic` doesn't support city parts yet |
+| Bratislava and its city parts | BASIC, seeded active | nothing, `activate_basic` doesn't support city parts with their own responsible subjects yet |
+| Zázrivá, Svätý Jur, Liptovská Teplička, Jarok, Nižná (Trnavský kraj), Žilina with its city parts | archived and inactive like on production, with old issues not in Triage (all Archivovaný, before and since 2020), activate them by hand: `bin/rails responsible_subjects:activate_basic MUNICIPALITY_ID=… USERS=… TRIAGE_ZAMMAD_AGENT_EMAIL=dobrovolnik@example.org` | nothing |
+
+The archived municipalities are the cases of activating an existing one (`db/seeds/archived_municipalities.rb`):
+Zázrivá is reused with its RS, Svätý Jur also has its city police, which is left as it is, Liptovská Teplička has no
+RS and gets one, Jarok's RS is named `Obec Jarok` and is refused until renamed, and Nižná (Trnavský kraj) shares its name
+with the Nižná in Žilinský kraj that `bin/activate-seeded-municipalities` activates, their ids tell them apart. The
+one in Žilinský kraj is seeded the way a municipality created in `/admin/municipalities/new` is: inactive, without a
+responsible subject or issues, its boundary mapped by its location. Žilina is activated as a whole with its archived city parts, its 700 trigger matches each of them. A database seeded
+before they were added gets them by `bin/rails runner 'load "db/seeds/archived_municipalities.rb"'` and
+`bin/rails municipality_boundaries:match_municipalities_by_location`. The city parts and Nižná in Žilinský kraj come
+by `bin/rails runner 'load "db/seeds/municipalities.rb"'`, then `bin/rails municipality_boundaries:import_all` maps
+their boundaries by their location.
 
 New issues in an activated municipality go to the volunteer's group in Triage. The seeded issues stay only in the
 portal, the seeds don't send them to Triage.
@@ -352,12 +472,17 @@ back: when a step fails, the steps printed before it are done.
 
 ### BASIC
 
-`activate_basic` creates the municipality and its responsible subject in the portal, and in Triage the volunteer's
+First create the municipality in `/admin/municipalities/new` (unless it exists, archived) and map its boundary in
+`/admin/municipality_boundaries`, the tasks don't create municipalities. They take its id (`MUNICIPALITY_ID`, see
+`/admin/municipalities`), as do `upgrade_to_pro` and `downgrade_to_basic`. Without a boundary no issue can be
+reported in the municipality, the activations warn about it (⚠ municipality) and go on.
+
+`activate_basic` creates the municipality's responsible subject in the portal, and in Triage the volunteer's
 group, the 700 trigger and the municipality's organization with its users, then activates it. Triage emails the
 municipality's users about its tickets.
 
 ```bash
-bin/rails responsible_subjects:activate_basic BOUNDARY_ID=1273 NAME="Nižná" DISTRICT="Žilinský kraj" \
+bin/rails responsible_subjects:activate_basic MUNICIPALITY_ID=1234 \
   USERS="podatelna@nizna.sk, starosta@nizna.sk" TRIAGE_ZAMMAD_AGENT_EMAIL=… DRY_RUN=1
 ```
 
@@ -369,10 +494,10 @@ bin/rails responsible_subjects:activate_basic BOUNDARY_ID=1273 NAME="Nižná" DI
 `Connector::Tenant`, a later `upgrade_to_pro` enables them again. Both ask to confirm, `YES=1` doesn't.
 
 ```bash
-bin/rails responsible_subjects:activate_pro BOUNDARY_ID=… NAME="Stupava" DISTRICT="Bratislavský kraj" \
+bin/rails responsible_subjects:activate_pro MUNICIPALITY_ID=1234 \
   TRIAGE_ZAMMAD_AGENT_EMAIL=… BACKOFFICE_URL=https://stupava.odkazprestarostu.sk/ DRY_RUN=1
-bin/rails responsible_subjects:upgrade_to_pro NAME="Malacky" BACKOFFICE_URL=https://malacky.odkazprestarostu.sk/ DRY_RUN=1
-bin/rails responsible_subjects:downgrade_to_basic NAME="Malacky" USERS="podatelna@malacky.sk, jan.novak@malacky.sk"
+bin/rails responsible_subjects:upgrade_to_pro MUNICIPALITY_ID=1234 BACKOFFICE_URL=https://malacky.odkazprestarostu.sk/ DRY_RUN=1
+bin/rails responsible_subjects:downgrade_to_basic MUNICIPALITY_ID=1234 USERS="podatelna@malacky.sk, jan.novak@malacky.sk"
 ```
 
 `activate_pro` and `upgrade_to_pro` generate the Backoffice's `API_TOKEN` and `WEBHOOK_SECRET` unless you pass
@@ -388,7 +513,8 @@ same name, or the preview won't have it. See [preview/README.md](preview/README.
 
 ## Testing
 
-Create the test database once with `RAILS_ENV=test bin/rails db:prepare`, then run `bin/rails test:all` (system
+Create the test database once with `RAILS_ENV=test bin/rails db:prepare` (`bin/worktree new` does it in a new
+environment), then run `bin/rails test:all` (system
 tests need Chrome). `bin/ci` runs everything CI runs. See [docs/TESTING.md](docs/TESTING.md) for what to test at which
 level.
 
@@ -409,7 +535,7 @@ Backoffice (a PRO municipality), and with Trnava a hand-off from one PRO municip
 3. In the Backoffice, post a public (not internal) note or change the OPS state, it reaches Triage and the portal.
 4. With Trnava: change the responsible subject to Trnava in the Backoffice of Malacky, the ticket shows up in the
    Backoffice of Trnava.
-5. Downgrade and upgrade again: `bin/rails responsible_subjects:downgrade_to_basic NAME=Trnava
+5. Downgrade and upgrade again: `bin/rails responsible_subjects:downgrade_to_basic MUNICIPALITY_ID=<Trnava's id>
    USERS=podatelna@trnava.example.com,jan.novak@trnava.example.com`, Triage emails Trnava again (Mailpit). Then
    `upgrade_to_pro` with Trnava's `BACKOFFICE_*` values from `config/local_backoffices.yml`, the Backoffice of
    Trnava works again.
@@ -421,6 +547,8 @@ Backoffice (a PRO municipality), and with Trnava a hand-off from one PRO municip
 | `role "ops" does not exist`, `password authentication failed for user "ops"`, `extension "postgis" is not available`, or port 5432 already allocated | Another Postgres has port 5432, the portal reaches it instead of the Docker one. Stop it, or set it up as your own server ("Use your own PostgreSQL" in [Prerequisites](#prerequisites)). |
 | `unrecognized configuration parameter "transaction_timeout"` | Your Postgres is older than 17. Use the Docker one or upgrade. |
 | `failed to execute: psql` | Install the PostgreSQL client, see [Prerequisites](#prerequisites). |
+| `bin/ops`: `is a worktree without an environment of its own` | The worktree was made by `git worktree add`, it would share the databases of `main`. Make it with `bin/worktree new <branch>`, see [Work on several branches at once](#work-on-several-branches-at-once). |
+| `bin/dev` of a worktree serves the data of `main`, while `bin/rails db:migrate` uses its own database | Its branch has a `bin/dev` that lets foreman load `.env`, whose `DATABASE_URL` names `ops_development`. Rebase the branch on `main`, or run `bin/dev --env /dev/null`. |
 | `docker compose`: `permission denied` (Linux) | `sudo usermod -aG docker $USER`, then log out and in. |
 | `bin/rails db:test:prepare` drops the development database | Use `RAILS_ENV=test bin/rails db:prepare`. `db:test:prepare` reads `DATABASE_URL` from `.env`, which names the development database. |
 | The new issue wizard says "Samospráva nie je zatiaľ zapojená do portálu Odkaz pre starostu" | The municipality boundaries are missing (step 5 of [Run only the portal](#run-only-the-portal)), or the place is outside an active municipality. |

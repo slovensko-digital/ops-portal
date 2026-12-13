@@ -183,7 +183,12 @@ Rails.application.routes.draw do
 
     namespace :admin do
       root "home#show"
-      resources :municipality_boundaries, only: [ :index, :show ]
+      resources :municipalities, only: [ :index, :show, :new, :create, :edit, :update ] do
+        get :locations, on: :collection
+        resources :municipality_districts, only: [ :show ]
+      end
+      resources :municipality_boundaries, only: [ :index, :show, :edit, :update ]
+      resources :responsible_subjects, only: [ :index, :show ]
       resources :users, only: [ :index, :show ]
       resources :prompts, path: "prompt_playground", param: :name, only: [ :index, :show ] do
         post :publish, on: :member

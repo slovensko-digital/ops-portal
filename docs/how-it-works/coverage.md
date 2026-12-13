@@ -39,6 +39,7 @@ and the Ruby patches are all untested. `test/integration/` is empty.
 | Connector inbound webhooks | [07](07-backoffice-connector.md) | controller tests (26) | ✅ | — |
 | Connector jobs (Triage → Backoffice, Backoffice → Triage) | [07](07-backoffice-connector.md) | — | ❌ | **all of them**: 17-25% lines; `SendNewActivityToTriageFromBackofficeJob` and `Connector::OpsApiClient` 0% |
 | Subtasks | [07](07-backoffice-connector.md#subtasks-podúlohy) | `lib/connector/subtask_parser_test.rb` (16), job test (7) | 🟡 | `<div>`/`<p>` lines |
+| Admin: create municipality, map its boundary | [08](08-onboarding.md) | `system/admin/municipalities_test.rb`, `system/admin/municipality_boundaries_test.rb`, `models/municipality_boundary_test.rb` | ✅ | — |
 | Basic activation | [08](08-onboarding.md) | `models/responsible_subjects/basic_activation_test.rb` (14) | ✅ | rake wrapper; partial-failure re-run |
 | PRO activation | [08](08-onboarding.md#pro-municipality-responsible_subjectsactivate_pro) | `models/responsible_subjects/pro_activation_test.rb` (6) | ✅ | rake wrapper; partial-failure re-run |
 | Upgrade BASIC → PRO | [08](08-onboarding.md#basic-to-pro-responsible_subjectsupgrade_to_pro) | `models/responsible_subjects/pro_upgrade_test.rb` (7) | ✅ | rake wrapper (confirmation prompt); partial-failure re-run |
@@ -59,8 +60,8 @@ and the Ruby patches are all untested. `test/integration/` is empty.
 | triage: volunteer rejects | yes | system note + `issue_rejected` mail; T not closed |
 | triage: volunteer requests supplement | yes (observed) | expect 2 emails today ([ops#1328](https://github.com/slovensko-digital/ops/issues/1328)) |
 | triage: volunteer accepts (+ RS before) | yes (observed) | RS + "Finálny text" required; R created, T closed, RS email, `issue_accepted` |
-| triage admin: onboard municipality | yes (`activate_basic`) | only non-existing municipalities; locally the seeded inactive ones with `EXISTING_MUNICIPALITY=1` |
-| triage admin: activate PRO municipality | yes (`activate_pro`, `upgrade_to_pro`) | `activate_pro` only non-existing municipalities, `upgrade_to_pro` BASIC ones; locally Malacky activated as PRO, Trnava upgraded, each with a local Backoffice |
+| triage admin: onboard municipality | yes (`activate_basic`) | archived/inactive municipalities and those created in the admin, after confirming it; its issues not in Triage are only reported, those since 2020 have to be imported first (`IMPORTED=1`), the task doesn't import them |
+| triage admin: activate PRO municipality | yes (`activate_pro`, `upgrade_to_pro`) | `activate_pro` archived/inactive municipalities and those created in the admin, `upgrade_to_pro` BASIC ones; locally Malacky activated as PRO, Trnava upgraded, each with a local Backoffice |
 | triage admin: downgrade PRO municipality | yes (`downgrade_to_basic`) | Client and Tenant disabled, enabled again by `upgrade_to_pro` |
 | triage admin: 7xx rules for RS / owner | 700 created by code; 750 hand-made | rule order is by name |
 | triage → portal: RS change / assignment | RS yes; owner/group **not mirrored** in the portal | |

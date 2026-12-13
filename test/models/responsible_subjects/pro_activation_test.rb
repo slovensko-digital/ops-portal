@@ -1,23 +1,25 @@
 require "test_helper"
 require "test_helpers/zammad_helper"
+require "test_helpers/checklist_helper"
 
 class ResponsibleSubjects::ProActivationTest < ActiveSupport::TestCase
   include ZammadHelper
+  include ChecklistHelper
 
   setup do
     @client = ZammadApiClient.new(url: ENV.fetch("TRIAGE_ZAMMAD_URL"), http_token: "token")
     stub_triage
+    # as created in /admin/municipalities/new, its boundary at its location mapped there
+    @municipality = Municipality.create!(name: "Nižná", district: districts(:za_kraj), latitude: 48.5, longitude: 17.5, active: false)
+    municipality_boundaries(:unmatched_municipality).update!(municipality: @municipality)
   end
 
-  test "call creates the municipality, the responsible subject, their Triage setup without an organization and the Backoffice connection" do
+  test "call creates the responsible subject of a municipality created in the admin, their Triage setup without an organization and the Backoffice connection" do
     stub_creation
 
     tenant = build_activation.call
 
-    municipality = Municipality.find_by!(name: "Nižná")
-    assert_predicate municipality, :active?
-    assert_equal districts(:za_kraj), municipality.district
-    assert_equal municipality, municipality_boundaries(:unmatched_municipality).reload.municipality
+    assert_predicate @municipality.reload, :active?
 
     responsible_subject = ResponsibleSubject.find_by!(subject_name: "Nižná")
     assert_predicate responsible_subject, :active?
@@ -46,9 +48,8 @@ class ResponsibleSubjects::ProActivationTest < ActiveSupport::TestCase
     assert_requested :post, zammad_url("users"), query: hash_including({}), times: 1
   end
 
-  test "call with use_existing_municipality activates the existing inactive municipality and responsible subject as PRO" do
-    municipality = Municipality.create!(name: "Nižná", district: districts(:za_kraj), latitude: 48.5, longitude: 17.5, active: false)
-    municipality_boundaries(:unmatched_municipality).update!(municipality: municipality)
+  test "call reuses the existing inactive municipality and responsible subject as PRO" do
+    municipality = @municipality
     existing = ResponsibleSubject.create!(
       subject_name: "Nižná", email: "nizna@not-existing-domain.com", municipality: municipality,
       responsible_subjects_type: responsible_subjects_types(:city), pro: false, active: false
@@ -56,7 +57,7 @@ class ResponsibleSubjects::ProActivationTest < ActiveSupport::TestCase
     stub_creation
 
     assert_no_difference -> { ResponsibleSubject.count } do
-      build_activation(use_existing_municipality: true, boundary_id: nil, district_name: nil).call
+      build_activation.call
     end
 
     assert_predicate municipality.reload, :active?
@@ -65,26 +66,47 @@ class ResponsibleSubjects::ProActivationTest < ActiveSupport::TestCase
     assert_equal 1, existing.clients.count
   end
 
-  test "validate! rejects a Triage group, organization or trigger that already exists" do
-    stub_zammad(:get, "groups", body: [ { id: 9, name: "Nižná" } ])
-    stub_zammad(:get, "organizations/search", body: [ { id: 5, name: "Nižná" } ])
-    stub_zammad(:get, "triggers", body: [
-      { id: 70, name: "700 - Priradenie podnetu skupine Nižná Agent Smith",
-        condition: { "ticket.address_municipality" => { operator: "is", value: [ "Nižná" ] } } }
+  test "call reuses the Triage group and 700 trigger left by an earlier activation and removes the organization" do
+    stub_zammad(:get, "groups", body: [
+      { id: 9, name: "Nižná", active: true, email_address_id: 1, follow_up_possible: "yes", follow_up_assignment: true }
     ])
+    stub_zammad(:get, "roles", body: [ { id: 8, name: "Portal Tech Account", group_ids: { "9" => [ "full" ] } }, { id: 3, name: "Customer", group_ids: {} } ])
+    stub_zammad(:get, "organizations/search", body: [ { id: 5, name: "Nižná" } ])
+    stub_zammad(:get, "organizations/5", body: { id: 5, name: "Nižná", member_ids: [ 59 ] })
+    stub_zammad(:get, "users/59", fixture: "zammad/user_organization_member",
+      overrides: { id: 59, login: "starosta@nizna.sk", email: "starosta@nizna.sk", organization: "Nižná", roles: [ "Externý zodpovedný subjekt" ] })
+    stub_zammad(:put, "users/59", body: { id: 59 })
+    stub_zammad(:delete, "organizations/5", body: {})
+    trigger = build_activation.send(:trigger_attributes, 9, 999).merge(id: 70)
+    stub_zammad(:get, "triggers", body: [ trigger ])
+    stub_zammad(:put, "triggers/70", body: { id: 70 })
+    stub_creation
 
-    error = assert_raises(ResponsibleSubjects::ProActivation::Invalid) { build_activation.validate! }
+    activation = build_activation
+    assert_empty activation.problems
+    assert_entry activation, "organization", "Nižná (5)", :fix, "a PRO municipality has none",
+      changes: [ "starosta@nizna.sk (59) member, Externý zodpovedný subjekt → not a member, Customer" ]
+    assert_entry activation, "Client and Tenant", nil, :new, "create",
+      changes: [ "Backoffice http://localhost:8081/", "webhook http://localhost:3000/connector/webhook", "receive customer activities false" ]
 
-    assert_includes error.message, "Triage group Nižná already exists"
-    assert_includes error.message, "Triage organization Nižná already exists"
-    assert_includes error.message, "Triage trigger \"700 - Priradenie podnetu skupine Nižná Agent Smith\" (70) already exists"
+    activation.call
+    responsible_subject = activation.responsible_subject
+
+    assert_not_requested :post, zammad_url("groups"), query: hash_including({})
+    assert_not_requested :post, zammad_url("triggers")
+    assert_requested :put, zammad_url("triggers/70"), body: hash_including(
+      "perform" => hash_including("ticket.responsible_subject" => { "value" => { "value" => responsible_subject.id, "label" => "Nižná" } })
+    )
+    assert_requested :put, zammad_url("users/59"), body: { "organization_id" => nil, "roles" => [ "Customer" ] }
+    assert_requested :delete, zammad_url("organizations/5"), query: hash_including({})
+    assert_empty activation.triage_fixes
   end
 
   test "validate! points an active BASIC responsible subject to upgrade_to_pro" do
-    responsible_subject = responsible_subjects(:pro)
-    responsible_subject.update!(pro: false)
+    ResponsibleSubject.create!(subject_name: "Nižná", municipality: @municipality, responsible_subjects_type: responsible_subjects_types(:city),
+      pro: false, active: true)
 
-    assert_invalid "Responsible subject Mesto Malacky is active as BASIC, make it PRO with responsible_subjects:upgrade_to_pro", name: "Mesto Malacky"
+    assert_invalid "Responsible subject Nižná is active as BASIC, make it PRO with responsible_subjects:upgrade_to_pro"
   end
 
   test "validate! rejects an existing Tenant, invalid URLs and a missing token or secret" do
@@ -108,9 +130,7 @@ class ResponsibleSubjects::ProActivationTest < ActiveSupport::TestCase
 
   def build_activation(**overrides)
     ResponsibleSubjects::ProActivation.new(
-      boundary_id: municipality_boundaries(:unmatched_municipality).id,
-      name: "Nižná",
-      district_name: "žilinský kraj",
+      municipality_id: @municipality.id,
       triage_agent_email: "agent@example.org",
       backoffice_url: "http://localhost:8081/",
       connector_webhook_url: "http://localhost:3000/connector/webhook",

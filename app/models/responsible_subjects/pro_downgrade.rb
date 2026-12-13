@@ -1,4 +1,5 @@
-# Downgrades a PRO responsible subject to BASIC: the municipality stops working its tickets in its Backoffice and gets
+# Downgrades the PRO responsible subject of the municipality MUNICIPALITY_ID (see
+# ResponsibleSubjects::MunicipalityLookup) to BASIC: the municipality stops working its tickets in its Backoffice and gets
 # Triage's emails again. Its tickets are all in Triage already, the Backoffice only had copies.
 #
 # validate! checks everything up front and raises Invalid with all problems found, nothing is changed when anything is
@@ -11,16 +12,17 @@
 #     with the first of the users as its email.
 # Triage changes cannot be rolled back, a failure in the middle leaves the steps already done in place.
 class ResponsibleSubjects::ProDowngrade
+  include ResponsibleSubjects::MunicipalityLookup
   include ResponsibleSubjects::OrganizationSetup
   include ResponsibleSubjects::TriageSetup
   include ResponsibleSubjects::BackofficeConnection
 
   class Invalid < StandardError; end
 
-  attr_reader :name, :user_emails
+  attr_reader :user_emails
 
-  def initialize(name:, user_emails:, client:, log: ->(_message) { })
-    @name = name.to_s.strip
+  def initialize(municipality_id:, user_emails:, client:, log: ->(_message) { })
+    @municipality_id = municipality_id.to_s.strip
     @user_emails = parse_user_emails(user_emails)
     @client = client
     @log = log
@@ -63,7 +65,7 @@ class ResponsibleSubjects::ProDowngrade
   end
 
   def responsible_subject
-    @responsible_subject ||= ResponsibleSubject.find_by(subject_name: name) if name.present?
+    existing_responsible_subject
   end
 
   # the agent is needed only to create the group and the trigger, which a downgrade keeps
@@ -75,14 +77,17 @@ class ResponsibleSubjects::ProDowngrade
 
   def portal_errors
     errors = user_emails_errors
-    errors << "NAME is missing" if name.blank?
-    if name.present? && responsible_subject.nil?
-      errors << "Responsible subject #{name} does not exist"
-    elsif responsible_subject && !responsible_subject.pro?
+    if municipality.nil?
+      errors << municipality_lookup_error
+    elsif responsible_subject.nil?
+      errors << responsible_subject_lookup_error
+    elsif (name_error = responsible_subject_name_error(responsible_subject))
+      errors << name_error
+    elsif !responsible_subject.pro?
       errors << "Responsible subject #{name} is not PRO"
-    elsif responsible_subject && !responsible_subject.active?
+    elsif !responsible_subject.active?
       errors << "Responsible subject #{name} is not active"
-    elsif responsible_subject && responsible_subject.clients.active.none?
+    elsif responsible_subject.clients.active.none?
       errors << "Responsible subject #{name} has no active Client"
     end
 

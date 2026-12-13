@@ -15,6 +15,11 @@ module TriageHelper
   # The users list in Triage admin searched for the user's id (manage/:target/:page/:search_query). Only Triage with
   # Elasticsearch understands "id:", without it Zammad searches the text columns and finds no one.
   def triage_user_path(external_id)
-    "#manage/users/1/#{ERB::Util.url_encode("id:#{external_id}")}"
+    triage_manage_path(:users, external_id)
+  end
+
+  # The admin list of target (users, groups, trigger, organizations, roles) in Triage searched for the record's id
+  def triage_manage_path(target, id)
+    "#manage/#{target}/1/#{ERB::Util.url_encode("id:#{id}")}"
   end
 end

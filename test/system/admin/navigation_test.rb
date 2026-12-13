@@ -25,7 +25,7 @@ class Admin::NavigationTest < ApplicationSystemTestCase
     assert_selector "h1", text: "Admin"
     within("nav[aria-label=Admin]") { assert_selector "a[aria-current=page]", count: 1, text: "Admin" }
     within(".admin-tiles") do
-      assert_selector ".admin-tile", count: 4
+      assert_selector ".admin-tile", count: 6
       assert_link "GoodJob", href: "/admin/good_job/"
       click_link "Hranice obcí"
     end
@@ -35,6 +35,20 @@ class Admin::NavigationTest < ApplicationSystemTestCase
 
     within(".admin-tiles") { click_link "Testovanie promptov" }
     assert_selector "h1", text: "Testovanie promptu: Kontroly podnetu"
+    within("nav[aria-label=Admin]") { click_link "Admin" }
+
+    within(".admin-tiles") { click_link "Používatelia" }
+    assert_selector "h1", text: "Používatelia"
+    within("nav[aria-label=Admin]") { click_link "Admin" }
+
+    within(".admin-tiles") { click_link "Obce" }
+    assert_selector "h1", text: "Obce"
+    within("nav[aria-label=Admin]") do
+      assert_selector "a[aria-current=page]", count: 1, text: "Obce"
+      click_link "Zodpovedné subjekty"
+    end
+
+    assert_selector "h1", text: "Zodpovedné subjekty"
   end
 
   test "admin moves between the admin sections from the top bar" do
