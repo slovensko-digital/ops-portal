@@ -23,4 +23,28 @@ module Admin::AiPromptsHelper
   def ai_prompt_publication_label(publication)
     [ l(publication.published_at, format: "%-d. %-m. %Y %H:%M"), publication.published_by&.name, publication.note ].compact_blank.join(" · ")
   end
+
+  def ai_prompt_model_options(models)
+    options = models.union([ Gemini::DEFAULT_MODEL ]).map { [ ai_prompt_model_label(_1), _1 ] }
+
+    options_for_select(options, Gemini::DEFAULT_MODEL)
+  end
+
+  def ai_prompt_model_label(model)
+    name = model == Gemini::DEFAULT_MODEL ? "#{model} (produkcia)" : model
+    price = Ai::GeminiPrice.for(model)
+    return "#{name} · cena neznáma" if price.nil?
+
+    "#{name} · #{number_to_currency(price.input, unit: "$")} / #{number_to_currency(price.output, unit: "$")} za 1M tokenov"
+  end
+
+  # Costs of a single run are fractions of a cent, so they keep three significant digits.
+  def ai_prompt_usd(amount)
+    number_to_currency(amount, unit: "$", precision: 3, significant: true, strip_insignificant_zeros: true)
+  end
+
+  # A partial of the test case's own folder (generate_checks): its fields, input or output.
+  def ai_prompt_test_case_partial(test_case, name)
+    "admin/ai_prompts/test_cases/#{test_case.class.name.demodulize.underscore}/#{name}"
+  end
 end

@@ -61,6 +61,17 @@ class Gemini
     Response.new(result:, usage: Usage.from_metadata(res.body["usageMetadata"]))
   end
 
+  # Names of the models that support generateContent, e.g. "gemini-2.5-flash".
+  def self.models
+    res = connection.get("models", pageSize: 1000)
+    raise Error, "Gemini API returned status #{res.status}" if res.status != 200
+
+    res.body.fetch("models", [])
+      .select { _1["supportedGenerationMethods"].to_a.include?("generateContent") }
+      .map { _1["name"].delete_prefix("models/") }
+      .sort
+  end
+
   def self.connection(timeout: 30)
     Faraday.new(
       url: "#{BASE_URL}/",

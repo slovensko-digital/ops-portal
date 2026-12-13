@@ -1,19 +1,28 @@
 # 12 AI prompts
 
 The system prompts the portal sends to Gemini, how they are stored, and the
-admin **prompt playground** where admins edit and publish them.
+admin **prompt playground** where admins edit, test and publish them.
 
 ## Code map
 
 Each prompt has one name in every layer: the prompt `generatechecks`, the class
-`Ai::GenerateChecks`, the job `Issues::Draft::GenerateChecksJob`.
+`Ai::GenerateChecks`, the job `Issues::Draft::GenerateChecksJob`, the test cases
+`Ai::PromptTestCases::GenerateChecks`, their views in
+`admin/ai_prompts/test_cases/generate_checks`.
 
 | Part | Code | Runs |
 |---|---|---|
 | Sending a prompt | `Gemini` (`app/lib/gemini.rb`, the HTTP client), `Ai::GenerateChecks`, `Ai::GenerateSuggestions`, `Ai::ModerateComments` (request, response schema, reading the answer), called by the jobs | production |
 | The live prompt | `Ai::Prompt.get`, the version of the latest `Ai::PromptPublication` | production |
 | Draft, versions, publishing | `Ai::Prompt`, `Ai::PromptDraft`, `Ai::PromptVersion`, `Ai::PromptPublication` (tables `ai_prompt_*`), `Admin::AiPromptsController`, `Admin::AiPrompts::{Drafts,Versions}Controller` | admin |
+| Test cases | `Ai::PromptTestCase` and `Ai::PromptTestCases::*`, `Ai::GeminiPrice` (`config/gemini_prices.yml`), `Admin::AiPrompts::TestCasesController` | admin |
 | Playground page | `/admin/ai_prompts/<prompt>`, views in `app/views/admin/ai_prompts/`, `Admin::AiPromptsHelper` (helpers named `ai_prompt_*`), Stimulus controllers `ai_prompt_*_controller.js` (`ai-prompt-*`) | admin |
+
+The classes that send the prompts know nothing of the playground: what the
+playground knows of each prompt (label, test case class, checks view) is in
+`Ai::Prompt::DEFINITIONS`. Production only reads the live version. The one
+playground rule it applies is leaving out the disabled checks of
+`generatechecks` (`Ai::GenerateChecks.without_disabled_checks`, see below).
 
 ## Prompts and versions
 
@@ -36,7 +45,8 @@ in the portal. Each prompt (`ai_prompts`) has:
 The version of the latest publication is the **live** one, which
 `Ai::Prompt.get` returns with `{{ CATEGORIES_TABLE }}` filled in. The jobs
 send it from the next request. `Ai::Prompt::DEFINITIONS` lists the prompts in
-the playground's order, with their label.
+the playground's order with their label, their test case class and whether the
+checks view edits them.
 
 Until 2026-12 the prompts were pages in the forum's AI category
 (`CMS_AI_CATEGORY_ID`). The `ImportAiPromptsFromCms` migration published each
@@ -81,7 +91,9 @@ Admins (`ADMIN_EMAILS`, like `/admin/good_job`) edit the prompts at
 
 ```mermaid
 flowchart LR
-  A[Edit the draft<br/>saved on the server as typed,<br/>shared by all admins] --> C[History<br/>named versions, the draft before<br/>a restore, a discard or a conflict]
+  A[Edit the draft and its checks<br/>saved on the server as typed,<br/>shared by all admins] --> B[Run the test cases<br/>with a chosen model]
+  B --> A
+  A --> C[History<br/>named versions, the draft before<br/>a restore, a discard or a conflict]
   C --> R[Obnoviť do konceptu:<br/>a version becomes the draft]
   R --> A
   A --> D[Publikovať: the draft against the live version,<br/>confirm, refused when the draft or<br/>the live version changed since]
@@ -116,6 +128,81 @@ live version and the `lock_version` of the draft the page showed: when another
 admin published a version or changed the draft since, the publish is refused,
 and the page shows the draft against the live version.
 
-Every prompt has a read-only **Markdown** view too, its text rendered as
+Every prompt has a read-only **Markdown** view, its text rendered as
 markdown (HTML in it shown as text) to see that it reads as intended. The page
 remembers the view of each prompt in `localStorage`.
+
+### The checks view of `generatechecks`
+
+The checks of `generatechecks` (title, info and link for the citizen, action,
+rules for the model) are in its text, under `## Checks dictionary`,
+separated by `---` lines. The playground edits that prompt only in its
+**Kontroly** view: the intro above the heading and the list of checks, each
+edited in a modal. Its **Text** view is read-only. The view writes every edit
+into the text, so a check change is saved in the draft, tested, diffed and
+published like any other edit of the text. A check keeps its lines in the text
+unless it is edited, and the view puts the `---` line between checks, and a
+blank line between the fields of a check (so markdown does not join them into
+one paragraph), where it is missing. It writes the published version that way
+too: one written otherwise becomes a change of the draft as the page loads, to
+be published. The view lists what the wizard would not handle (a check without
+a title, an action other than `back` or `confirm`, a title twice), and the
+publish modal repeats it, but it does not stop publishing. A text whose
+dictionary has a line the view does not understand (from an older version)
+cannot be edited: another version has to be restored or the changes discarded.
+
+**More Info** links a check to a published page of the CMS root category
+(`/<slug>`, `Cms::Page.in_root`): the check modal searches all of them by title
+or path and opens the picked one in a new tab, to see it is the right one. A
+check linking a page the CMS does not have is marked, and a warning above the
+page says some are.
+
+Every check has an `Enabled: true` or `Enabled: false` line under its title:
+the **Aktívna** box, the last field of its modal (ticked for a new check). The
+view adds `Enabled: true` to a check without the line, like the `---` and
+blank lines. A **disabled** check stays in the text, the view shows it struck
+through, with a red "vypnutá" badge. `Ai::GenerateChecks.request` sends the
+prompt without the disabled checks (`without_disabled_checks`, a check without
+the line counts as enabled), in the wizard and in the playground's test runs
+alike, so the model never returns them. Disabling is a change of the text like
+any other: it takes effect when published.
+
+### Test cases
+
+A prompt with test cases has its own kind of them (`ai_prompt_test_cases`, one
+`Ai::PromptTestCases` class per prompt, stored in `type`), sent the way
+production sends it. So far only `generatechecks` has them
+(`Ai::PromptTestCases::GenerateChecks`): the input is a title, a description
+and an address, and a case passes when the returned check titles are exactly
+the expected ones. The other prompts have no `test_case_class` in
+`Ai::Prompt::DEFINITIONS`, their page says test cases are not supported yet.
+The `ImportAiPromptTestCases` migration (and the seeds,
+`db/seeds/fixtures/ai_prompt_test_cases.yml`) adds 24 starting cases.
+
+A case expects checks by their title, and the titles live in the draft, so
+they can change under the cases. The case form picks them with a search over
+the checks of the **draft** (as the checks view reads its text, a check just
+added included), never as free text: a check is added in the checks view
+first. Nothing picked means the issue goes through without a check. The checks
+view compares the draft with the cases as it changes: an expected title the
+draft has no check for (renamed or removed, by this admin or another, or gone
+after a discard or a restore), or whose check is disabled, is red on the case
+and in its form (a disabled one struck through), the publish modal lists those
+cases without stopping the publish, and each check shows how many cases expect
+it. When an admin renames a check the cases expect, the check modal offers to
+rename it in them too (ticked by default,
+`Admin::AiPrompts::TestCasesController#rename_expected`). The cases are saved
+right away and have no versions, so discarding the draft afterwards turns them
+red. A draft the checks view cannot read marks nothing.
+
+**Spustiť** on a case runs it against the draft in the request
+(`Admin::AiPrompts::TestCasesController#run`) and shows its result; **Spustiť
+všetky testy** does the same for every case. The model is picked from the
+models Gemini lists (`Gemini.models`, cached for an hour), with their price
+from `config/gemini_prices.yml` (copied by hand from the Gemini API price
+list). A result shows its tokens and cost, the summary the total and an
+estimate per 1 000 requests. A page runs at most 3 cases at a time, the others
+wait, so the playground leaves the web server's threads to the portal. Results
+are not stored: a reload or a closed tab loses them. A case waits for Gemini
+at most `Ai::PromptTestCase::RUN_TIMEOUT` (120 s), below the proxy's
+`response_timeout` in `config/deploy.yml`.

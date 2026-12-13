@@ -201,6 +201,10 @@ Rails.application.routes.draw do
             post :discard
           end
           resources :versions, only: [ :create, :show ]
+          resources :test_cases, except: [ :index, :show ] do
+            post :run, on: :member
+            post :rename_expected, on: :collection
+          end
         end
       end
     end

@@ -13,6 +13,7 @@ if Rails.env.development? || ENV["SEED_SAMPLE_DATA"] == "1"
   require "faker"
 
   require_relative "seeds/ai_prompts"
+  require_relative "seeds/ai_prompt_test_cases"
   require_relative "seeds/cms_pages"
   require_relative "seeds/districts"
   require_relative "seeds/municipalities"

@@ -251,6 +251,41 @@ ALTER SEQUENCE public.ai_prompt_publications_id_seq OWNED BY public.ai_prompt_pu
 
 
 --
+-- Name: ai_prompt_test_cases; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.ai_prompt_test_cases (
+    id bigint NOT NULL,
+    prompt_id bigint NOT NULL,
+    type character varying NOT NULL,
+    name character varying NOT NULL,
+    input jsonb DEFAULT '{}'::jsonb NOT NULL,
+    expected character varying[] DEFAULT '{}'::character varying[] NOT NULL,
+    created_at timestamp(6) without time zone NOT NULL,
+    updated_at timestamp(6) without time zone NOT NULL
+);
+
+
+--
+-- Name: ai_prompt_test_cases_id_seq; Type: SEQUENCE; Schema: public; Owner: -
+--
+
+CREATE SEQUENCE public.ai_prompt_test_cases_id_seq
+    START WITH 1
+    INCREMENT BY 1
+    NO MINVALUE
+    NO MAXVALUE
+    CACHE 1;
+
+
+--
+-- Name: ai_prompt_test_cases_id_seq; Type: SEQUENCE OWNED BY; Schema: public; Owner: -
+--
+
+ALTER SEQUENCE public.ai_prompt_test_cases_id_seq OWNED BY public.ai_prompt_test_cases.id;
+
+
+--
 -- Name: ai_prompt_versions; Type: TABLE; Schema: public; Owner: -
 --
 
@@ -2189,6 +2224,13 @@ ALTER TABLE ONLY public.ai_prompt_publications ALTER COLUMN id SET DEFAULT nextv
 
 
 --
+-- Name: ai_prompt_test_cases id; Type: DEFAULT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.ai_prompt_test_cases ALTER COLUMN id SET DEFAULT nextval('public.ai_prompt_test_cases_id_seq'::regclass);
+
+
+--
 -- Name: ai_prompt_versions id; Type: DEFAULT; Schema: public; Owner: -
 --
 
@@ -2541,6 +2583,14 @@ ALTER TABLE ONLY public.ai_prompt_drafts
 
 ALTER TABLE ONLY public.ai_prompt_publications
     ADD CONSTRAINT ai_prompt_publications_pkey PRIMARY KEY (id);
+
+
+--
+-- Name: ai_prompt_test_cases ai_prompt_test_cases_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.ai_prompt_test_cases
+    ADD CONSTRAINT ai_prompt_test_cases_pkey PRIMARY KEY (id);
 
 
 --
@@ -3055,6 +3105,13 @@ CREATE INDEX index_ai_prompt_publications_on_published_by_id ON public.ai_prompt
 --
 
 CREATE INDEX index_ai_prompt_publications_on_version_id ON public.ai_prompt_publications USING btree (version_id);
+
+
+--
+-- Name: index_ai_prompt_test_cases_on_prompt_id; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX index_ai_prompt_test_cases_on_prompt_id ON public.ai_prompt_test_cases USING btree (prompt_id);
 
 
 --
@@ -4208,6 +4265,14 @@ ALTER TABLE ONLY public.user_password_reset_keys
 
 
 --
+-- Name: ai_prompt_test_cases fk_rails_16642cd9c5; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.ai_prompt_test_cases
+    ADD CONSTRAINT fk_rails_16642cd9c5 FOREIGN KEY (prompt_id) REFERENCES public.ai_prompts(id) ON DELETE CASCADE;
+
+
+--
 -- Name: user_email_auth_keys fk_rails_1a2acb61d1; Type: FK CONSTRAINT; Schema: public; Owner: -
 --
 
@@ -4822,6 +4887,8 @@ ALTER TABLE ONLY public.cms_categories
 SET search_path TO "$user", public;
 
 INSERT INTO "schema_migrations" (version) VALUES
+('20261213190100'),
+('20261213190000'),
 ('20261213180100'),
 ('20261213180000'),
 ('20261213171330'),

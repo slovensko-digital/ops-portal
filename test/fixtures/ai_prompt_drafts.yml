@@ -3,7 +3,7 @@ _fixture:
 
 generatechecks:
   prompt: generatechecks
-  content: checks prompt
+  content: <%= Rails.root.join("test/fixtures/files/ai_prompts/generatechecks.md").read.to_json %>
 
 generatesuggestions:
   prompt: generatesuggestions

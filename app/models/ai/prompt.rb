@@ -1,5 +1,5 @@
-# A system prompt sent to Gemini. Admins edit, test and publish prompts in the admin prompt playground.
-# A prompt has:
+# A system prompt sent to Gemini. Admins edit, test and publish prompts in the prompt playground
+# (/admin/ai_prompts). A prompt has:
 # - a draft (Ai::PromptDraft): the working copy, one per prompt, shared by all admins and saved as they type,
 # - versions (Ai::PromptVersion): saved copies of the text, never changed: named by an admin, backups of the
 #   draft taken before it was overwritten, and the versions published,
@@ -25,19 +25,30 @@ module Ai
     class LiveVersionChanged < StandardError
     end
 
-    # The prompts the portal sends, in the order the playground lists them, with their label in the playground.
-    Definition = Data.define(:name, :label)
+    # What the playground knows of each prompt the portal sends, in the order it lists them. The classes that send
+    # the prompts (Ai::GenerateChecks, Ai::GenerateSuggestions, Ai::ModerateComments) know nothing of the playground.
+    # test_case_class: nil when the prompt has no test cases: how to judge photo suggestions is not settled yet,
+    # the moderation cases come later.
+    # checks_editor: the playground shows the checks dictionary of the prompt as a list of checks and edits them
+    # one by one, it writes them back into the text.
+    Definition = Data.define(:name, :label, :test_case_class, :checks_editor) do
+      def checks_editor? = checks_editor
+    end
 
     DEFINITIONS = [
-      Definition.new(name: Ai::GenerateChecks::PROMPT_NAME, label: "Kontroly podnetu"),
-      Definition.new(name: Ai::GenerateSuggestions::PROMPT_NAME, label: "Návrhy podnetu z fotiek"),
-      Definition.new(name: Ai::ModerateComments::PROMPT_NAME, label: "Moderovanie komentárov")
+      Definition.new(name: Ai::GenerateChecks::PROMPT_NAME, label: "Kontroly podnetu",
+                     test_case_class: Ai::PromptTestCases::GenerateChecks, checks_editor: true),
+      Definition.new(name: Ai::GenerateSuggestions::PROMPT_NAME, label: "Návrhy podnetu z fotiek",
+                     test_case_class: nil, checks_editor: false),
+      Definition.new(name: Ai::ModerateComments::PROMPT_NAME, label: "Moderovanie komentárov",
+                     test_case_class: nil, checks_editor: false)
     ].index_by(&:name).freeze
 
     has_one :draft, class_name: "Ai::PromptDraft", inverse_of: :prompt
     has_many :versions, -> { order(created_at: :desc, id: :desc) }, class_name: "Ai::PromptVersion", inverse_of: :prompt
     has_many :publications, -> { order(published_at: :desc, id: :desc) }, class_name: "Ai::PromptPublication", inverse_of: :prompt
     has_one :live_publication, -> { order(published_at: :desc, id: :desc) }, class_name: "Ai::PromptPublication"
+    has_many :test_cases, -> { order(:created_at) }, class_name: "Ai::PromptTestCase", inverse_of: :prompt
 
     validates :name, inclusion: { in: DEFINITIONS.keys }
 
@@ -93,7 +104,16 @@ module Ai
       DEFINITIONS.fetch(name)
     end
 
-    delegate :label, to: :definition
+    delegate :label, :test_case_class, :checks_editor?, to: :definition
+
+    def testable?
+      test_case_class.present?
+    end
+
+    # A test case of the prompt's test case class.
+    def build_test_case(attributes = {})
+      test_cases.build(attributes.merge(type: test_case_class.sti_name))
+    end
 
     def live_version
       live_publication&.version

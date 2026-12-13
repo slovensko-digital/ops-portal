@@ -4,9 +4,9 @@ import { Marked } from "marked"
 // HTML in the prompt is shown as text, the markdown view only shows how the text reads as markdown
 const markdown = new Marked({ renderer: { html: ({ text }) => escapeHtml(text) } })
 
-// The views of the prompt in the prompt playground, switched by the buttons above it: the text box and the
-// text rendered as markdown, only to read, to see that it reads as intended. The page remembers the view of
-// each prompt.
+// The views of the prompt in the prompt playground, switched by the buttons above it: the text box, the
+// text rendered as markdown, only to read, to see that it reads as intended, and for generatechecks the
+// checks view (ai-prompt-checks). The page remembers the view of each prompt.
 export default class extends Controller {
   static targets = ["button", "view", "text", "markdown"]
   static values = { storageKey: String, default: String }

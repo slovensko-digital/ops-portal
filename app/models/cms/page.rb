@@ -48,6 +48,11 @@ class Cms::Page < ApplicationRecord
     with_tags([ "top" ])
   end
 
+  # The published pages of the root category, each at /:slug.
+  def self.in_root
+    published.where(category_id: ENV["CMS_ROOT_CATEGORY_ID"])
+  end
+
   def self.find_by_path(root_category, slugs)
     if slugs.count == 2
       category = Cms::Category.find_by(parent_category: root_category, slug: slugs.first)

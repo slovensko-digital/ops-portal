@@ -5,10 +5,17 @@ class Admin::NavigationTest < ApplicationSystemTestCase
     @admin = users(:one)
     @original_admin_emails = ENV["ADMIN_EMAILS"]
     ENV["ADMIN_EMAILS"] = @admin.email
+
+    Rails.cache.delete("gemini/models")
+    stub_request(:get, %r{generativelanguage\.googleapis\.com/v1beta/models\?}).to_return(
+      body: file_fixture("webmock/gemini/models.json").read,
+      headers: { "Content-Type" => "application/json" }
+    )
   end
 
   teardown do
     ENV["ADMIN_EMAILS"] = @original_admin_emails
+    WebMock.reset!
   end
 
   test "admin opens a section from a tile on the admin home page and returns from the top bar" do

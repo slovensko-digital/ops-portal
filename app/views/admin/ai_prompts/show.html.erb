@@ -11,6 +11,11 @@
   </nav>
 </header>
 
+<% if @prompt.checks_editor? %>
+  <%# shown by ai-prompt-checks, the checks are marked in the checks view %>
+  <p id="missing_pages_warning" class="flash flash-alert" role="status" hidden>Niektoré kontroly odkazujú na stránku, ktorá sa v CMS nenašla. Sú označené v zozname kontrol.</p>
+<% end %>
+
 <div class="admin-main playground"
      data-controller="ai-prompt-playground"
      data-ai-prompt-playground-published-content-value="<%= live.version.content %>"
@@ -18,18 +23,31 @@
      data-ai-prompt-playground-draft-value="<%= ai_prompt_draft_state(@prompt.draft).to_json %>"
      data-ai-prompt-playground-user-id-value="<%= current_user.id if current_user.is_a?(User) %>"
      data-ai-prompt-playground-draft-url-value="<%= admin_ai_prompt_draft_path(@prompt) %>"
-     data-ai-prompt-playground-set-aside-url-value="<%= set_aside_admin_ai_prompt_draft_path(@prompt) %>">
+     data-ai-prompt-playground-set-aside-url-value="<%= set_aside_admin_ai_prompt_draft_path(@prompt) %>"
+     data-ai-prompt-playground-storage-key-value="admin:ai-prompt-playground:<%= @prompt.name %>"
+     data-action="ai-prompt-checks:confirm->ai-prompt-playground#confirmRequested">
   <%= tag.section class: "panel prompt-panel", data: {
-        controller: "ai-prompt-views",
+        controller: [ "ai-prompt-views", ("ai-prompt-checks" if @prompt.checks_editor?) ].compact.join(" "),
         ai_prompt_views_storage_key_value: "admin:ai-prompt-playground:#{@prompt.name}:view",
-        ai_prompt_views_default_value: "text",
-        action: "ai-prompt-playground:replaced->ai-prompt-views#render"
+        ai_prompt_views_default_value: @prompt.checks_editor? ? "checks" : "text",
+        action: [ "ai-prompt-playground:replaced->ai-prompt-views#render", ("ai-prompt-playground:replaced->ai-prompt-checks#render" if @prompt.checks_editor?) ].compact.join(" "),
+        **(@prompt.checks_editor? ? {
+          ai_prompt_checks_rename_expected_url_value: rename_expected_admin_ai_prompt_test_cases_path(@prompt),
+          ai_prompt_checks_pages_value: @cms_pages.to_json,
+          ai_prompt_checks_missing_pages_warning_value: "missing_pages_warning",
+          ai_prompt_checks_ai_prompt_expected_checks_outlet: "[data-controller~='ai-prompt-expected-checks']",
+          ai_prompt_checks_ai_prompt_page_picker_outlet: "#check_page_picker"
+        } : {})
       } do %>
     <div class="prompt-label">
       <%= label_tag :prompt, "Prompt" %>
       <span class="hint save-state" role="status" data-ai-prompt-playground-target="saveState"></span>
       <div class="view-switch" role="group" aria-label="Zobrazenie promptu">
-        <button type="button" aria-pressed="true" data-ai-prompt-views-target="button" data-ai-prompt-views-view-param="text" data-action="ai-prompt-views#show">Text</button>
+        <% if @prompt.checks_editor? %>
+          <button type="button" aria-pressed="true" data-ai-prompt-views-target="button" data-ai-prompt-views-view-param="checks" data-action="ai-prompt-views#show"><%= lucide_icon("list-checks") %> Kontroly</button>
+        <% end %>
+        <%= tag.button "Text", type: "button", aria: { pressed: !@prompt.checks_editor? }, title: ("Text promptu, len na čítanie" if @prompt.checks_editor?),
+                               data: { ai_prompt_views_target: "button", ai_prompt_views_view_param: "text", action: "ai-prompt-views#show" } %>
         <button type="button" aria-pressed="false" data-ai-prompt-views-target="button" data-ai-prompt-views-view-param="markdown" data-action="ai-prompt-views#show" title="Text promptu ako markdown, len na čítanie">Markdown</button>
       </div>
     </div>
@@ -42,11 +60,16 @@
         <button type="button" class="primary" data-action="ai-prompt-playground#keepMine">Ponechať moje úpravy</button>
       </div>
     </div>
-    <%# the published version, ai-prompt-playground puts the draft in %>
-    <%= text_area_tag :prompt, live.version.content, class: "prompt-textarea", spellcheck: false,
+    <%# the published version, the draft is put in by ai-prompt-playground: the checks view leaves the published version as it is %>
+    <%= text_area_tag :prompt, live.version.content, class: "prompt-textarea", spellcheck: false, hidden: @prompt.checks_editor?, readonly: @prompt.checks_editor?,
                       data: { controller: "autogrow", ai_prompt_playground_target: "prompt", ai_prompt_views_target: "text view", view: "text",
-                              action: "ai-prompt-playground#edit ai-prompt-views#render autogrow#fit ai-prompt-playground:replaced->autogrow#fit" } %>
+                              ai_prompt_checks_target: ("text" if @prompt.checks_editor?),
+                              action: [ "ai-prompt-playground#edit", ("ai-prompt-checks#render" if @prompt.checks_editor?), "ai-prompt-views#render", "autogrow#fit",
+                                        "ai-prompt-playground:replaced->autogrow#fit" ].compact.join(" ") } %>
 
+    <% if @prompt.checks_editor? %>
+      <%= render "checks_view" %>
+    <% end %>
     <%# the text rendered as markdown, to see that it reads as intended, see ai-prompt-views #render %>
     <div class="markdown-view" data-ai-prompt-views-target="markdown view" data-view="markdown" hidden></div>
 
@@ -65,6 +88,9 @@
     <p class="hint">
       Publikovaná verzia: <span data-ai-prompt-playground-target="publishedLabel"><%= ai_prompt_publication_label(live) %></span>. Produkcia ju posiela, kým nepublikujete koncept.
       Koncept je jeden pre všetkých adminov a ukladá sa počas písania.
+      <% if live.version.content.include?("{{ CATEGORIES_TABLE }}") %>
+        {{ CATEGORIES_TABLE }} sa pri spustení testov nahradí tabuľkou kategórií, ako v produkcii.
+      <% end %>
     </p>
 
     <% footer = capture do %>
@@ -102,6 +128,10 @@
     <%= render layout: "admin/modal", locals: { id: "publish_dialog", title: "Publikovať koncept?", wide: true, footer:, data: { ai_prompt_playground_target: "publishDialog" } } do %>
       <p>Produkcia začne posielať koncept hneď po publikovaní. Koncept ostane, ďalej ho môžete upravovať.</p>
       <p class="callout" data-ai-prompt-playground-target="publishEditors" hidden></p>
+      <% if @prompt.checks_editor? %>
+        <ul class="flash flash-alert problems" data-ai-prompt-checks-target="publishProblems" hidden></ul>
+        <div class="callout" data-ai-prompt-checks-target="publishWarning" hidden></div>
+      <% end %>
       <p class="hint">Rozdiel oproti publikovanej verzii: <span class="diff-del">− publikovaná verzia</span> <span class="diff-add">+ koncept</span></p>
       <pre class="diff" data-ai-prompt-playground-target="publishDiff"></pre>
       <%= form_with url: publish_admin_ai_prompt_path(@prompt), id: "publish_form", data: { action: "submit->ai-prompt-playground#submitSaved" } do |f| %>
@@ -138,5 +168,62 @@
         </section>
       </div>
     <% end %>
+
+    <% footer = capture do %>
+      <form method="dialog"><button autofocus>Zrušiť</button></form>
+      <button type="button" class="primary danger" data-action="ai-prompt-playground#confirmed"><%= lucide_icon("trash-2") %> Zmazať</button>
+    <% end %>
+    <%= render layout: "admin/modal", locals: { id: "confirm_dialog", title: "Naozaj?", footer:, data: { ai_prompt_playground_target: "confirmDialog" } } do %>
+      <p data-ai-prompt-playground-target="confirmMessage"></p>
+    <% end %>
+  <% end %>
+
+  <% if @prompt.testable? %>
+    <section class="test-cases-column">
+      <div class="test-cases-header">
+        <div class="test-cases-title">
+          <h2>Testovacie prípady <span class="count" data-ai-prompt-playground-target="count"><%= @test_cases.size %></span></h2>
+          <%= link_to new_admin_ai_prompt_test_case_path(@prompt), class: "button push-right", data: { turbo_frame: "test_case_form" } do %>
+            <%= lucide_icon("plus") %> Pridať testovací prípad
+          <% end %>
+          <button type="button" class="primary" data-ai-prompt-playground-target="runAll" data-action="ai-prompt-playground#runAll"><%= lucide_icon("list-checks") %> Spustiť všetky testy</button>
+        </div>
+        <div class="toolbar">
+          <label>
+            Model
+            <%= select_tag :model, ai_prompt_model_options(@models),
+                           data: { ai_prompt_playground_target: "model", action: "ai-prompt-playground#saveModel" } %>
+          </label>
+          <button type="button" class="info-note" popovertarget="price_info" title="O cenách" aria-label="O cenách"><%= lucide_icon("info") %></button>
+          <p id="price_info" class="hint info-note-popover" popover>Ceny sú za 1M tokenov vstupu / výstupu (výstup vrátane premýšľania) podľa <%= link_to "cenníka Gemini API", "https://ai.google.dev/gemini-api/docs/pricing", target: "_blank", rel: "noopener" %>, uložené v config/gemini_prices.yml.</p>
+        </div>
+        <p class="summary" data-ai-prompt-playground-target="summary"></p>
+        <p class="hint"><%= @prompt.test_case_class::RULE %></p>
+      </div>
+
+      <div id="test_cases" class="test-cases">
+        <%= render partial: "admin/ai_prompts/test_cases/test_case", collection: @test_cases %>
+      </div>
+
+      <% title = capture do %><span data-ai-prompt-playground-target="testCaseTitle">Testovací prípad</span><% end %>
+      <% footer = capture do %>
+        <form method="dialog"><button>Zrušiť</button></form>
+        <button type="submit" form="test_case_fields" class="primary"><%= lucide_icon("save") %> Uložiť</button>
+      <% end %>
+      <%= render layout: "admin/modal", locals: { id: "test_case_dialog", title:, wide: true, footer:,
+                                                  data: { ai_prompt_playground_target: "testCaseDialog", action: "close->ai-prompt-playground#clearTestCaseForm" } } do %>
+        <%= turbo_frame_tag "test_case_form", data: { ai_prompt_playground_target: "testCaseFrame",
+                                                      action: "turbo:frame-load->ai-prompt-playground#openTestCaseForm turbo:submit-end->ai-prompt-playground#testCaseSaved" } %>
+      <% end %>
+    </section>
+  <% else %>
+    <section class="test-cases-column">
+      <div class="test-cases-header">
+        <div class="test-cases-title">
+          <h2>Testovacie prípady</h2>
+        </div>
+        <p class="hint">Testovacie prípady pre tento prompt zatiaľ nie sú podporované.</p>
+      </div>
+    </section>
   <% end %>
 </div>
