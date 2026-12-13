@@ -17,7 +17,7 @@ class Admin::AiPromptsTest < ApplicationSystemTestCase
     login_as(@admin)
     visit_playground
 
-    assert_selector "h1", text: "Testovanie promptu: Kontroly podnetu (generatechecks)"
+    assert_selector "h1", text: "Úprava promptu: Kontroly podnetu (generatechecks)"
     assert_field "Prompt", with: "checks prompt"
     assert_text "Rovnaký ako publikovaná verzia"
 
@@ -295,12 +295,12 @@ class Admin::AiPromptsTest < ApplicationSystemTestCase
 
     within(".prompt-tabs") { click_on "Moderovanie komentárov" }
 
-    assert_selector "h1", text: "Testovanie promptu: Moderovanie komentárov (moderatecomments)"
+    assert_selector "h1", text: "Úprava promptu: Moderovanie komentárov (moderatecomments)"
     assert_field "Prompt", with: "moderate comments prompt"
 
     within(".prompt-tabs") { click_on "Návrhy podnetu z fotiek" }
 
-    assert_selector "h1", text: "Testovanie promptu: Návrhy podnetu z fotiek (generatesuggestions)"
+    assert_selector "h1", text: "Úprava promptu: Návrhy podnetu z fotiek (generatesuggestions)"
     fill_in "Prompt", with: "Navrhni kategórie."
     assert_draft_saved
     assert_equal "Navrhni kategórie.", ai_prompts(:generatesuggestions).reload.draft.content
@@ -312,7 +312,7 @@ class Admin::AiPromptsTest < ApplicationSystemTestCase
 
     visit admin_ai_prompt_path("generatechecks")
 
-    assert_no_selector "h1", text: "Testovanie promptu"
+    assert_no_selector "h1", text: "Úprava promptu"
   end
 
   private

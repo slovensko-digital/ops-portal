@@ -33,9 +33,9 @@ module Admin::SectionsHelper
         current: controller_path == "admin/users"
       ),
       AdminSection.new(
-        name: "Testovanie promptov",
-        description: "Úprava promptov pre Gemini, testovacie prípady a publikovanie verzií",
-        icon: "flask-conical",
+        name: "Úprava promptov",
+        description: "Prompty pre Gemini, ich testovacie prípady a publikovanie verzií",
+        icon: "file-pen-line",
         path: admin_ai_prompts_path,
         current: controller_path.start_with?("admin/ai_prompt")
       ),

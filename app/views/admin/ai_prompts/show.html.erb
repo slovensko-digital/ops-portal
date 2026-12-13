@@ -1,9 +1,9 @@
-<% content_for :title, "Testovanie promptu: #{@prompt.label}" %>
+<% content_for :title, "Úprava promptu: #{@prompt.label}" %>
 <% content_for :head, render("styles") %>
 <% live = @prompt.live_publication %>
 
 <header class="admin-header">
-  <h1>Testovanie promptu: <%= @prompt.label %> (<%= @prompt.name %>)</h1>
+  <h1>Úprava promptu: <%= @prompt.label %> (<%= @prompt.name %>)</h1>
   <nav class="prompt-tabs" aria-label="Prompty">
     <% @prompts.each do |prompt| %>
       <%= link_to prompt.label, admin_ai_prompt_path(prompt), aria: { current: ("page" if prompt == @prompt) } %>

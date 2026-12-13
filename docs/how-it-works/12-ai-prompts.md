@@ -77,7 +77,7 @@ prompt text is published: the model stays `Gemini::DEFAULT_MODEL` in code.
 ## Prompt playground
 
 Admins (`ADMIN_EMAILS`, like `/admin/good_job`) edit the prompts at
-`/admin/ai_prompts/<prompt>`, the **Testovanie promptov** section of the admin.
+`/admin/ai_prompts/<prompt>`, the **Úprava promptov** section of the admin.
 
 ```mermaid
 flowchart LR

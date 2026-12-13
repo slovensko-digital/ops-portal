@@ -26,8 +26,8 @@ class Admin::NavigationTest < ApplicationSystemTestCase
     assert_selector "h1", text: "Hranice obcí a mestských častí"
     within("nav[aria-label=Admin]") { click_link "Admin" }
 
-    within(".admin-tiles") { click_link "Testovanie promptov" }
-    assert_selector "h1", text: "Testovanie promptu: Kontroly podnetu"
+    within(".admin-tiles") { click_link "Úprava promptov" }
+    assert_selector "h1", text: "Úprava promptu: Kontroly podnetu"
     within("nav[aria-label=Admin]") { click_link "Admin" }
 
     within(".admin-tiles") { click_link "Používatelia" }
@@ -50,12 +50,12 @@ class Admin::NavigationTest < ApplicationSystemTestCase
     visit admin_municipality_boundaries_path
     within("nav[aria-label=Admin]") do
       assert_selector "a[aria-current=page]", count: 1, text: "Hranice obcí"
-      click_link "Testovanie promptov"
+      click_link "Úprava promptov"
     end
 
-    assert_selector "h1", text: "Testovanie promptu: Kontroly podnetu"
+    assert_selector "h1", text: "Úprava promptu: Kontroly podnetu"
     within("nav[aria-label=Admin]") do
-      assert_selector "a[aria-current=page]", count: 1, text: "Testovanie promptov"
+      assert_selector "a[aria-current=page]", count: 1, text: "Úprava promptov"
       click_link "Hranice obcí"
     end
 
