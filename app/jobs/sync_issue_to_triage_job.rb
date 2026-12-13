@@ -124,12 +124,15 @@ class SyncIssueToTriageJob < ApplicationJob
     "#{number_prefix}-#{issue.id.to_s.rjust(4, '0')}"
   end
 
+  # the group of the issue's city part when it has one (Bratislava::Staré Mesto), otherwise the municipality's, which
+  # its 700 trigger routes all its city parts to (Žilina)
   def find_municipality_group(issue, client)
-    if issue.municipality_district
-      client.get_groups.select { |group| issue.municipality.name.in?(group.name) && issue.municipality_district.name&.in?(group.name) }[0].name
-    else
-      client.get_groups.select { |group| issue.municipality.name.in?(group.name) }[0].name
-    end
+    names = client.get_groups.map(&:name)
+    municipality = issue.municipality.name
+    district = issue.municipality_district&.name
+    name = (names.find { |n| municipality.in?(n) && district.in?(n) } if district) ||
+      names.find { |n| n == municipality } || names.find { |n| municipality.in?(n) }
+    name or raise "Triage has no group of #{municipality}"
   end
 
   ISSUE_STATE_TO_PROCESS_TYPE = {

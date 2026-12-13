@@ -191,4 +191,20 @@ class SyncIssueToTriageJobTest < ActiveJob::TestCase
     import_client.verify
     assert_equal 99, issue.reload.triage_external_id
   end
+
+  test "import puts the issue of a city part into its group, otherwise into the municipality's" do
+    issue = issues(:without_triage_external_id)
+    issue.update!(municipality_id: 1, municipality_district: municipality_districts(:Ružinov))
+
+    [ [ [ "Bratislava::Ružinov", "Bratislava" ], "Bratislava::Ružinov" ], [ [ "Bratislava::Staré Mesto", "Bratislava" ], "Bratislava" ] ].each do |groups, expected|
+      client = Minitest::Mock.new
+      client.expect :get_groups, groups.map { OpenStruct.new(name: _1) }
+      client.expect :create_ticket_from_issue!, 99, [ issue ], issue_number: String, process_type: String, state: String, group: expected, owner_id: nil
+
+      SyncIssueToTriageJob.perform_now(issue, client: client, import: true, sync_activities: false)
+
+      client.verify
+      issue.update_columns(triage_external_id: nil)
+    end
+  end
 end

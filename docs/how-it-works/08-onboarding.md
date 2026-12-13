@@ -248,7 +248,7 @@ back to the portal. Every other request and job of Triage runs as usual.
 
 ```mermaid
 flowchart TD
-  A[municipality archived, inactive,<br/>no city parts] --> B{Triage group NAME?}
+  A[municipality archived, inactive] --> B{Triage group NAME?}
   B -->|none| C[create it with the admin token,<br/>accessible to Portal Tech Account]
   B -->|exists| D
   C --> D[SyncIssueToTriageJob import: true<br/>for each issue since 2020 not in Triage]
@@ -261,14 +261,19 @@ flowchart TD
 `Triage::ArchivedIssuesImport` takes each issue out of the archive (its state
 becomes its `archived_state`) without notifying its subscribers
 (`Issue#importing`), and sends it as `SyncIssueToTriageJob` always did with
-`import: true`. Municipalities with city parts are refused for now:
-`SyncIssueToTriageJob#find_municipality_group` looks for a group per city part.
+`import: true`. An issue of a city part goes into the group of its city part
+when Triage has one (`Bratislava::Staré Mesto`), otherwise into the
+municipality's, the one its 700 trigger routes every city part to (Žilina).
 
 `bin/rails triage:simulate_import MUNICIPALITY_ID=… TRAFFIC_MUNICIPALITY_ID=…`
 (local development and PR previews, `Triage::ImportSimulation`) imports a
 seeded archived municipality while citizens report and comment issues in an
-active one, then checks both: the imported tickets keep their dates and ran no
-trigger, the new ones were routed by their 700 trigger as usual.
+active one for as long as the import runs, then checks both: every imported
+issue is in Triage, still hidden, no webhook, notification or email
+(Mailpit) mentions it, a sample of tickets keep their dates and got no
+trigger article; the new issues were routed by their 700 trigger and emailed
+about as usual. It gives the volunteer the municipality's group first, so a
+notification about an imported ticket would reach Mailpit.
 
 `bin/activate-seeded-municipalities` runs it with `YES=1` for every seeded
 inactive municipality, see "Seeded data" in the README. The seeded issues are

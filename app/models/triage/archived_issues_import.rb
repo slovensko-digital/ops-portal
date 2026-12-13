@@ -4,7 +4,7 @@
 #
 # The issues are those the activation asks to import (created since MunicipalitySetup::TRIAGE_IMPORT_FROM, not in
 # Triage), SyncIssueToTriageJob takes each out of the archive (its archived_state) and creates its ticket in the
-# municipality's group. The municipality stays archived and inactive, so its issues stay hidden on the portal until
+# municipality's group, also for its city parts, as its 700 trigger routes them. The municipality stays archived and inactive, so its issues stay hidden on the portal until
 # responsible_subjects:activate_basic or activate_pro activates it with IMPORTED=1, which reuses the group.
 class Triage::ArchivedIssuesImport
   class Invalid < StandardError; end
@@ -33,7 +33,6 @@ class Triage::ArchivedIssuesImport
   def validate!
     errors = []
     errors << "#{municipality.name} (#{municipality.id}) is active, its issues go to Triage as usual" if municipality.active?
-    errors << "#{municipality.name} (#{municipality.id}) has city parts, not supported yet" if municipality.municipality_districts.any?
     errors << "#{municipality.name} has no issues to import" if issues.none?
     errors << "Triage has no group #{municipality.name}, TRIAGE_ZAMMAD_ADMIN_API_TOKEN creates it" if !group && @setup_client.nil?
     raise Invalid, errors.join("\n") if errors.any?
@@ -42,14 +41,14 @@ class Triage::ArchivedIssuesImport
   # the imported issues, their jobs are enqueued
   def run!
     validate!
-    create_group! unless group
+    ensure_group!
 
     issues.to_a.each { |issue| @sync_issue_job.perform_later(issue, import: true) }
   end
 
-  private
+  def ensure_group!
+    return group if group
 
-  def create_group!
     email_address = @setup_client.find_email_address(ResponsibleSubjects::TriageSetup::GROUP_EMAIL_ADDRESS)
     group_id = @setup_client.create_group!(municipality.name, email_address_id: email_address.fetch("id"))
     @setup_client.add_group_to_role!(ResponsibleSubjects::TriageSetup::PORTAL_TECH_ACCOUNT_ROLE, group_id)
