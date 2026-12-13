@@ -2,6 +2,7 @@
   "sample_spec": { "input_cost_per_token": 0, "output_cost_per_token": 0, "deprecation_date": "date when the model becomes deprecated in the format YYYY-MM-DD" },
   "gemini/gemini-2.5-flash": { "input_cost_per_token": 3.0e-07, "output_cost_per_token": 2.5e-06, "deprecation_date": "2026-12-01" },
   "gemini/gemini-2.5-pro": { "input_cost_per_token": 1.25e-06, "output_cost_per_token": 1.0e-05 },
+  "gemini/gemini-3.1-pro-preview": { "input_cost_per_token": 1.25e-06, "output_cost_per_token": 1.0e-05 },
   "gemini/gemini-4-live-translate": { "litellm_provider": "gemini" },
   "gemini-2.5-pro": { "input_cost_per_token": 1.25e-06, "output_cost_per_token": 1.0e-05 },
   "vertex_ai/gemini-2.5-flash": { "input_cost_per_token": 3.0e-07, "output_cost_per_token": 2.5e-06 },

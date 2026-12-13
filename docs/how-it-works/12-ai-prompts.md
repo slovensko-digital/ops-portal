@@ -198,7 +198,10 @@ red. A draft the checks view cannot read marks nothing.
 **Spustiť** on a case runs it against the draft in the request
 (`Admin::AiPrompts::TestCasesController#run`) and shows its result; **Spustiť
 všetky testy** does the same for every case. The model is picked from the
-models Gemini lists (`Gemini.models`, cached for an hour), with their price.
+models Gemini lists (`Gemini.models`, cached for an hour), with their price,
+except `Gemini::REFUSING_MODELS`: listed models that refused our request when
+they were tried (no JSON mode, the Interactions API only, or no longer served
+to new keys).
 The Gemini API has no prices, so `Ai::GeminiPrice` takes them from LiteLLM's
 public price list (`model_prices_and_context_window.json` on GitHub, the
 `gemini/<model>` entries: Google's Standard prices, retired models included),

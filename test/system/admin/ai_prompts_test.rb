@@ -25,7 +25,7 @@ class Admin::AiPromptsTest < ApplicationSystemTestCase
 
   test "admin runs the saved test cases in the background against an edited prompt and another model" do
     request_bodies = []
-    stub_request(:post, %r{/models/gemini-2\.5-pro:generateContent})
+    stub_request(:post, %r{/models/gemini-3\.1-pro-preview:generateContent})
       .with {
         request_bodies << JSON.parse(it.body)
         sleep 0.5 # long enough to see the cases being evaluated
@@ -44,7 +44,7 @@ class Admin::AiPromptsTest < ApplicationSystemTestCase
     assert_selector ".model-info .retired", text: "Google ho vyradil 1. 12. 2026"
 
     fill_in "Úvod", with: "edited\nprompt"
-    select "gemini-2.5-pro", from: "Model"
+    select "gemini-3.1-pro-preview", from: "Model"
     assert_selector ".model-info", exact_text: "Vstup 1,25 $, výstup 10,00 $ za 1M tokenov"
     click_on "Spustiť všetky testy"
 
@@ -67,7 +67,7 @@ class Admin::AiPromptsTest < ApplicationSystemTestCase
     refresh
 
     assert_field "Úvod", with: "edited\nprompt"
-    assert_select "Model", selected: "gemini-2.5-pro"
+    assert_select "Model", selected: "gemini-3.1-pro-preview"
   end
 
   test "admin discards the changes of the draft, the discarded draft goes to the history" do

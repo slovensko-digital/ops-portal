@@ -6,6 +6,19 @@ class Gemini
   DEFAULT_MODEL = "gemini-3.5-flash-lite"
   MODEL_FORMAT = /\A[a-z0-9][a-z0-9.\-]*\z/
 
+  # Models the API lists for generateContent that refuse our requests, as tried on 13. 12. 2026: no JSON mode
+  # (speech, music, some image models), the Interactions API or the Computer Use tool only (400), or no longer
+  # served to new keys (404). The prompt playground does not offer them.
+  REFUSING_MODELS = %w[
+    antigravity-preview-05-2026 antigravity-preview-09-2026 antigravity-preview-latest
+    deep-research-max-preview-04-2026 deep-research-preview-04-2026
+    gemini-2.5-computer-use-preview-10-2025 gemini-2.5-flash-image gemini-2.5-flash-lite
+    gemini-2.5-flash-preview-tts gemini-2.5-pro gemini-2.5-pro-preview-tts gemini-3.1-flash-tts-preview
+    gemini-3.5-transcribe gemini-3.8-flash-lite-tts gemini-3.8-flash-tts gemini-4-argon gemini-nano-banana-3
+    gemini-omni-1.1-flash gemini-omni-1.2-flash gemini-omni-flash-preview gemini-transcribe-1
+    lyria-3-clip-preview lyria-3-pro-preview lyria-3.5
+  ].freeze
+
   # Tokens billed for one request. Thinking tokens are billed as output.
   Usage = Data.define(:input_tokens, :output_tokens) do
     def self.from_metadata(metadata)
@@ -63,7 +76,7 @@ class Gemini
     Response.new(result:, usage: Usage.from_metadata(res.body["usageMetadata"]))
   end
 
-  # Names of the models that support generateContent, e.g. "gemini-2.5-flash".
+  # Names of the models that support generateContent, e.g. "gemini-2.5-flash", without REFUSING_MODELS.
   def self.models
     res = connection.get("models", pageSize: 1000)
     raise Error, "Gemini API returned status #{res.status}" if res.status != 200
@@ -71,6 +84,7 @@ class Gemini
     res.body.fetch("models", [])
       .select { _1["supportedGenerationMethods"].to_a.include?("generateContent") }
       .map { _1["name"].delete_prefix("models/") }
+      .excluding(REFUSING_MODELS)
       .sort
   end
 

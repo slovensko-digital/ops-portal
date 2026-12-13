@@ -11,7 +11,7 @@ class Ai::GeminiPriceTest < ActiveSupport::TestCase
     assert_equal Ai::GeminiPrice.new(input: 0.30, output: 2.50, retires_on: Date.new(2026, 12, 1)), Ai::GeminiPrice.for("gemini-2.5-flash")
     assert_equal Ai::GeminiPrice.new(input: 1.25, output: 10.00), Ai::GeminiPrice.for("gemini-2.5-pro")
     # only the Gemini API (gemini/), with both prices
-    assert_equal %w[gemini-2.5-flash gemini-2.5-pro], Ai::GeminiPrice.all.keys
+    assert_equal %w[gemini-2.5-flash gemini-2.5-pro gemini-3.1-pro-preview], Ai::GeminiPrice.all.keys
     assert_nil Ai::GeminiPrice.for("gemini-unknown")
   end
 
