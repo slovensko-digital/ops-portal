@@ -38,4 +38,36 @@ class MunicipalityBoundaryTest < ActiveSupport::TestCase
     assert_equal 6, points.call(19)
     assert_equal 5, points.call(5)
   end
+
+  test "a boundary mapped to a city part becomes a district boundary of its municipality" do
+    boundary = municipality_boundaries(:unmatched_municipality)
+    vrakuna = municipality_districts(:Vrakuňa)
+
+    boundary.map_to(vrakuna)
+
+    assert_equal [ "district", municipalities(:bratislava), vrakuna ], [ boundary.boundary_kind, boundary.municipality, boundary.municipality_district ]
+    assert_predicate boundary, :matched?
+  end
+
+  test "a boundary mapped to a municipality becomes a municipality boundary without a city part" do
+    boundary = municipality_boundaries(:stare_mesto)
+    trencin = municipalities(:trencin)
+
+    boundary.map_to(trencin)
+
+    assert_equal [ "municipality", trencin, nil ], [ boundary.boundary_kind, boundary.municipality, boundary.municipality_district ]
+  end
+
+  test "a boundary mapped to nothing keeps its kind and is unmatched" do
+    boundary = municipality_boundaries(:ruzinov)
+
+    boundary.map_to(nil)
+
+    assert_equal [ "district", nil, nil ], [ boundary.boundary_kind, boundary.municipality, boundary.municipality_district ]
+    assert_not_predicate boundary, :matched?
+  end
+
+  test "a boundary maps only to a municipality or a city part" do
+    assert_raises(ArgumentError) { municipality_boundaries(:trencin).map_to(districts(:ba_kraj)) }
+  end
 end

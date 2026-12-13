@@ -21,7 +21,7 @@
       <% if @municipality.municipality_boundaries.exists? %>
         <%= link_to "na mape", admin_municipality_boundaries_path(municipality_ids: [ @municipality.id ]) %>
       <% else %>
-        –
+        – <%= link_to "spárovať na mape", admin_municipality_boundaries_path(matched: [ "unmatched" ]) %>
       <% end %>
     </dd>
     <dt>Legacy ID</dt><dd><%= @municipality.legacy_id || "–" %></dd>

@@ -165,6 +165,89 @@ class Admin::MunicipalityBoundariesTest < ApplicationSystemTestCase
     assert_current_query "kinds" => [ "municipality" ], "matched" => [ "matched" ], "active" => %w[true false]
   end
 
+  test "admin maps an unmatched boundary to a municipality after confirming it" do
+    boundary = municipality_boundaries(:unmatched_municipality)
+    vinodol = municipalities(:Vinodol)
+    login_as(@admin)
+
+    visit admin_municipality_boundaries_path(kinds: [ "municipality" ], boundary: boundary.id)
+
+    within("aside") { click_on "Spárovať" }
+
+    within("dialog[open]") do
+      assert_text "Teraz: nespárovaná"
+      assert_checked_field "Nespárovaná"
+      assert_button "Potvrdiť", disabled: true
+
+      fill_in "Hľadať obec alebo mestskú časť", with: "vinodol"
+      choose "Vinodol"
+
+      assert_text "Hranica bude spárovaná: obec Vinodol."
+      click_on "Potvrdiť"
+    end
+
+    assert_text "Hranica #{boundary.id} je spárovaná s obcou Vinodol."
+    within "aside" do
+      assert_details "Hranica", "Spárovaná" => "áno"
+      assert_details "Obec", "Názov" => "Vinodol"
+    end
+    assert_selected :unmatched_municipality
+    assert_current_query "kinds" => [ "municipality" ], "boundary" => boundary.id.to_s
+    assert_equal vinodol, boundary.reload.municipality
+  end
+
+  test "admin maps a municipality boundary to a city part, which makes it a district boundary" do
+    boundary = municipality_boundaries(:unmatched_municipality)
+    vrakuna = municipality_districts(:Vrakuňa)
+    login_as(@admin)
+
+    visit admin_municipality_boundaries_path(boundary: boundary.id)
+
+    within("aside") { click_on "Spárovať" }
+    within("dialog[open]") do
+      choose "target_municipality_district_#{vrakuna.id}"
+
+      assert_text "Hranica bude spárovaná: mestská časť Bratislava – Vrakuňa. Hranica bude hranicou mestskej časti."
+      click_on "Potvrdiť"
+    end
+
+    assert_text "Hranica #{boundary.id} je spárovaná s mestskou časťou Bratislava – Vrakuňa."
+    within("aside") { assert_details "Hranica", "Typ" => "Mestská časť" }
+    assert_equal [ "district", vrakuna ], [ boundary.reload.boundary_kind, boundary.municipality_district ]
+  end
+
+  test "admin unmaps a boundary and cancelling the dialog changes nothing" do
+    boundary = municipality_boundaries(:trencin)
+    login_as(@admin)
+
+    visit admin_municipality_boundaries_path(boundary: boundary.id)
+
+    within("aside") { click_on "Zmeniť spárovanie" }
+    within("dialog[open]") do
+      assert_text "Teraz: obec Trenčín"
+      assert_checked_field "target_municipality_#{municipalities(:trencin).id}"
+
+      choose "Nespárovaná"
+      click_on "Zrušiť"
+    end
+
+    assert_no_selector "dialog[open]"
+    assert_selector "aside h2", text: "Trenčín"
+    assert_equal municipalities(:trencin), boundary.reload.municipality
+
+    within("aside") { click_on "Zmeniť spárovanie" }
+    within("dialog[open]") do
+      choose "Nespárovaná"
+
+      assert_text "Hranica bude nespárovaná."
+      click_on "Potvrdiť"
+    end
+
+    assert_text "Hranica #{boundary.id} je nespárovaná."
+    within("aside") { assert_selector "h2", text: "Nespárovaná hranica" }
+    assert_nil boundary.reload.municipality
+  end
+
   test "the map is not available to users who are not admins" do
     login_as(users(:two))
 

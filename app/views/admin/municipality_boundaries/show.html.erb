@@ -14,6 +14,16 @@
     <dd><%= @boundary.matched? ? "áno" : "nie" %></dd>
   </dl>
 
+  <div data-controller="boundary-mapping" data-boundary-mapping-kind-value="<%= @boundary.boundary_kind %>">
+    <button type="button" class="boundary-mapping-open" data-action="boundary-mapping#open">
+      <%= @boundary.matched? ? "Zmeniť spárovanie" : "Spárovať" %>
+    </button>
+    <dialog class="boundary-mapping-dialog" aria-label="Spárovanie hranice <%= @boundary.id %>"
+            data-boundary-mapping-target="dialog" data-action="keydown.esc->boundary-mapping#closeOnEscape">
+      <%= turbo_frame_tag "boundary_mapping", src: edit_admin_municipality_boundary_path(@boundary), loading: :lazy %>
+    </dialog>
+  </div>
+
   <% if municipality %>
     <%= render "record_details", heading: "Obec", record: municipality %>
   <% else %>
