@@ -1,0 +1,9 @@
+<% returned = test_case.returned_titles(output) %>
+<div>Vrátené kontroly: <%= returned.any? ? returned.join(", ") : "žiadne" %></div>
+
+<% if (missing = test_case.missing_titles(output)).any? %>
+  <div>Chýbajú: <%= missing.join(", ") %></div>
+<% end %>
+<% if (unexpected = test_case.unexpected_titles(output)).any? %>
+  <div>Navyše: <%= unexpected.join(", ") %></div>
+<% end %>

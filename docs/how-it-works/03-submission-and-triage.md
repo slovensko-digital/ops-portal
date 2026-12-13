@@ -82,7 +82,7 @@ photos.
 
 ### AI prompts
 
-The prompts, how they are stored and published, are in
+The prompts, how admins edit, test and publish them, are in
 [12](12-ai-prompts.md).
 
 ### Stuck in Incoming

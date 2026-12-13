@@ -76,6 +76,15 @@ class GeminiTest < ActiveSupport::TestCase
     end
   end
 
+  test "lists the models that can generate content, without those that refuse our requests" do
+    stub_request(:get, %r{generativelanguage\.googleapis\.com/v1beta/models\?}).to_return(
+      body: file_fixture("webmock/gemini/models.json").read,
+      headers: { "Content-Type" => "application/json" }
+    )
+
+    assert_equal %w[gemini-3.1-pro-preview gemini-3.5-flash-lite], Gemini.models
+  end
+
   test "returns the billed tokens, counting thinking as output" do
     stub_request(:post, @gemini_url).to_return(
       body: file_fixture("webmock/gemini/checks-parking.json").read,

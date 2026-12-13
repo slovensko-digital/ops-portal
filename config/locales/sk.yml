@@ -131,6 +131,11 @@ sk:
             aliases_text:
               aliases_taken: "%{aliases} už má iná obec"
     attributes:
+      ai/prompt_test_case:
+        name: Názov testovacieho prípadu
+        title: Názov podnetu
+        description: Popis podnetu
+        expected: Očakávané kontroly
       municipality:
         name: Názov
         district: Kraj

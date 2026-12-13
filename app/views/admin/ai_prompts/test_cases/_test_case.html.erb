@@ -1,0 +1,20 @@
+<article id="<%= dom_id(test_case) %>" class="test-case" data-ai-prompt-playground-target="testCase"
+         data-run-url="<%= run_admin_ai_prompt_test_case_path(test_case.prompt, test_case) %>">
+  <div class="test-case-header">
+    <h3><%= test_case.name %></h3>
+    <button type="button" class="icon-button" title="Spustiť" aria-label="Spustiť" data-run-button data-action="ai-prompt-playground#runOne"><%= lucide_icon("play") %></button>
+    <%= link_to lucide_icon("pencil"), edit_admin_ai_prompt_test_case_path(test_case.prompt, test_case),
+                class: "button icon-button", title: "Upraviť", aria: { label: "Upraviť" }, data: { turbo_frame: "test_case_form" } %>
+    <%= button_to admin_ai_prompt_test_case_path(test_case.prompt, test_case), method: :delete, class: "icon-button danger",
+                  title: "Zmazať", aria: { label: "Zmazať" },
+                  form: { data: { turbo_confirm: "Naozaj zmazať testovací prípad #{test_case.name}?", confirm_button: "Zmazať" } } do %>
+      <%= lucide_icon("trash-2") %>
+    <% end %>
+  </div>
+
+  <dl>
+    <%= render ai_prompt_test_case_partial(test_case, "input"), test_case: %>
+  </dl>
+
+  <div id="<%= dom_id(test_case, :result) %>" data-result></div>
+</article>

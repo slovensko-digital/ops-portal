@@ -1,46 +1,59 @@
 import { Controller } from "@hotwired/stimulus"
 import { Turbo } from "@hotwired/turbo-rails"
 
+// a case runs in the request, waiting for Gemini: the limit leaves the server threads for the others
+const MAX_RUNS = 3
 const DIFF_CONTEXT = 3
 // the draft is saved this long after the last keystroke
 const SAVE_DELAY = 1000
 // other admins' changes of the draft and a newly published version show up this often
 const DRAFT_POLL_INTERVAL = 10 * 1000
 
-// Admin prompt playground. The prompt box is the draft of the prompt, one for all admins
-// (Ai::PromptDraft#save_typed!). It is saved as the admin types, based on the lock_version of the draft the page
-// has. When another admin saved the draft since, the save is refused and the conflict banner lets the admin keep
-// their edit or take the saved draft; the other one goes to the history. The page polls the draft: another
-// admin's change shows up in the box when this admin has nothing unsaved. The only status is the draft against
-// the published version.
+// Admin prompt playground: runs the test cases against the draft and the chosen model, one case in a request,
+// one of them (Spustiť) or all of them (Spustiť všetky testy), at most MAX_RUNS at a time.
+//
+// The prompt box is the draft of the prompt, one for all admins (Ai::PromptDraft#save_typed!). It is saved as the
+// admin types, based on the lock_version of the draft the page has. When another admin saved the draft since, the save is
+// refused and the conflict banner lets the admin keep their edit or take the saved draft; the other one goes to
+// the history. The page polls the draft: another admin's change shows up in the box when this admin has nothing
+// unsaved. The only status is the draft against the published version.
 //
 // The history dialog lists the versions of the prompt, shows the selected one against the draft or
 // the version before it and restores it into the draft. Restoring, discarding the changes, naming a version and
 // publishing are forms: the draft is saved first, the page reloads.
+//
+// generatechecks has a checks view of the text too (ai-prompt-checks), it edits the text in the box.
 export default class extends Controller {
   static targets = [
-    "prompt", "saveState", "conflict", "conflictMessage",
+    "prompt", "model", "modelPrice", "modelRetirement", "summary", "outcome", "runAll", "saveState", "conflict", "conflictMessage",
     "changed", "unchanged", "draftAction", "discardButton", "publishedLabel",
     "diffDialog", "diffTitle", "diffLegend", "diff", "discardDialog", "saveVersionDialog", "versionName", "saveVersionInfo",
     "publishDialog", "publishEditors", "publishDiff", "publishButton", "publishedVersionField",
     "historyDialog", "versionRow", "versionLabel", "versionMeta", "compareButton", "versionLegend", "versionDiff",
-    "restoreVersionId", "restoreHint", "restoreButton"
+    "restoreVersionId", "restoreHint", "restoreButton",
+    "count", "testCase", "testCaseDialog", "testCaseFrame", "testCaseTitle"
   ]
   // publishedContent and publishedVersionId: the live version. draft: the draft as the server has it
   // (Admin::AiPromptsHelper#ai_prompt_draft_state), its content included at first.
   static values = {
-    publishedContent: String, publishedVersionId: Number, draft: Object, userId: Number, draftUrl: String, setAsideUrl: String
+    publishedContent: String, publishedVersionId: Number, draft: Object, userId: Number, storageKey: String, draftUrl: String, setAsideUrl: String
   }
 
   connect() {
     this.draft = this.draftValue
     if (this.draft.content !== this.promptTarget.value) this.#show(this.draft.content)
+    // a prompt without test cases has no model to pick
+    const { model } = this.#stored()
+    if (this.hasModelTarget && model && [...this.modelTarget.options].some(option => option.value === model)) this.modelTarget.value = model
+    if (this.hasModelTarget) this.#showModelInfo()
 
     this.conflict = null // the draft another admin saved, when this admin's save was refused
     this.saveFailed = false
     this.contents = new Map() // the content of the versions shown, and of the one before each, by id
     this.compare = "draft"
     this.#updateStatus()
+    this.runs = 0
+    this.slotWaiters = []
     this.pollTimer = setInterval(() => this.poll(), DRAFT_POLL_INTERVAL)
     this.flushOnLeave = () => this.#flushOnLeave()
     window.addEventListener("pagehide", this.flushOnLeave)
@@ -52,7 +65,7 @@ export default class extends Controller {
     this.#flushOnLeave()
   }
 
-  // The box changed.
+  // The box changed: typed, or written by the checks view.
   edit() {
     this.#updateStatus()
     this.renderDiff()
@@ -60,6 +73,20 @@ export default class extends Controller {
 
     clearTimeout(this.saveTimer)
     this.saveTimer = setTimeout(() => this.#saveDraft(), SAVE_DELAY)
+  }
+
+  modelChanged() {
+    localStorage.setItem(this.storageKeyValue, JSON.stringify({ model: this.modelTarget.value }))
+    this.#showModelInfo()
+  }
+
+  // The price and the retirement of the model picked, red when Google has retired it.
+  #showModelInfo() {
+    const { price, retirement, retired } = this.modelTarget.selectedOptions[0].dataset
+    this.modelPriceTarget.textContent = price
+    this.modelRetirementTarget.hidden = !retirement
+    this.modelRetirementTarget.textContent = retirement ?? ""
+    this.modelRetirementTarget.classList.toggle("retired", retired === "true")
   }
 
   // Another admin's change of the draft and a newly published version. Also retries a failed save.
@@ -236,6 +263,59 @@ export default class extends Controller {
     }
   }
 
+  // The add and edit links load the test case form into the frame in the test case modal.
+  openTestCaseForm() {
+    const form = this.testCaseFrameTarget.querySelector("form")
+    if (!form) return
+
+    this.testCaseTitleTarget.textContent = form.dataset.modalTitle
+    if (!this.testCaseDialogTarget.open) this.testCaseDialogTarget.showModal()
+  }
+
+  // A saved case comes back as a turbo stream, a form with errors is rendered again in the frame.
+  testCaseSaved(event) {
+    if (event.detail.success) this.testCaseDialogTarget.close()
+  }
+
+  // Emptied so the next link loads the form again, even the same one.
+  clearTestCaseForm() {
+    this.testCaseFrameTarget.removeAttribute("src")
+    this.testCaseFrameTarget.replaceChildren()
+  }
+
+  testCaseTargetConnected() {
+    this.#updateCount()
+  }
+
+  testCaseTargetDisconnected() {
+    this.#updateCount()
+  }
+
+  #updateCount() {
+    if (this.hasCountTarget) this.countTarget.textContent = this.testCaseTargets.length
+  }
+
+  runOne(event) {
+    this.#runQueued(event.target.closest("[data-run-url]"))
+  }
+
+  async runAll() {
+    const restore = this.#busy(this.runAllTarget, "Vyhodnocujú sa testy…")
+    try {
+      await Promise.all(this.testCaseTargets.map(testCase => this.#runQueued(testCase)))
+    } finally {
+      restore()
+    }
+  }
+
+  outcomeTargetConnected() {
+    this.#updateSummary()
+  }
+
+  outcomeTargetDisconnected() {
+    this.#updateSummary()
+  }
+
   openDiff() {
     this.#openDiff("Nepublikované zmeny", "− publikovaná verzia", "+ koncept", this.publishedContentValue, this.promptTarget.value,
       "Koncept je rovnaký ako publikovaná verzia.")
@@ -272,8 +352,113 @@ export default class extends Controller {
     }
   }
 
+  async #run(testCase) {
+    this.#showRunning(testCase)
+
+    try {
+      const response = await fetch(testCase.dataset.runUrl, {
+        method: "POST",
+        headers: { "Accept": "text/vnd.turbo-stream.html", "X-CSRF-Token": this.#csrfToken() },
+        body: this.#runBody()
+      })
+      if (!response.ok) throw new Error(`HTTP ${response.status}`)
+
+      Turbo.renderStreamMessage(await response.text())
+    } catch (error) {
+      this.#showError(testCase, error.message)
+    }
+  }
+
+  // Waits for a free slot when MAX_RUNS cases already run. A case already running or waiting is left as it is.
+  async #runQueued(testCase) {
+    const button = testCase.querySelector("[data-run-button]")
+    if (button.disabled) return
+
+    const restore = this.#busy(button)
+    this.#showResult(testCase, "result-waiting", "Čaká, kým dobehnú spustené testy…")
+
+    await this.#acquireRunSlot()
+    try {
+      await this.#run(testCase)
+    } finally {
+      this.#releaseRunSlot()
+      restore()
+    }
+  }
+
+  async #acquireRunSlot() {
+    while (this.runs >= MAX_RUNS) await new Promise(resolve => this.slotWaiters.push(resolve))
+    this.runs++
+  }
+
+  #releaseRunSlot() {
+    this.runs--
+    this.slotWaiters.shift()?.()
+  }
+
+  #runBody() {
+    const body = new FormData()
+    body.append("prompt", this.promptTarget.value)
+    body.append("model", this.modelTarget.value)
+    return body
+  }
+
   #csrfToken() {
     return document.querySelector("meta[name=csrf-token]")?.content ?? ""
+  }
+
+  #showRunning(testCase) {
+    this.#showResult(testCase, "result-running", "Vyhodnocuje sa…")
+  }
+
+  #showResult(testCase, className, text) {
+    const result = document.createElement("div")
+    result.className = `result ${className}`
+    result.innerHTML = '<span class="spinner" aria-hidden="true"></span> '
+    result.append(text)
+    testCase.querySelector("[data-result]").replaceChildren(result)
+  }
+
+  #showError(testCase, message) {
+    const result = testCase.querySelector("[data-result]")
+    result.innerHTML = '<div class="result result-error" data-status="error"><strong class="result-status">✘ Chyba</strong> <span></span></div>'
+    result.querySelector("span").textContent = message
+    this.#updateSummary()
+  }
+
+  // Disables the button and shows a spinner in it, returns a function that puts it back.
+  // An icon button shows only the spinner.
+  #busy(button, label = "") {
+    const original = button.innerHTML
+    button.disabled = true
+    button.innerHTML = '<span class="spinner" aria-hidden="true"></span> '
+    if (!button.classList.contains("icon-button")) button.append(label)
+    return () => {
+      button.disabled = false
+      button.innerHTML = original
+    }
+  }
+
+  #updateSummary() {
+    const total = this.element.querySelectorAll("[data-run-url]").length
+    const results = [...this.element.querySelectorAll("[data-result] [data-status]")]
+    if (results.length === 0) {
+      this.summaryTarget.textContent = ""
+      return
+    }
+
+    const passed = results.filter(result => result.dataset.status === "pass").length
+    const costs = results.map(result => result.dataset.cost).filter(Boolean).map(Number)
+    const parts = [`Prešlo ${passed} z ${total}`]
+    if (costs.length > 0) {
+      const sum = costs.reduce((a, b) => a + b, 0)
+      parts.push(`cena ${this.#usd(sum)}`, `≈ ${this.#usd(sum / costs.length * 1000)} za 1 000 podnetov`)
+    }
+    this.summaryTarget.textContent = parts.join(" · ")
+  }
+
+  #usd(amount) {
+    return `${new Intl.NumberFormat("sk-SK", { maximumSignificantDigits: 3 }).format(amount)} $`
   }
 
   // Saves the box as the draft, after the save in progress. true when the draft holds the box, false when the
@@ -429,10 +614,18 @@ export default class extends Controller {
     return { "Accept": "application/json", "X-CSRF-Token": this.#csrfToken() }
   }
 
-  // Puts the text in the box, the markdown view follows it.
+  // Puts the text in the box, the checks view shows it too.
   #show(content) {
     this.promptTarget.value = content
     this.dispatch("replaced", { target: this.promptTarget })
+  }
+
+  #stored() {
+    try {
+      return JSON.parse(localStorage.getItem(this.storageKeyValue)) || {}
+    } catch {
+      return {}
+    }
   }
 
   // Line diff from the longest common subsequence, with unchanged runs collapsed to
