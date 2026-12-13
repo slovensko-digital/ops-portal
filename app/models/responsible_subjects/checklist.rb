@@ -79,6 +79,8 @@ module ResponsibleSubjects::Checklist
   def render_checklist(title, sections, problems:, fixes:)
     lines = [ "#{title}: #{checklist_verdict(problems, fixes)}" ]
     sections.each do |area, headings|
+      next if headings.compact.empty?
+
       lines << "" << area
       headings.compact.each { lines.concat(render_heading(_1)) }
     end

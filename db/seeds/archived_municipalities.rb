@@ -2,7 +2,7 @@
 # responsible subjects inactive, their old issues imported but not in Triage, all in state Archivovaný with the state
 # they had as archived_state. Those created since 2020 have to be imported into Triage when the municipality is
 # activated (ResponsibleSubjects::MunicipalitySetup::TRIAGE_IMPORT_FROM), older ones not. Each is a case of
-# responsible_subjects:activate_basic and activate_pro reusing an existing municipality, see
+# responsible_subjects:activate_basic and activate_pro activating an archived municipality, see
 # docs/how-it-works/08-onboarding.md. bin/activate-seeded-municipalities leaves them archived.
 #
 # The coordinates are a point inside each municipality's boundary, municipality_boundaries:import_all or
@@ -38,7 +38,7 @@ ARCHIVED_SEED_MUNICIPALITIES = [
     responsible_subjects: [ { id: 33, type: "Mesto", subject_name: "Obec Jarok" } ],
     issues: [ [ "resolved", 2019 ], [ "unresolved", 2020 ], [ "waiting", 2023 ] ] },
   # Nižná near Piešťany, another Nižná near Tvrdošín in Žilinský kraj is seeded inactive (db/seeds/municipalities.rb),
-  # bin/activate-seeded-municipalities activates it by NAME=Nižná DISTRICT="Žilinský kraj" and leaves this one as it is.
+  # bin/activate-seeded-municipalities activates it by its MUNICIPALITY_ID and leaves this one as it is.
   # No responsible subject, a Nižná one would make the other's responsible subject a duplicate.
   { name: "Nižná", region: "Trnavský kraj", latitude: 48.5279, longitude: 17.6534, streets: [ "Hlavná", "Pod Kalváriou" ],
     responsible_subjects: [],

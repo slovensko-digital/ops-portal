@@ -1,5 +1,6 @@
-# Upgrades an active BASIC responsible subject (activated by BasicActivation or downgraded by ProDowngrade) to PRO,
-# with its own Backoffice, in the portal and in Triage.
+# Upgrades the active BASIC responsible subject of the municipality MUNICIPALITY_ID (activated by BasicActivation or
+# downgraded by ProDowngrade, see ResponsibleSubjects::MunicipalityLookup) to PRO, with its own Backoffice, in the
+# portal and in Triage.
 #
 # validate! checks everything up front and raises Invalid with all problems found, nothing is changed when anything is
 # wrong. plan lists the changes, organization_changes those to the organization and its users, which the caller
@@ -12,17 +13,18 @@
 #     downgrade, and sets the responsible subject PRO.
 # Triage changes cannot be rolled back, a failure in the middle leaves the steps already done in place.
 class ResponsibleSubjects::ProUpgrade
+  include ResponsibleSubjects::MunicipalityLookup
   include ResponsibleSubjects::TriageSetup
   include ResponsibleSubjects::BackofficeConnection
   include ResponsibleSubjects::OrganizationRemoval
 
   class Invalid < StandardError; end
 
-  attr_reader :name, :backoffice_url, :connector_webhook_url, :backoffice_api_token, :backoffice_webhook_secret
+  attr_reader :backoffice_url, :connector_webhook_url, :backoffice_api_token, :backoffice_webhook_secret
 
-  def initialize(name:, backoffice_url:, connector_webhook_url:, backoffice_api_token:, backoffice_webhook_secret:, client:,
+  def initialize(municipality_id:, backoffice_url:, connector_webhook_url:, backoffice_api_token:, backoffice_webhook_secret:, client:,
     receive_customer_activities: false, log: ->(_message) { })
-    @name = name.to_s.strip
+    @municipality_id = municipality_id.to_s.strip
     @backoffice_url = backoffice_url.to_s.strip
     @connector_webhook_url = connector_webhook_url.to_s.strip
     @backoffice_api_token = backoffice_api_token.to_s.strip
@@ -71,7 +73,7 @@ class ResponsibleSubjects::ProUpgrade
   end
 
   def responsible_subject
-    @responsible_subject ||= ResponsibleSubject.find_by(subject_name: name) if name.present?
+    existing_responsible_subject
   end
 
   # the agent is needed only to create the group and the trigger, which an upgrade keeps
@@ -83,14 +85,17 @@ class ResponsibleSubjects::ProUpgrade
 
   def portal_errors
     errors = []
-    errors << "NAME is missing" if name.blank?
-    if name.present? && responsible_subject.nil?
-      errors << "Responsible subject #{name} does not exist, activate it with responsible_subjects:activate_pro"
-    elsif responsible_subject&.pro?
+    if municipality.nil?
+      errors << municipality_lookup_error
+    elsif responsible_subject.nil?
+      errors << "#{responsible_subject_lookup_error}, activate it with responsible_subjects:activate_pro"
+    elsif (name_error = responsible_subject_name_error(responsible_subject))
+      errors << name_error
+    elsif responsible_subject.pro?
       errors << "Responsible subject #{name} is already PRO"
-    elsif responsible_subject && !responsible_subject.active?
+    elsif !responsible_subject.active?
       errors << "Responsible subject #{name} is not active, activate it with responsible_subjects:activate_pro"
-    elsif responsible_subject && responsible_subject.external_id.blank?
+    elsif responsible_subject.external_id.blank?
       errors << "Responsible subject #{name} has no Triage user"
     end
 

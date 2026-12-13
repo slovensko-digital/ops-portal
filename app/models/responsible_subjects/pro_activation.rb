@@ -4,8 +4,8 @@
 # plan lists every record it touches, existing or new, and what it changes (see ResponsibleSubjects::Checklist),
 # problems lists what stops it. validate! checks everything up front and raises Invalid with all problems found, nothing is created when anything is
 # wrong. call then creates, in order:
-#   - portal: the municipality at the boundary in its district (kraj) and its responsible subject, both inactive, or
-#     the existing inactive ones (see ResponsibleSubjects::MunicipalitySetup),
+#   - portal: the inactive municipality MUNICIPALITY_ID and its responsible subject, reused or created
+#     inactive (see ResponsibleSubjects::MunicipalitySetup),
 #   - Triage: the responsible subject user, a group for the agent named after the municipality and the 700 trigger
 #     assigning portal tickets from the municipality to the agent. No organization and no users, the municipality
 #     works its tickets in the Backoffice,
@@ -23,16 +23,14 @@ class ResponsibleSubjects::ProActivation
 
   class Invalid < StandardError; end
 
-  attr_reader :name, :district_name, :triage_agent_email, :backoffice_url, :connector_webhook_url, :backoffice_api_token,
+  attr_reader :triage_agent_email, :backoffice_url, :connector_webhook_url, :backoffice_api_token,
     :backoffice_webhook_secret
 
-  def initialize(boundary_id:, name:, district_name:, triage_agent_email:, backoffice_url:, connector_webhook_url:,
+  def initialize(municipality_id:, triage_agent_email:, backoffice_url:, connector_webhook_url:,
     backoffice_api_token:, backoffice_webhook_secret:, client:, receive_customer_activities: false,
     issues_imported: false, log: ->(_message) { })
     @issues_imported = issues_imported
-    @boundary_id = boundary_id
-    @name = name.to_s.strip
-    @district_name = district_name.to_s.strip
+    @municipality_id = municipality_id.to_s.strip
     @triage_agent_email = triage_agent_email.to_s.strip
     @backoffice_url = backoffice_url.to_s.strip
     @connector_webhook_url = connector_webhook_url.to_s.strip
@@ -66,7 +64,7 @@ class ResponsibleSubjects::ProActivation
   def call
     validate!
 
-    municipality, responsible_subject = prepare_portal_records(email: nil, pro: true)
+    responsible_subject = prepare_responsible_subject!(email: nil, pro: true)
     create_triage_responsible_subject!(responsible_subject)
     group_id = reuse_or_create_group!
     reuse_or_create_trigger!(group_id, responsible_subject)
@@ -74,7 +72,7 @@ class ResponsibleSubjects::ProActivation
 
     tenant = ActiveRecord::Base.transaction do
       tenant = connect_backoffice!(responsible_subject)
-      activate_portal_records!(municipality, responsible_subject)
+      activate_portal_records!(responsible_subject)
       tenant
     end
     @log.call("Portal: Client #{tenant.ops_api_subject_identifier}, Connector::Tenant #{tenant.id}, " \
@@ -89,10 +87,11 @@ class ResponsibleSubjects::ProActivation
 
   private
 
+  # Triage only with the municipality, its records are named after it
   def checklist_sections
     {
       "Portal" => [ *portal_headings(email: nil, pro: true), backoffice_heading ],
-      "Triage" => [ *triage_headings(existing_responsible_subject), organization_heading ]
+      "Triage" => municipality ? [ *triage_headings(existing_responsible_subject), organization_heading ] : []
     }
   end
 
