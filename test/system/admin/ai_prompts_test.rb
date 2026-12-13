@@ -41,12 +41,12 @@ class Admin::AiPromptsTest < ApplicationSystemTestCase
 
     assert_select "Model", selected: "gemini-3.5-flash-lite (produkcia)"
     assert_selector ".model-info", exact_text: "Vstup 0,30 $, výstup 2,50 $ za 1M tokenov"
-    select "gemini-2.5-flash", from: "Model"
-    assert_selector ".model-info .retired", text: "Google ho vyradil 1. 12. 2026"
+    assert_no_select "Model", with_options: [ "gemini-2.5-flash" ]
 
     fill_in "Úvod", with: "edited\nprompt"
     select "gemini-3.1-pro-preview", from: "Model"
-    assert_selector ".model-info", exact_text: "Vstup 1,25 $, výstup 10,00 $ za 1M tokenov"
+    assert_selector ".model-info", text: "Vstup 1,25 $, výstup 10,00 $ za 1M tokenov"
+    assert_selector ".model-info .retired", text: "Google ho vyradil 1. 12. 2026"
     click_on "Spustiť všetky testy"
 
     assert_button "Vyhodnocujú sa testy…", disabled: true

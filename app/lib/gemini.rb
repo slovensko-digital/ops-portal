@@ -7,12 +7,13 @@ class Gemini
   MODEL_FORMAT = /\A[a-z0-9][a-z0-9.\-]*\z/
 
   # Models the API lists for generateContent that refuse our requests, as tried on 13. 12. 2026: no JSON mode
-  # (speech, music, some image models), the Interactions API or the Computer Use tool only (400), or no longer
-  # served to new keys (404). The prompt playground does not offer them.
+  # (speech, music, some image models), the Interactions API or the Computer Use tool only (400), no longer
+  # served to new keys (404), or retired and answered by another model (gemini-2.5-flash by DEFAULT_MODEL). The
+  # prompt playground does not offer them.
   REFUSING_MODELS = %w[
     antigravity-preview-05-2026 antigravity-preview-09-2026 antigravity-preview-latest
     deep-research-max-preview-04-2026 deep-research-preview-04-2026
-    gemini-2.5-computer-use-preview-10-2025 gemini-2.5-flash-image gemini-2.5-flash-lite
+    gemini-2.5-computer-use-preview-10-2025 gemini-2.5-flash gemini-2.5-flash-image gemini-2.5-flash-lite
     gemini-2.5-flash-preview-tts gemini-2.5-pro gemini-2.5-pro-preview-tts gemini-3.1-flash-tts-preview
     gemini-3.5-transcribe gemini-3.8-flash-lite-tts gemini-3.8-flash-tts gemini-4-argon gemini-nano-banana-3
     gemini-omni-1.1-flash gemini-omni-1.2-flash gemini-omni-flash-preview gemini-transcribe-1

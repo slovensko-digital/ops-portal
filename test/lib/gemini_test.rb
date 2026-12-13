@@ -82,7 +82,7 @@ class GeminiTest < ActiveSupport::TestCase
       headers: { "Content-Type" => "application/json" }
     )
 
-    assert_equal %w[gemini-2.5-flash gemini-3.1-pro-preview gemini-3.5-flash-lite], Gemini.models
+    assert_equal %w[gemini-3.1-pro-preview gemini-3.5-flash-lite], Gemini.models
   end
 
   test "returns the billed tokens, counting thinking as output" do
