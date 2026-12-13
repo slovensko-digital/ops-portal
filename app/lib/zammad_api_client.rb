@@ -518,7 +518,8 @@ class ZammadApiClient
 
   def add_user_to_group(user_identifier, group_name)
     user = @client.user.find(user_identifier)
-    user_groups = user.groups
+    # the gem gives the groups with symbol keys, the group as a string key next to its symbol would be a duplicate key
+    user_groups = user.groups.to_h.transform_keys(&:to_s)
     user_groups[group_name] = "full"
     user.groups = user_groups
 
