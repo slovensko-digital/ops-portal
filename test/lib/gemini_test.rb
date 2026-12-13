@@ -49,14 +49,14 @@ class GeminiTest < ActiveSupport::TestCase
   end
 
   test "calls the production model by default" do
-    stub_request(:post, %r{/models/gemini-2\.5-flash:generateContent}).to_return(
+    stub_request(:post, %r{/models/gemini-3\.5-flash-lite:generateContent}).to_return(
       body: file_fixture("webmock/gemini/checks-empty.json").read,
       headers: { "Content-Type" => "application/json" }
     )
 
     Gemini.generate(messages: [ "data" ], system_prompt: "prompt")
 
-    assert_requested :post, %r{/models/gemini-2\.5-flash:generateContent}
+    assert_requested :post, %r{/models/gemini-3\.5-flash-lite:generateContent}
   end
 
   test "calls the given model" do

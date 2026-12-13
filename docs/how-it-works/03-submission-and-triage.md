@@ -75,9 +75,10 @@ a warning. This prevents repeat clicks on that button, not concurrent requests
 from separate tabs or clients.
 
 The AI checks come from `Ai::GenerateChecks`: the `generatechecks` prompt, sent
-to `gemini-2.5-flash` with the draft's title, description and address. The
-photo suggestions come from `Ai::GenerateSuggestions`: the `generatesuggestions`
-prompt with the draft's photos.
+to `Gemini::DEFAULT_MODEL` (`gemini-3.5-flash-lite`) with the draft's title,
+description and address. The photo suggestions come from
+`Ai::GenerateSuggestions`: the `generatesuggestions` prompt with the draft's
+photos.
 
 ### AI prompts
 
