@@ -62,18 +62,18 @@ class MunicipalityBoundary < ApplicationRecord
     )
   end
 
-  # Maps the boundary to a municipality or a city part in the admin, its kind follows: a city part's boundary is a
-  # district one. nil unmaps it.
+  # Maps the boundary in the admin to a record of its kind: a municipality boundary to a municipality, a district
+  # boundary to a city part. nil unmaps it.
   def map_to(record)
-    case record
-    when MunicipalityDistrict
-      assign_attributes(boundary_kind: "district", municipality_id: record.municipality_id, municipality_district: record)
-    when Municipality
-      assign_attributes(boundary_kind: "municipality", municipality: record, municipality_district: nil)
-    when nil
+    case [ boundary_kind, record ]
+    in [ "district", MunicipalityDistrict ]
+      assign_attributes(municipality_id: record.municipality_id, municipality_district: record)
+    in [ "municipality", Municipality ]
+      assign_attributes(municipality: record, municipality_district: nil)
+    in [ _, nil ]
       assign_attributes(municipality: nil, municipality_district: nil)
     else
-      raise ArgumentError, "a boundary maps to a municipality or a city part, not to #{record.inspect}"
+      raise ArgumentError, "a #{boundary_kind} boundary does not map to #{record.inspect}"
     end
   end
 

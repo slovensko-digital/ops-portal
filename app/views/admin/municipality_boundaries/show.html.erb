@@ -14,7 +14,7 @@
     <dd><%= @boundary.matched? ? "áno" : "nie" %></dd>
   </dl>
 
-  <div data-controller="boundary-mapping" data-boundary-mapping-kind-value="<%= @boundary.boundary_kind %>">
+  <div data-controller="boundary-mapping">
     <button type="button" class="boundary-mapping-open" data-action="boundary-mapping#open">
       <%= @boundary.matched? ? "Zmeniť spárovanie" : "Spárovať" %>
     </button>

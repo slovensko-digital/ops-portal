@@ -18,19 +18,24 @@ class Admin::MunicipalityBoundariesController < ApplicationController
     @boundary = MunicipalityBoundary.includes(:municipality, :municipality_district).find(params[:id])
   end
 
-  # the mapping dialog of the detail panel: every municipality and city part, those without a boundary too
+  # the mapping dialog of the detail panel: every municipality, or every city part for a district boundary, those
+  # without a boundary too
   def edit
     @boundary = MunicipalityBoundary.includes(:municipality, :municipality_district).find(params[:id])
-    @municipalities = Municipality.includes(:district).alphabetical.order(:id)
-    @districts_by_municipality_id = MunicipalityDistrict.alphabetical.group_by(&:municipality_id)
-    @mapped_municipality_ids = MunicipalityBoundary.municipalities.distinct.pluck(:municipality_id).to_set
-    @mapped_district_ids = MunicipalityBoundary.districts.distinct.pluck(:municipality_district_id).to_set
+    if @boundary.boundary_kind == "district"
+      @districts_by_municipality_id = MunicipalityDistrict.alphabetical.group_by(&:municipality_id)
+      @municipalities = Municipality.where(id: @districts_by_municipality_id.keys).alphabetical.order(:id)
+      @mapped_district_ids = MunicipalityBoundary.districts.distinct.pluck(:municipality_district_id).to_set
+    else
+      @municipalities = Municipality.includes(:district).alphabetical.order(:id)
+      @mapped_municipality_ids = MunicipalityBoundary.municipalities.distinct.pluck(:municipality_id).to_set
+    end
     render layout: false
   end
 
   def update
     boundary = MunicipalityBoundary.find(params[:id])
-    boundary.map_to(mapping_target)
+    boundary.map_to(mapping_target(boundary))
     boundary.save!
 
     redirect_to return_to(boundary), notice: "Hranica #{boundary.id} je #{mapping_description(boundary)}."
@@ -45,14 +50,15 @@ class Admin::MunicipalityBoundariesController < ApplicationController
       .to_h.symbolize_keys
   end
 
-  # "municipality:12", "municipality_district:5" or blank, which unmaps the boundary
-  def mapping_target
+  # "municipality:12" for a municipality boundary, "municipality_district:5" for a district one, or blank, which
+  # unmaps the boundary
+  def mapping_target(boundary)
     type, id = params[:target].to_s.split(":", 2)
-    case type
-    when "municipality" then Municipality.find(id)
-    when "municipality_district" then MunicipalityDistrict.find(id)
-    when nil then nil
-    else raise ActionController::BadRequest, "unknown target #{params[:target].inspect}"
+    case [ boundary.boundary_kind, type ]
+    in [ _, nil ] then nil
+    in [ "municipality", "municipality" ] then Municipality.find(id)
+    in [ "district", "municipality_district" ] then MunicipalityDistrict.find(id)
+    else raise ActionController::BadRequest, "a #{boundary.boundary_kind} boundary does not map to #{params[:target].inspect}"
     end
   end
 

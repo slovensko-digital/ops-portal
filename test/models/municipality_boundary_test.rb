@@ -39,8 +39,8 @@ class MunicipalityBoundaryTest < ActiveSupport::TestCase
     assert_equal 5, points.call(5)
   end
 
-  test "a boundary mapped to a city part becomes a district boundary of its municipality" do
-    boundary = municipality_boundaries(:unmatched_municipality)
+  test "a district boundary maps to a city part and to its municipality" do
+    boundary = municipality_boundaries(:bratislava_unmatched_district)
     vrakuna = municipality_districts(:Vrakuňa)
 
     boundary.map_to(vrakuna)
@@ -49,13 +49,14 @@ class MunicipalityBoundaryTest < ActiveSupport::TestCase
     assert_predicate boundary, :matched?
   end
 
-  test "a boundary mapped to a municipality becomes a municipality boundary without a city part" do
-    boundary = municipality_boundaries(:stare_mesto)
+  test "a municipality boundary maps to a municipality" do
+    boundary = municipality_boundaries(:unmatched_municipality)
     trencin = municipalities(:trencin)
 
     boundary.map_to(trencin)
 
     assert_equal [ "municipality", trencin, nil ], [ boundary.boundary_kind, boundary.municipality, boundary.municipality_district ]
+    assert_predicate boundary, :matched?
   end
 
   test "a boundary mapped to nothing keeps its kind and is unmatched" do
@@ -67,7 +68,9 @@ class MunicipalityBoundaryTest < ActiveSupport::TestCase
     assert_not_predicate boundary, :matched?
   end
 
-  test "a boundary maps only to a municipality or a city part" do
+  test "a boundary does not map to a record of another kind" do
+    assert_raises(ArgumentError) { municipality_boundaries(:unmatched_municipality).map_to(municipality_districts(:Vrakuňa)) }
+    assert_raises(ArgumentError) { municipality_boundaries(:stare_mesto).map_to(municipalities(:trencin)) }
     assert_raises(ArgumentError) { municipality_boundaries(:trencin).map_to(districts(:ba_kraj)) }
   end
 end

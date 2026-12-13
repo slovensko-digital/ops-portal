@@ -179,7 +179,9 @@ class Admin::MunicipalityBoundariesTest < ApplicationSystemTestCase
       assert_checked_field "Nespárovaná"
       assert_button "Potvrdiť", disabled: true
 
-      fill_in "Hľadať obec alebo mestskú časť", with: "vinodol"
+      assert_no_field "target_municipality_district_#{municipality_districts(:Vrakuňa).id}"
+
+      fill_in "Hľadať obec", with: "vinodol"
       choose "Vinodol"
 
       assert_text "Hranica bude spárovaná: obec Vinodol."
@@ -196,8 +198,8 @@ class Admin::MunicipalityBoundariesTest < ApplicationSystemTestCase
     assert_equal vinodol, boundary.reload.municipality
   end
 
-  test "admin maps a municipality boundary to a city part, which makes it a district boundary" do
-    boundary = municipality_boundaries(:unmatched_municipality)
+  test "admin maps a district boundary to a city part, not to a municipality" do
+    boundary = municipality_boundaries(:bratislava_unmatched_district)
     vrakuna = municipality_districts(:Vrakuňa)
     login_as(@admin)
 
@@ -205,14 +207,19 @@ class Admin::MunicipalityBoundariesTest < ApplicationSystemTestCase
 
     within("aside") { click_on "Spárovať" }
     within("dialog[open]") do
-      choose "target_municipality_district_#{vrakuna.id}"
+      assert_selector ".boundary-mapping-group", text: "Bratislava"
+      assert_no_field "target_municipality_#{municipalities(:bratislava).id}"
+      assert_no_field "target_municipality_#{municipalities(:trencin).id}"
 
-      assert_text "Hranica bude spárovaná: mestská časť Bratislava – Vrakuňa. Hranica bude hranicou mestskej časti."
+      fill_in "Hľadať mestskú časť", with: "vrakuna"
+      choose "Vrakuňa"
+
+      assert_text "Hranica bude spárovaná: mestská časť Bratislava – Vrakuňa."
       click_on "Potvrdiť"
     end
 
     assert_text "Hranica #{boundary.id} je spárovaná s mestskou časťou Bratislava – Vrakuňa."
-    within("aside") { assert_details "Hranica", "Typ" => "Mestská časť" }
+    within("aside") { assert_details "Hranica", "Typ" => "Mestská časť", "Spárovaná" => "áno" }
     assert_equal [ "district", vrakuna ], [ boundary.reload.boundary_kind, boundary.municipality_district ]
   end
 

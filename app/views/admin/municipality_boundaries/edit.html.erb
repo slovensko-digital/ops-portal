@@ -6,10 +6,11 @@
 
     <%= hidden_field_tag :return_to, nil, id: nil, data: { boundary_mapping_target: "returnTo" } %>
 
+    <% search_label = @boundary.boundary_kind == "district" ? "Hľadať mestskú časť" : "Hľadať obec" %>
     <div class="boundary-mapping-list" data-controller="autocomplete">
-      <%= search_field_tag nil, nil, placeholder: "Hľadať obec alebo mestskú časť", autocomplete: "off",
-                           aria: { label: "Hľadať obec alebo mestskú časť" }, data: { controller: "autofocus", autofocus_target: "input",
-                           autocomplete_target: "input", action: "input->autocomplete#filter keydown.enter->autocomplete#enter" } %>
+      <%= search_field_tag nil, nil, placeholder: search_label, autocomplete: "off", aria: { label: search_label },
+                           data: { controller: "autofocus", autofocus_target: "input",
+                                   autocomplete_target: "input", action: "input->autocomplete#filter keydown.enter->autocomplete#enter" } %>
 
       <ul data-autocomplete-target="list">
         <li data-autocomplete-target="item">
@@ -20,36 +21,35 @@
         </li>
         <% @municipalities.each do |municipality| %>
           <li data-autocomplete-target="item">
-            <label>
-              <%= radio_button_tag :target, "municipality:#{municipality.id}",
-                                   @boundary.matched? && @boundary.boundary_kind == "municipality" && @boundary.municipality_id == municipality.id,
-                                   id: "target_municipality_#{municipality.id}",
-                                   data: { label: "obec #{municipality.name}", kind: "municipality" } %>
-              <span><%= municipality.name %></span>
-              <small><%= admin_boundary_mapping_note(municipality, mapped: @mapped_municipality_ids.include?(municipality.id)) %></small>
-            </label>
-
-            <% if (districts = @districts_by_municipality_id[municipality.id]) %>
+            <% if @boundary.boundary_kind == "district" %>
+              <span class="boundary-mapping-group"><%= municipality.name %></span>
               <ul>
-                <% districts.each do |district| %>
+                <% @districts_by_municipality_id[municipality.id].each do |district| %>
                   <li>
                     <label>
                       <%= radio_button_tag :target, "municipality_district:#{district.id}", @boundary.municipality_district_id == district.id,
                                            id: "target_municipality_district_#{district.id}",
-                                           data: { label: "mestská časť #{municipality.name} – #{district.name}", kind: "district" } %>
+                                           data: { label: "mestská časť #{municipality.name} – #{district.name}" } %>
                       <span><%= district.name %></span>
                       <small><%= admin_boundary_mapping_note(district, mapped: @mapped_district_ids.include?(district.id)) %></small>
                     </label>
                   </li>
                 <% end %>
               </ul>
+            <% else %>
+              <label>
+                <%= radio_button_tag :target, "municipality:#{municipality.id}", @boundary.municipality_id == municipality.id,
+                                     id: "target_municipality_#{municipality.id}", data: { label: "obec #{municipality.name}" } %>
+                <span><%= municipality.name %></span>
+                <small><%= admin_boundary_mapping_note(municipality, mapped: @mapped_municipality_ids.include?(municipality.id)) %></small>
+              </label>
             <% end %>
           </li>
         <% end %>
       </ul>
     </div>
 
-    <p class="boundary-mapping-summary" data-boundary-mapping-target="summary">Vyberte obec alebo mestskú časť.</p>
+    <p class="boundary-mapping-summary" data-boundary-mapping-target="summary"><%= @boundary.boundary_kind == "district" ? "Vyberte mestskú časť." : "Vyberte obec." %></p>
 
     <div class="boundary-mapping-actions">
       <button type="button" data-action="boundary-mapping#close">Zrušiť</button>
