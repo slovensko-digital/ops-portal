@@ -223,7 +223,7 @@ class Admin::AiPromptsTest < ApplicationSystemTestCase
 
     fill_in "Úvod", with: "my prompt"
 
-    within(".conflict") do
+    within(conflict) do
       assert_text "Brian Queen uložil(a) koncept"
       click_on "Porovnať"
     end
@@ -250,7 +250,7 @@ class Admin::AiPromptsTest < ApplicationSystemTestCase
     ai_prompts(:generatechecks).draft.save_typed!(written("their prompt"), by: users(:two), lock_version: 0)
 
     fill_in "Úvod", with: "my prompt"
-    within(".conflict") { click_on "Prevziať uložený koncept" }
+    within(conflict) { click_on "Prevziať uložený koncept" }
 
     assert_no_selector ".conflict"
     assert_field "Úvod", with: "their prompt"
@@ -914,6 +914,11 @@ class Admin::AiPromptsTest < ApplicationSystemTestCase
       const element = document.querySelector("[data-controller=ai-prompt-playground]")
       Stimulus.getControllerForElementAndIdentifier(element, "ai-prompt-playground").poll()
     JS
+  end
+
+  # The conflict banner shows when the save is refused: a second after the last key (SAVE_DELAY), plus the request.
+  def conflict
+    find(".conflict", wait: 5)
   end
 
   def assert_draft_saved
