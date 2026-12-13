@@ -31,7 +31,10 @@
           <% if @municipality.municipality_boundaries.exists? %>
             <%= link_to "na mape", admin_municipality_boundaries_path(municipality_ids: [ @municipality.id ]) %>
           <% else %>
-            –
+            <%= link_to admin_municipality_boundaries_path(boundary: @boundary_at_location&.id), class: "admin-button" do %>
+              <%= lucide_icon("map", size: 16) %>
+              Spárovať na mape
+            <% end %>
           <% end %>
         </dd>
         <dt>Legacy ID</dt><dd><%= @municipality.legacy_id || "–" %></dd>

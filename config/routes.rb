@@ -187,7 +187,7 @@ Rails.application.routes.draw do
         get :locations, on: :collection
         resources :municipality_districts, only: [ :show ]
       end
-      resources :municipality_boundaries, only: [ :index, :show ]
+      resources :municipality_boundaries, only: [ :index, :show, :edit, :update ]
       resources :responsible_subjects, only: [ :index, :show ]
       resources :users, only: [ :index, :show ]
     end

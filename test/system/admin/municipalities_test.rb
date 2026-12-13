@@ -181,6 +181,23 @@ class Admin::MunicipalitiesTest < ApplicationSystemTestCase
     assert_not vinodol.active?
   end
 
+  test "admin opens the boundary at the location of a municipality without a boundary to map it" do
+    vinodol = municipalities(:Vinodol)
+    boundary = municipality_boundaries(:unmatched_municipality)
+    vinodol.update!(latitude: 48.5, longitude: 17.5)
+    login_as(@admin)
+
+    visit admin_municipality_path(vinodol)
+    click_link "Spárovať na mape"
+
+    assert_selector "path.boundary-#{boundary.id}.selected-boundary"
+    within "aside" do
+      assert_selector "h2", text: "Nespárovaná hranica"
+      click_on "Spárovať"
+    end
+    within("dialog[open]") { assert_field "Vinodol" }
+  end
+
   test "admin fixes the location of an active municipality, found by its name, which stays" do
     vinodol = municipalities(:Vinodol)
     stub_nominatim_search(file_fixture("webmock/nominatim/vinodol-search.json").read)

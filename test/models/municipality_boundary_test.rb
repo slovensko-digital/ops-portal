@@ -38,4 +38,55 @@ class MunicipalityBoundaryTest < ActiveSupport::TestCase
     assert_equal 6, points.call(19)
     assert_equal 5, points.call(5)
   end
+
+  test "the municipality boundary at a location is an unmatched one before a matched one" do
+    unmatched = municipality_boundaries(:unmatched_municipality)
+    matched = MunicipalityBoundary.create!(boundary_kind: "municipality", municipality: municipalities(:trencin), boundary: unmatched.boundary)
+
+    assert_equal unmatched, MunicipalityBoundary.municipality_boundary_at(48.5, 17.5)
+    unmatched.destroy!
+    assert_equal matched, MunicipalityBoundary.municipality_boundary_at(48.5, 17.5)
+  end
+
+  test "the municipality boundary at a location skips city parts' boundaries and is nil outside of them" do
+    # inside the unmatched Bratislava district boundary, which lies inside Bratislava
+    assert_equal municipality_boundaries(:bratislava), MunicipalityBoundary.municipality_boundary_at(48.08, 17.15)
+    assert_nil MunicipalityBoundary.municipality_boundary_at(49.5, 21.5)
+    assert_nil MunicipalityBoundary.municipality_boundary_at(nil, 17.5)
+  end
+
+  test "a district boundary maps to a city part and to its municipality" do
+    boundary = municipality_boundaries(:bratislava_unmatched_district)
+    vrakuna = municipality_districts(:Vrakuňa)
+
+    boundary.map_to(vrakuna)
+
+    assert_equal [ "district", municipalities(:bratislava), vrakuna ], [ boundary.boundary_kind, boundary.municipality, boundary.municipality_district ]
+    assert_predicate boundary, :matched?
+  end
+
+  test "a municipality boundary maps to a municipality" do
+    boundary = municipality_boundaries(:unmatched_municipality)
+    trencin = municipalities(:trencin)
+
+    boundary.map_to(trencin)
+
+    assert_equal [ "municipality", trencin, nil ], [ boundary.boundary_kind, boundary.municipality, boundary.municipality_district ]
+    assert_predicate boundary, :matched?
+  end
+
+  test "a boundary mapped to nothing keeps its kind and is unmatched" do
+    boundary = municipality_boundaries(:ruzinov)
+
+    boundary.map_to(nil)
+
+    assert_equal [ "district", nil, nil ], [ boundary.boundary_kind, boundary.municipality, boundary.municipality_district ]
+    assert_not_predicate boundary, :matched?
+  end
+
+  test "a boundary does not map to a record of another kind" do
+    assert_raises(ArgumentError) { municipality_boundaries(:unmatched_municipality).map_to(municipality_districts(:Vrakuňa)) }
+    assert_raises(ArgumentError) { municipality_boundaries(:stare_mesto).map_to(municipalities(:trencin)) }
+    assert_raises(ArgumentError) { municipality_boundaries(:trencin).map_to(districts(:ba_kraj)) }
+  end
 end
