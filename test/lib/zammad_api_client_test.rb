@@ -926,6 +926,15 @@ class ZammadApiClientTest < ActiveSupport::TestCase
       body: { "groups" => { "Incoming" => "full", "Dobrovoľníci::Bratislava" => "full" } }
   end
 
+  test "add_user_to_group on a user already in the group sends the group once" do
+    stub_zammad(:get, "users/3", fixture: "zammad/user_agent", overrides: { groups: { "Žilina" => [ "full" ] } })
+    stub_zammad(:put, "users/3", fixture: "zammad/user_agent")
+
+    @client.add_user_to_group(3, "Žilina")
+
+    assert_requested :put, zammad_url("users/3"), query: hash_including({}), body: { "groups" => { "Žilina" => "full" } }
+  end
+
   test "update_customer renames the portal user in Zammad" do
     user = users(:one)
     stub_zammad(:get, "users/search", body: [ zammad_fixture("zammad/user_portal", firstname: "Staré meno") ])
