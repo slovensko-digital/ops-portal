@@ -17,7 +17,7 @@ class Triage::ArchivedIssuesImportTest < ActiveJob::TestCase
 
     import = Triage::ArchivedIssuesImport.new(municipality: @municipality, client: client)
 
-    assert_enqueued_with(job: SyncIssueToTriageJob, args: [ @to_import, { import: true } ]) { import.run! }
+    assert_enqueued_with(job: SyncIssueToTriageJob, args: [ @to_import, { import: true } ], priority: 100) { import.run! }
     assert_enqueued_jobs 1, only: SyncIssueToTriageJob
   end
 

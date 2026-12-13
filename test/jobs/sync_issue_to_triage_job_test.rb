@@ -204,6 +204,7 @@ class SyncIssueToTriageJobTest < ActiveJob::TestCase
       SyncIssueToTriageJob.perform_now(issue, client: client, import: true, sync_activities: false)
 
       client.verify
+      assert_equal 99, issue.reload.triage_external_id
       issue.update_columns(triage_external_id: nil)
     end
   end

@@ -9,6 +9,10 @@
 class Triage::ArchivedIssuesImport
   class Invalid < StandardError; end
 
+  # after the jobs of the portal's own traffic (ApplicationJob's default 0, smaller runs first): thousands of imported
+  # issues ahead of a new one would hold it back from Triage for as long as the import runs
+  PRIORITY = 100
+
   attr_reader :municipality
 
   # setup_client: an admin's, to create the group when there is none (TRIAGE_ZAMMAD_ADMIN_API_TOKEN)
@@ -43,7 +47,7 @@ class Triage::ArchivedIssuesImport
     validate!
     ensure_group!
 
-    issues.to_a.each { |issue| @sync_issue_job.perform_later(issue, import: true) }
+    issues.to_a.each { |issue| @sync_issue_job.set(priority: PRIORITY).perform_later(issue, import: true) }
   end
 
   def ensure_group!

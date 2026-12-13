@@ -64,7 +64,7 @@ class SyncIssueToTriageJob < ApplicationJob
       end
     end
 
-    sync_activities_to_triage_job.perform_later(issue, triage_group: triage_group, import: import) if sync_activities
+    sync_activities_to_triage_job.set(priority: priority).perform_later(issue, triage_group: triage_group, import: import) if sync_activities
   end
 
   private
