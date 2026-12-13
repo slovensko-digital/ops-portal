@@ -147,9 +147,12 @@ one paragraph), where it is missing. It writes the published version that way
 too: one written otherwise becomes a change of the draft as the page loads, to
 be published. The view lists what the wizard would not handle (a check without
 a title, an action other than `back` or `confirm`, a title twice), and the
-publish modal repeats it, but it does not stop publishing. A text whose
-dictionary has a line the view does not understand (from an older version)
-cannot be edited: another version has to be restored or the changes discarded.
+publish modal repeats it, but it does not stop publishing. A text the view
+does not understand (a dictionary line it does not know, such as a rule
+wrapped onto a second line without `- `, or no `## Checks dictionary`
+heading) is fixed in the **Text** view: the box is editable until the view
+reads the text, and **Opraviť v texte** selects the line it does not
+understand. Restoring another version or discarding the changes also works.
 
 **More Info** links a check to a published page of the CMS root category
 (`/<slug>`, `Cms::Page.in_root`): the check modal searches all of them by title

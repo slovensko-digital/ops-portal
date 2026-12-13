@@ -1,7 +1,11 @@
 <%# The checks view of the generatechecks prompt (ai-prompt-checks): the intro and the checks of its
     "## Checks dictionary", edited in the text in the prompt box. %>
 <div class="checks-view" data-ai-prompt-views-target="view" data-view="checks">
-  <p class="flash flash-alert" data-ai-prompt-checks-target="error" hidden></p>
+  <%# a text the view cannot read: fixed in the text box, editable until the view reads it %>
+  <div class="flash flash-alert checks-error" role="alert" data-ai-prompt-checks-target="error" hidden>
+    <p data-ai-prompt-checks-target="errorMessage"></p>
+    <button type="button" data-ai-prompt-views-view-param="text" data-action="ai-prompt-views#show ai-prompt-checks#showError"><%= lucide_icon("pencil") %> Opraviť v texte</button>
+  </div>
   <div data-ai-prompt-checks-target="editor">
     <%= label_tag :prompt_intro, "Úvod" %>
     <%= text_area_tag :prompt_intro, nil, class: "prompt-textarea", spellcheck: false,

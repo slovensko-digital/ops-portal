@@ -772,7 +772,7 @@ class Admin::AiPromptsTest < ApplicationSystemTestCase
     assert_includes content, "Title: Vrak\n\nEnabled: true\n\nInfo:\n```\nOdstránenie vraku môže trvať dlhšie.\n```\n\nMore Info: #{parking}\n\nAction: confirm"
   end
 
-  test "admin sees what the wizard would not handle and that a text the checks view does not understand cannot be edited" do
+  test "admin sees what the wizard would not handle and the checks view does not show a text it does not understand" do
     login_as(@admin)
     publish_checks_prompt(@live.sub("Action: confirm", "Action: maybe"))
     visit_playground
@@ -788,16 +788,36 @@ class Admin::AiPromptsTest < ApplicationSystemTestCase
     publish_checks_prompt(@live.sub("Rules:\n- Podnet nahlasuje vrak", "Severity: high\nRules:\n- Podnet nahlasuje vrak"))
     visit_playground
 
-    assert_text "Editor kontrol nerozumie riadku 32 v texte: „Severity: high“. Obnovte inú verziu z histórie alebo zahoďte zmeny."
+    assert_text "Editor kontrol nerozumie riadku 32 v texte: „Severity: high“. Opravte ho v texte, obnovte inú verziu z histórie alebo zahoďte zmeny."
     assert_no_field "Úvod"
     assert_no_button "Pridať kontrolu"
 
     publish_checks_prompt("checks prompt without the dictionary")
     visit_playground
 
-    assert_text "Prompt nemá nadpis „## Checks dictionary“, pod ktorým sú kontroly. Obnovte inú verziu z histórie alebo zahoďte zmeny."
+    assert_text "Prompt nemá nadpis „## Checks dictionary“, pod ktorým sú kontroly. Opravte ho v texte, obnovte inú verziu z histórie alebo zahoďte zmeny."
     # without the checks of the draft, no expected check is marked missing
     within(test_case(:parking)) { assert_no_selector ".expected-check.missing" }
+  end
+
+  test "admin fixes in the text a rule the checks view does not understand, the text is read-only again" do
+    login_as(@admin)
+    publish_checks_prompt(@live.sub("- Podnet nahlasuje zle zaparkované auto a nejde o vrak auta.", "- Podnet nahlasuje zle zaparkované auto\na nejde o vrak auta."))
+    visit_playground
+
+    assert_text "Editor kontrol nerozumie riadku 21 v texte: „a nejde o vrak auta.“"
+    click_on "Opraviť v texte"
+
+    assert_field "Prompt", readonly: false
+    assert_equal "a nejde o vrak auta.", evaluate_script("(({ value, selectionStart, selectionEnd }) => value.slice(selectionStart, selectionEnd))(document.getElementById('prompt'))")
+    # the line joined to the rule above it
+    find_field("Prompt").send_keys(:left, " ", :left, :backspace)
+
+    assert_field "Prompt", readonly: true
+    assert_draft_saved
+    assert_equal @live, ai_prompts(:generatechecks).reload.draft.content
+    click_on "Kontroly", exact: true
+    within(check_row("Parkovanie")) { assert_text "Podnet nahlasuje zle zaparkované auto a nejde o vrak auta." }
   end
 
   test "admin reads the checks prompt rendered as markdown, its HTML as text" do
