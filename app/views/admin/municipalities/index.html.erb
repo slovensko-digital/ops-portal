@@ -1,0 +1,54 @@
+<% content_for(:title, "Obce") %>
+
+<main class="admin-page">
+  <h1>Obce</h1>
+
+  <div class="admin-toolbar">
+    <%= form_with url: admin_municipalities_path, method: :get, class: "admin-filter",
+                  data: { controller: "auto-submit", auto_submit_delay_value: 300,
+                          turbo_frame: "municipalities", turbo_action: "advance" } do |form| %>
+      <label>
+        Názov obce
+        <%= form.search_field :query, value: @filter.query, data: { controller: "autofocus", autofocus_target: "input", action: "auto-submit#submit" } %>
+      </label>
+      <label>
+        Kraj
+        <%= form.select :district_id, @districts, { include_blank: "Všetky", selected: @filter.district_id }, data: { action: "auto-submit#submit" } %>
+      </label>
+      <label>
+        Stav
+        <%= form.select :state, Admin::MunicipalitiesHelper::ADMIN_MUNICIPALITY_STATES.invert, { include_blank: "Všetky", selected: @filter.state }, data: { action: "auto-submit#submit" } %>
+      </label>
+    <% end %>
+    <%= button_to "Zrušiť filter", admin_municipalities_path, method: :get %>
+  </div>
+
+  <%= turbo_frame_tag "municipalities", data: { turbo_action: "advance" } do %>
+    <p class="muted">Nájdených: <%= @municipalities.total_count %></p>
+
+    <table>
+      <thead>
+        <tr>
+          <th>ID</th>
+          <th>Názov</th>
+          <th>Kraj</th>
+          <th>Stav</th>
+          <th>Mestské časti</th>
+        </tr>
+      </thead>
+      <tbody>
+        <% @municipalities.each do |municipality| %>
+          <tr>
+            <td><%= link_to municipality.id, admin_municipality_path(municipality), data: { turbo_frame: "_top" } %></td>
+            <td><%= link_to municipality.name, admin_municipality_path(municipality), data: { turbo_frame: "_top" } %></td>
+            <td><%= municipality.district&.name || "–" %></td>
+            <td><%= admin_municipality_state(municipality) %></td>
+            <td><%= admin_yes_no(municipality.has_municipality_districts?) %></td>
+          </tr>
+        <% end %>
+      </tbody>
+    </table>
+
+    <%= render "admin/pagination", records: @municipalities %>
+  <% end %>
+</main>

@@ -20,7 +20,7 @@ module AuthHelper
     visit "/login"
     click_on "Prihlásiť sa cez email"
 
-    assert_selector "h1", text: "Prihlásenie bez hesla"
+    assert_selector "h1", text: "Prihlásenie cez email"
 
     fill_in "Email", with: email
     click_button "Poslať prihlasovací odkaz"

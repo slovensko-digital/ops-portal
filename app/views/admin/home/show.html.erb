@@ -1,0 +1,29 @@
+<% content_for :title, "Admin" %>
+
+<% content_for :head do %>
+  <style>
+    .admin-home { max-width: 960px; margin: 0 auto; padding: 32px 16px; }
+    .admin-home h1 { margin-bottom: 20px; font-size: 22px; }
+    .admin-tiles { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 16px; margin: 0; padding: 0; list-style: none; }
+    .admin-tile { display: flex; flex-direction: column; align-items: center; gap: 12px; height: 100%; padding: 32px 20px; border: 1px solid #ddd; border-radius: 8px; background: #fff; color: #222; text-align: center; text-decoration: none; transition: border-color .15s, box-shadow .15s; }
+    .admin-tile:hover, .admin-tile:focus-visible { border-color: #0b5cad; box-shadow: 0 4px 12px rgba(0, 0, 0, .08); }
+    .admin-tile svg { color: #0b5cad; }
+    .admin-tile-name { font-size: 17px; font-weight: 600; }
+    .admin-tile-description { color: #666; line-height: 1.4; }
+  </style>
+<% end %>
+
+<main class="admin-home">
+  <h1>Admin</h1>
+  <ul class="admin-tiles">
+    <% admin_sections.each do |section| %>
+      <li>
+        <%= link_to section.path, class: "admin-tile" do %>
+          <%= lucide_icon(section.icon, size: 56) %>
+          <span class="admin-tile-name"><%= section.name %></span>
+          <span class="admin-tile-description"><%= section.description %></span>
+        <% end %>
+      </li>
+    <% end %>
+  </ul>
+</main>

@@ -2,9 +2,18 @@
 
 ## 1. Citizen submits an issue or a question (observed)
 
-Preconditions: logged in, phone verified (`full_access?`), onboarded, under
-`USER_ISSUE_CREATION_MONTHLY_LIMIT` (default 10 per month)
-(`app/controllers/issues/drafts_controller.rb:4-6,66-68`).
+Preconditions: logged in, phone verified (`full_access?`), onboarded, a
+citizen, under `USER_ISSUE_CREATION_MONTHLY_LIMIT` (default 10 per month)
+(`app/controllers/issues/drafts_controller.rb:2-5`).
+
+A responsible subject user (`User::ResponsibleSubject`) cannot post an issue
+or a question: the portal hides the buttons and redirects the wizard,
+including a draft started before, to the homepage
+(`ensure_issue_creator` in `app/controllers/application_controller.rb`). Such
+an issue would have the RS's Triage user as the ticket customer, so a
+customer article on its R-ticket is read back as an RS comment
+(`get_article_type`), and its author could not answer a supplement request
+(`ensure_citizen` blocks user comments for RS users).
 
 ```mermaid
 flowchart TD
@@ -58,7 +67,12 @@ read-only, and "Pokračovať" to that step.
 `checks/create` and `checks/confirm` redirect to the summary ("Rozpracovaný
 podnet") when the draft is incomplete (e.g. a summary page opened earlier).
 Before, a draft without a category failed in `Issue#save!` with a 422. Turbo
-then reloaded the summary, so "Odoslať podnet" seemed to do nothing.
+ then reloaded the summary, so "Odoslať podnet" seemed to do nothing.
+
+While the request runs, Turbo disables the clicked button and shows
+"Kontrolujeme podnet…" on the summary or "Odosielame podnet…" after confirming
+a warning. This prevents repeat clicks on that button, not concurrent requests
+from separate tabs or clients.
 
 ### Stuck in Incoming
 
@@ -224,7 +238,7 @@ internal note "Text podnetu bol upravený…". No test covers this.
 | 100 | Instruction notes (closed ticket commented, new praise) | `ops-triage-zammad/lib/tasks/ops/triage.rake` |
 | 148-151 | State flips on replies + webhooks those changes need | same |
 | 200 | Forwarding: RS emails, PRO webhooks, portal webhooks, tag-driven states | same |
-| 700 | Routing per municipality (created by `activate_basic` or `activate_pro`) | `app/models/responsible_subjects/triage_setup.rb` (`trigger_attributes`) |
+| 700 | Routing per municipality (created by `activate_basic` or `activate_pro`): a new portal ticket from the municipality, or a ticket whose RS changes to the municipality's RS, gets its group, owner and RS. So the volunteer of an RS handles all its tickets, also those moved to it from another RS. Triggers created before this condition match only new tickets | `app/models/responsible_subjects/triage_setup.rb` (`trigger_attributes`) |
 | 750 (team convention) | Hand-made rules for RS / owner assignment | Only in the Triage DB |
 | 800 | Public / internal notes on RS changes, marked resolved, text edits | rake |
 | 900 | Timestamps `ops_state_changed_at`, `responsible_subject_changed_at` (set to now + 1 min) | rake |
@@ -244,4 +258,4 @@ Known problems in this flow, tracked in the private `slovensko-digital/ops` repo
 | [ops#1323](https://github.com/slovensko-digital/ops/issues/1323) | [2c. Reject](#2c-reject) | A rejected issue can't be supplemented |
 | [ops#1328](https://github.com/slovensko-digital/ops/issues/1328) | [2a. Request supplement (doplnenie) (observed)](#2a-request-supplement-doplnenie-observed) | Request supplement sends the author two emails |
 | [ops#1330](https://github.com/slovensko-digital/ops/issues/1330) | [2b. Accept (observed)](#2b-accept-observed) | The supplement has to be copied into "Finálny text" by hand; accept overwrites the citizen's text |
-| [ops#1345](https://github.com/slovensko-digital/ops/issues/1345) | [1. Citizen submits an issue or a question (observed)](#1-citizen-submits-an-issue-or-a-question-observed) | `ChecksController#confirm` renders nothing; no double-submit lock |
+| [ops#1345](https://github.com/slovensko-digital/ops/issues/1345) | [1. Citizen submits an issue or a question (observed)](#1-citizen-submits-an-issue-or-a-question-observed) | `ChecksController#confirm` renders nothing when the draft is not confirmable; no server-side protection against concurrent submissions |

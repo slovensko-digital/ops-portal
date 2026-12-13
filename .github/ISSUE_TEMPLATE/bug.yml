@@ -1,0 +1,47 @@
+name: Chyba
+description: Niečo nefunguje, ako má.
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Najdôležitejší je **Popis** a **Ako zreprodukovať**. Ostatné polia sú nepovinné: vyplň ich, ak vieš, pomôžu.
+
+        Repozitár je verejný: nevkladaj osobné údaje ani interné veci, tie patria do slovensko-digital/ops.
+  - type: textarea
+    id: popis
+    attributes:
+      label: Popis
+      description: Čo sa deje? Stačí jedna-dve vety.
+    validations:
+      required: true
+  - type: textarea
+    id: screenshoty-linky
+    attributes:
+      label: Screenshoty / Linky
+      description: Nepovinné. Pretiahni sem screenshoty alebo vlož linky, napr. na podnet.
+  - type: textarea
+    id: ako-zreprodukovat
+    attributes:
+      label: Ako zreprodukovať
+      description: Kroky, po ktorých sa chyba ukáže. Ak záleží na tom, či na mobile alebo počítači, napíš to.
+      placeholder: |
+        1.
+        2.
+    validations:
+      required: true
+  - type: textarea
+    id: ocakavane-spravanie
+    attributes:
+      label: Očakávané správanie
+      description: Nepovinné. Čo sa malo stať namiesto toho.
+  - type: textarea
+    id: zistenia-z-kodu
+    attributes:
+      label: Zistenia z kódu
+      description: Nepovinné. Kde v kóde je problém, ak to vieš, s linkami na GitHub.
+  - type: textarea
+    id: suvisiace-issues
+    attributes:
+      label: Súvisiace Issues
+      description: Nepovinné. Linky na súvisiace issues alebo pull requesty.

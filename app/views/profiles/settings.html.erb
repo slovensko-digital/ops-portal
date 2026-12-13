@@ -8,7 +8,7 @@
       <div class="account-info-con account-delete">
         <div class="title">Overiť totožnosť</div>
         <div class="description">Aby ste mohli využívať všetky funkcie portálu Odkaz pre starostu, je potrebné overiť váš účet pomocou
-          bezpečnostného kódu, ktorý bude zaslaný na váš telefón.
+          overovacieho kódu, ktorý bude zaslaný na váš telefón.
         </div>
         <%= link_to "Overiť", new_profile_verification_path, class: "button button-transparent" %>
       </div>
@@ -50,8 +50,8 @@
       </div>
 
       <div class="account-item-con">
-        <div class="description">Preferované mesto alebo obec</div>
-        <div class="item-title"><%= @user.municipality&.name || '&mdash;'.html_safe %></div>
+        <div class="description">Preferované mestá alebo obce</div>
+        <div class="item-title"><%= preferred_localities_text(@user) %></div>
       </div>
 
       <div class="account-item-con">

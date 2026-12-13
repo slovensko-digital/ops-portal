@@ -30,3 +30,17 @@ A new flow, email or scheduled job gets a row in the doc and in
 and remove its row in the same PR. Flow changes made in `ops-triage-zammad` or
 `ops-backoffice-saas` (triggers, core workflows, schedulers, patches) are
 documented here too.
+
+## Worktrees
+
+Make a worktree with `bin/worktree new <branch>` (or `bin/worktree pr <number>`), not `git worktree add`: it gives
+the worktree databases, a Triage and Backoffices of its own, `bin/ops` refuses to run in one made without it. See
+"Work on several branches at once" in README.md. Change `bin/worktree`, `bin/ops` and `bin/lib/` together with
+that section.
+
+## PR preview environments
+
+The preview of a PR runs Triage and the Backoffice Malacky from the branch with
+the same name in `ops-triage-zammad` and `ops-backoffice-saas` (`main` when there
+is none). For a change that spans the repos, use exactly the same branch name in
+each of them, or the preview runs their `main`. See `preview/README.md`.

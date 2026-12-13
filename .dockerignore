@@ -49,8 +49,18 @@
 /.github/
 
 /.kamal/
-/.config/deploy.yml
-/.config/deploy.staging.yml
-/.config/deploy.production.yml
+/config/deploy.yml
+/config/deploy.staging.yml
+/config/deploy.production.yml
 
 /README.md
+
+# Not used at runtime, keeping them out means a change there doesn't invalidate the code layer
+/coverage/
+/docs/
+/explorations/
+/test/
+
+# PR preview environments, not used at runtime
+/preview/
+/bin/preview

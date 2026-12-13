@@ -476,3 +476,43 @@ turbo-frame[autoscroll] > :first-child {
   z-index: 9999;
   pointer-events: none;
 }
+
+.sms-warning {
+    background-color: #ffd2e6;
+    border-radius: 15px;
+    padding: 16px 44px 16px 20px;
+    position: relative;
+}
+
+.sms-warning-close {
+    background: none;
+    border: 0;
+    cursor: pointer;
+    height: 32px;
+    opacity: 0.6;
+    padding: 0;
+    position: absolute;
+    right: 8px;
+    top: 8px;
+    width: 32px;
+}
+
+.sms-warning-close:hover {
+    opacity: 1;
+}
+
+.sms-warning-close svg {
+    display: block;
+    height: 100%;
+    width: 100%;
+}
+
+.sms-warning pre {
+    background-color: rgba(255, 255, 255, 0.6);
+    border-radius: 6px;
+    font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    font-size: 13px;
+    overflow-wrap: anywhere;
+    padding: 8px 10px;
+    white-space: pre-wrap;
+}

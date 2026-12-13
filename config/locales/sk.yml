@@ -140,7 +140,7 @@ sk:
         lastname: Priezvisko
         terms_of_service: S pravidlami používania
         phone_verification_number: "Telefónne číslo"
-        phone_verification_code_confirmation: "Bezpečnostný kód"
+        phone_verification_code_confirmation: "Overovací kód"
         phone_verification_attempts: "Povolený počet pokusov na overenie"
         phone_verification_code_attempts: "Povolený počet pokusov na overenie"
         birth_year: "Rok narodenia"
@@ -158,6 +158,18 @@ sk:
         responsible_subject: "Zodpovedný subjekt"
         text: "Text komentára"
 
+
+  issues/list:
+    description:
+      none: "%{where} zatiaľ nikto nenahlásil podnet. Nahláste prvý a sledujte, ako ho samospráva rieši."
+      reported:
+        one: "%{where} ľudia nahlásili 1 podnet. Pozrite si ho na mape a nahláste aj vlastný."
+        few: "%{where} ľudia nahlásili %{number} podnety. Pozrite si ich na mape a nahláste aj vlastný."
+        other: "%{where} ľudia nahlásili %{number} podnetov. Pozrite si ich na mape a nahláste aj vlastný."
+      resolved:
+        one: "%{where} ľudia nahlásili 1 podnet a samospráva ho vyriešila. Pozrite si ho na mape a nahláste aj vlastný."
+        few: "%{where} ľudia nahlásili %{number} podnety, %{resolved} z nich samospráva vyriešila. Pozrite si ich na mape a nahláste aj vlastný."
+        other: "%{where} ľudia nahlásili %{number} podnetov, %{resolved} z nich samospráva vyriešila. Pozrite si ich na mape a nahláste aj vlastný."
 
   issues/drafts:
     new_issue: "Nový podnet"

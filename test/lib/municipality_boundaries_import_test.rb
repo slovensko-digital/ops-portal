@@ -37,6 +37,28 @@ class MunicipalityBoundariesImportTest < ActiveSupport::TestCase
     assert_equal municipality, boundary.reload.municipality
   end
 
+  test "import_boundaries_wkb inserts every boundary in WGS84, without a municipality" do
+    piestany = municipalities("Piešťany")
+    bratislava = municipalities("bratislava")
+    hexes = [ piestany, bratislava ].map { |municipality| zbgis_square_wkb_hex(municipality.latitude, municipality.longitude) }
+
+    send(:import_boundaries_wkb, hexes, boundary_kind: "municipality")
+
+    boundaries = MunicipalityBoundary.order(:id).to_a
+    assert_equal 2, boundaries.size
+    assert boundaries.all? { _1.boundary_kind == "municipality" && _1.municipality.nil? && _1.municipality_district.nil? }
+    [ piestany, bratislava ].zip(boundaries).each do |municipality, boundary|
+      assert covers?(boundary, municipality), "the boundary of #{municipality.name} doesn't cover it"
+    end
+  end
+
+  test "import_boundaries_wkb inserts nothing when a hex string is not valid" do
+    valid = zbgis_square_wkb_hex(48.59, 17.83)
+
+    assert_raises(RuntimeError) { send(:import_boundaries_wkb, [ valid, "'); DROP TABLE municipalities; --" ], boundary_kind: "municipality") }
+    assert_equal 0, MunicipalityBoundary.count
+  end
+
   test "district import matches by name only when geometry intersects municipality boundary" do
     municipality = municipalities("bratislava")
     district = municipality_districts("stare_mesto_ba")
@@ -91,6 +113,21 @@ class MunicipalityBoundariesImportTest < ActiveSupport::TestCase
   end
 
   private
+
+  # a square around the point as ZBGIS has it: WKB in S-JTSK03
+  def zbgis_square_wkb_hex(latitude, longitude, size: 0.01)
+    ActiveRecord::Base.connection.select_value(ActiveRecord::Base.sanitize_sql([
+      "SELECT encode(ST_AsBinary(ST_Transform(ST_MakeEnvelope(?, ?, ?, ?, 4326), ?)), 'hex')",
+      longitude - size, latitude - size, longitude + size, latitude + size, ZbgisAdminBoundaries::SRID
+    ]))
+  end
+
+  def covers?(boundary, municipality)
+    ActiveRecord::Base.connection.select_value(ActiveRecord::Base.sanitize_sql([
+      "SELECT ST_Covers(boundary, ST_SetSRID(ST_MakePoint(?, ?), 4326)) FROM municipality_boundaries WHERE id = ?",
+      municipality.longitude, municipality.latitude, boundary.id
+    ]))
+  end
 
   def district_feature(name:, center_lat:, center_lon:, size: 0.1)
     {

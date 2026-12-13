@@ -1,0 +1,71 @@
+<!DOCTYPE html>
+<html lang="sk">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>A · Žltý panel vpravo</title>
+  <link rel="stylesheet" href="assets/app.css">
+  <link rel="stylesheet" href="assets/proto.css">
+  <script type="module" src="js/app.js"></script>
+</head>
+<body>
+<nav class="proto-bar"><a href="/explorations">Explorations</a><a href="index.html"><strong>Prototyp · Obrázok na zdieľanie podnetu</strong></a><a href="0-current.html">0 · Dnes</a><a href="a-panel.html" aria-current="page">A · Žltý panel vpravo</a><a href="a2-band.html">A2 · Žltý pás dole</a><a href="b-illustration.html">B · Fotka v ilustrácii</a><a href="b2-illustration-side.html">B2 · Fotka vľavo, ilustrácia vpravo</a><a href="b3-illustration-side-button-font.html">B3 · B2 s písmom tlačidla</a><a href="c-title-card.html">C · Karta s názvom a stavom</a><a href="d-generic.html">D · Len ilustrácia (ako predtým)</a></nav>
+<div class="proto-page">
+  <div class="proto-wide">
+    <div class="proto-note">
+      <strong>A · Žltý panel vpravo</strong> — Fotka vľavo, žltý panel vpravo s textom „Podnet od občana“ a logom na zelenom kopci zo starého obrázka.
+      <ul>
+        <li>Kontext je v obrázku ako text, nie len logo.</li>
+        <li>Fotka je užšia (760 px), stred fotky ostáva.</li>
+        <li>Vo WhatsApp štvorci vidno len fotku a kúsok žltej.</li>
+        <li>Technicky: statický PNG, fotka cez <code>resize_to_fill: [760, 630]</code> + <code>embed</code> na 1200×630.</li>
+      </ul>
+    </div>
+
+    <p class="og-section-title">Podnet (vyberte fotku)</p>
+    <div class="og-samples" id="og-samples"></div>
+
+    <p class="og-section-title">Obrázok 1200×630</p>
+    <div id="og-full"></div>
+
+    <div class="og-contexts">
+      <div>
+        <p class="og-section-title">Facebook, LinkedIn (1.91 : 1)</p>
+        <div class="mock-fb">
+          <div id="og-fb-image"></div>
+          <div class="mock-fb-meta">
+            <div class="mock-fb-domain">novy.odkazprestarostu.sk</div>
+            <div class="mock-fb-title" id="og-fb-title"></div>
+            <div class="mock-fb-desc" id="og-fb-desc"></div>
+          </div>
+        </div>
+      </div>
+      <div>
+        <p class="og-section-title">WhatsApp, iMessage (štvorec zo stredu)</p>
+        <div class="mock-chat">
+          <div class="mock-chat-card">
+            <div id="og-chat-image"></div>
+            <div class="mock-chat-text">
+              <div class="mock-chat-title" id="og-chat-title"></div>
+              <div class="mock-chat-domain">novy.odkazprestarostu.sk</div>
+            </div>
+          </div>
+          <div class="mock-chat-msg">Pozri, toto je pri nás <a href="#">https://novy.odkazprestarostu.sk/podnety/123456</a></div>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+<template id="og-template">
+<div class="og og-a">
+  <div class="og-photo-box"><img class="og-photo" data-og="photo" alt=""></div>
+  <div class="og-panel">
+    <span class="og-pill">Podnet od občana</span>
+    <div class="og-headline">Pozrite sa, ako ho rieši samospráva</div>
+    <div class="og-hill"></div>
+    <img class="og-logo" src="assets/img/ops-logo-white.svg" alt="">
+  </div>
+</div>
+</template>
+</body>
+</html>

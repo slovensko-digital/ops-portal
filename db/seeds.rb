@@ -7,7 +7,11 @@ if last_id < 300000
   ActiveRecord::Base.connection.execute "ALTER SEQUENCE issues_id_seq RESTART WITH 300000;"
 end
 
-if Rails.env.development?
+# the sample data: local development and the PR preview environments (preview/README.md), which run the production image
+if Rails.env.development? || ENV["SEED_SAMPLE_DATA"] == "1"
+  # a development and test gem, the production image has it but doesn't load it
+  require "faker"
+
   require_relative "seeds/ai_prompts"
   require_relative "seeds/cms_pages"
   require_relative "seeds/districts"
@@ -16,4 +20,5 @@ if Rails.env.development?
 
   require_relative "seeds/users"
   require_relative "seeds/issues"
+  require_relative "seeds/archived_municipalities"
 end

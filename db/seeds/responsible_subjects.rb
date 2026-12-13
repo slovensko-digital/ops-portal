@@ -13,7 +13,8 @@ city = ResponsibleSubjects::Type.find_by!(name: "Mesto")
 other = ResponsibleSubjects::Type.find_by!(name: "Iný subjekt")
 
 # Fixed ids: the local Backoffices (config/local_backoffices.yml, started by bin/ops) start with their responsible
-# subject's id before bin/activate-seeded-municipalities activates it. Give a new entry the next id.
+# subject's id before bin/activate-seeded-municipalities activates it. Give a new entry the next id, after those of
+# db/seeds/archived_municipalities.rb too (30-33, 35).
 [
   { id: 1, type: city_district, subject_name: "MÚ Nové Mesto" },
   { id: 2, type: city_district, subject_name: "MÚ Rača" },
@@ -45,7 +46,9 @@ other = ResponsibleSubjects::Type.find_by!(name: "Iný subjekt")
   { id: 26, type: other, subject_name: "Dopravný podnik Bratislava, a.s." },
   { id: 27, type: other, subject_name: "Mestská polícia hlavného mesta SR Bratislavy" },
   { id: 28, type: other, subject_name: "Iný subjekt" },
-  { id: 29, type: other, subject_name: "OLO Bratislava" }
+  { id: 29, type: other, subject_name: "OLO Bratislava" },
+
+  { id: 34, type: city, subject_name: "Trenčín" }
 ].each do |data|
   bratislava = Municipality.find_by(name: "Bratislava")
   municipality, municipality_district = case data[:type]

@@ -79,6 +79,13 @@ class ApplicationController < ActionController::Base
     end
   end
 
+  def ensure_issue_creator
+    return if current_user.can_create_issues?
+
+    flash[:alert] = "Ako zodpovedný subjekt nemôžete pridávať podnety, otázky ani pochvaly."
+    redirect_to_with_turbo root_path
+  end
+
   def ensure_citizen
     render status: :unauthorized, body: nil if current_user.responsible_subject
   end

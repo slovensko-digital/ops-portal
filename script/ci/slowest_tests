@@ -1,0 +1,30 @@
+#!/usr/bin/env ruby
+# Lists the slowest unit and system tests from the test timings of the CI test jobs (downloaded under DIR),
+# in the log and in the job summary.
+# Usage: script/ci/slowest_tests DIR [COUNT]
+
+require "json"
+
+dir = ARGV.fetch(0) { abort "Usage: #{$PROGRAM_NAME} DIR [COUNT]" }
+count = Integer(ARGV.fetch(1, 10))
+
+tests = Dir[File.join(dir, "**", "*.json")].flat_map { JSON.parse(File.read(it)) }
+if tests.empty?
+  warn "::warning::No test timings to list"
+  exit
+end
+
+groups = tests.group_by { it["file"].start_with?("test/system/") ? "system" : "unit" }
+
+summary = [ "unit", "system" ].filter_map do |kind|
+  slowest = groups.fetch(kind, []).max_by(count) { it["seconds"] }
+  next if slowest.empty?
+
+  puts "\n#{slowest.size} slowest #{kind} tests:"
+  slowest.each { puts format("%7.2fs  %s  %s:%d", it["seconds"], it["name"], it["file"], it["line"]) }
+
+  rows = slowest.map { "| #{format("%.2f", it["seconds"])} s | #{it["name"]} | `#{it["file"]}:#{it["line"]}` |" }
+  [ "### #{slowest.size} slowest #{kind} tests", "", "| Time | Test | File |", "|---:|---|---|", *rows, "" ].join("\n")
+end
+
+File.write(ENV["GITHUB_STEP_SUMMARY"], summary.join("\n"), mode: "a") if ENV["GITHUB_STEP_SUMMARY"]

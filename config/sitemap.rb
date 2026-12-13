@@ -31,8 +31,17 @@ SitemapGenerator::Sitemap.create do
     add path, lastmod: page.updated_at, changefreq: "weekly", priority: 0.7
   end
 
-  Municipality.active.where(active_on_old_portal: false).find_each do |municipality|
-    add issues_path(obec: municipality.name),
+  Municipality.on_new_portal.find_each do |municipality|
+    add issues_path(lokalita: [ SearchEngine::LocalitySelection.param(municipality) ]),
+        changefreq: "daily",
+        priority: 0.6
+  end
+
+  # Skip districts without searchable issues: their list would be empty.
+  MunicipalityDistrict.joins(:municipality).merge(Municipality.on_new_portal)
+                      .where(id: Issue.searchable.select(:municipality_district_id))
+                      .includes(:municipality).find_each do |district|
+    add issues_path(lokalita: [ SearchEngine::LocalitySelection.param(district) ]),
         changefreq: "daily",
         priority: 0.6
   end

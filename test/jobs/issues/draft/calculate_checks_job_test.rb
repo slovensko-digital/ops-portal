@@ -63,7 +63,7 @@ class Issues::Draft::GenerateChecksJobTest < ActiveJob::TestCase
     @draft.reload
     assert_equal 1, @draft.checks.size
     assert_equal "Schátraná budova a grafity na budove", @draft.checks.first["title"]
-    assert_equal "/podnet-tykajuci-sa-schratranej-budovy", @draft.checks.first["more_info"]
+    assert_equal "/podnet-tykajuci-sa-schatranej-budovy-a-grafitov-na-nej", @draft.checks.first["more_info"]
   end
 
   test "stores an empty checks array when Gemini legitimately finds no problems" do

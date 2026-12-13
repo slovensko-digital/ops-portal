@@ -82,5 +82,6 @@ through its public methods against these stubs, not by faking the gem.
   records inline when more than one test needs it.
 - Keep a test focused on one flow. Several short tests beat one long one.
 - Text assertions use the Slovak strings the user actually sees.
-- Login helpers: `login_as` / `login` (password, citizens) and
-  `login_via_magic_link` (responsible subjects) in `test/test_helpers/auth_helper.rb`.
+- Login helpers: `login_as` / `login` (password, citizens only) and
+  `login_via_magic_link` (any verified user, the only one for responsible
+  subjects) in `test/test_helpers/auth_helper.rb`.

@@ -1,0 +1,37 @@
+<% content_for(:title, "Používatelia") %>
+
+<main class="admin-page">
+  <h1>Používatelia</h1>
+
+  <div class="admin-toolbar">
+    <%= form_with url: admin_users_path, method: :get, class: "admin-filter",
+                  data: { controller: "auto-submit", auto_submit_delay_value: 300,
+                          turbo_frame: "users", turbo_action: "advance" } do |form| %>
+      <label>
+        E-mail, meno alebo zodpovedný subjekt
+        <%= form.search_field :query, value: @filter.query, data: { controller: "autofocus", autofocus_target: "input", action: "auto-submit#submit" } %>
+      </label>
+      <label>
+        Typ
+        <%= form.select :type, Admin::UsersHelper::ADMIN_USER_TYPES.invert, { include_blank: "Všetky", selected: @filter.type }, data: { action: "auto-submit#submit" } %>
+      </label>
+      <label>
+        Stav
+        <%= form.select :status, Admin::UsersHelper::ADMIN_USER_STATUSES.invert, { include_blank: "Všetky", selected: @filter.status }, data: { action: "auto-submit#submit" } %>
+      </label>
+      <label>
+        Zablokovaný
+        <%= form.select :banned, { "Áno" => "true", "Nie" => "false" }, { include_blank: "Všetci", selected: @filter.banned }, data: { action: "auto-submit#submit" } %>
+      </label>
+    <% end %>
+    <%= button_to "Zrušiť filter", admin_users_path, method: :get %>
+  </div>
+
+  <%= turbo_frame_tag "users", data: { turbo_action: "advance" } do %>
+    <p class="muted">Nájdených: <%= @users.total_count %></p>
+
+    <%= render "admin/users/table", users: @users %>
+
+    <%= render "admin/pagination", records: @users %>
+  <% end %>
+</main>

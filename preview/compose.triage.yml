@@ -1,0 +1,66 @@
+# PR preview environment: Triage. bin/preview loads it after docker-compose.yml of the ops-triage-zammad checkout,
+# as the compose project preview-<id>-triage, see preview/README.md. Like Triage on staging: no nginx (kamal-proxy
+# reaches zammad-railsserver and zammad-websocket), but no Elasticsearch, Zammad searches in its database then.
+# Its database is in the Postgres of the environment, its emails go to the Mailpit of the environment.
+x-triage-environment: &triage-environment
+  POSTGRESQL_HOST: postgres
+  POSTGRESQL_PORT: 5432
+  POSTGRESQL_USER: ops
+  POSTGRESQL_PASS: ${POSTGRES_PASSWORD:?}
+  POSTGRESQL_DB: ops_triage
+  MAIL_CATCHER_SMTP: mailpit:1025
+  ELASTICSEARCH_ENABLED: "false"
+  RAILS_SERVE_STATIC_FILES: "true"
+  RAILS_LOG_TO_STDOUT: "true"
+  BACKGROUND_SERVICES_LOG_TO_STDOUT: 1
+  RAILS_LOG_LEVEL: info
+  HTTP_TYPE: https
+  FQDN: ${TRIAGE_HOST:?}
+  ADMIN_EMAIL: admin@example.org
+  ADMIN_PASSWORD: ${ZAMMAD_ADMIN_PASSWORD:?}
+  API_TOKEN: ${TRIAGE_API_TOKEN:?}
+  ADMIN_API_TOKEN: ${TRIAGE_ADMIN_API_TOKEN:?}
+  WEBHOOK_SECRET: ${TRIAGE_WEBHOOK_SECRET:?}
+  ISSUE_PREVIEW_SECRET: ${ISSUE_PREVIEW_SECRET:?}
+  OPS_PORTAL_URL: http://portal:3000
+  OPS_PORTAL_PUBLIC_URL: https://${PORTAL_HOST:?}
+  GOOGLE_OAUTH2_CLIENT_ID: ""
+  GOOGLE_OAUTH2_CLIENT_SECRET: ""
+
+x-triage: &triage
+  image: ops-preview/triage:${PREVIEW_ID:?}
+  environment: *triage-environment
+  networks:
+    - default
+    - env
+
+services:
+  zammad-init:
+    <<: *triage
+  zammad-dev-setup:
+    <<: *triage
+  zammad-railsserver:
+    <<: *triage
+    restart: unless-stopped
+    networks:
+      default:
+      env:
+        aliases: [triage]
+  zammad-scheduler:
+    <<: *triage
+    restart: unless-stopped
+  zammad-websocket:
+    <<: *triage
+    restart: unless-stopped
+  # the Mailpit of the environment gets the emails (MAIL_CATCHER_SMTP), this one only satisfies depends_on
+  zammad-mailpit:
+    ports: !reset []
+  zammad-nginx:
+    profiles: [off]
+  zammad-postgresql:
+    profiles: [off]
+
+networks:
+  env:
+    name: preview-${PREVIEW_ID:?}
+    external: true

@@ -49,14 +49,6 @@ class ZbgisAdminBoundariesTest < ActiveSupport::TestCase
 
   private
 
-  def with_env(vars)
-    old = vars.keys.index_with { |key| ENV[key] }
-    vars.each { |key, value| ENV[key] = value }
-    yield
-  ensure
-    old.each { |key, value| value.nil? ? ENV.delete(key) : ENV[key] = value }
-  end
-
   def build_mini_archive(dir)
     src_dir = File.join(dir, "src")
     FileUtils.mkdir_p(src_dir)

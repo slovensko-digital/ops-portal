@@ -1,4 +1,12 @@
 class AnonymousUser
+  def municipalities
+    Municipality.none
+  end
+
+  def municipality_districts
+    MunicipalityDistrict.none
+  end
+
   def subscribed_to?(issue)
     false
   end
@@ -37,5 +45,9 @@ class AnonymousUser
 
   def current_draft
     nil
+  end
+
+  def can_create_issues?
+    true
   end
 end
