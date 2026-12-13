@@ -9,8 +9,9 @@ class ResponsibleSubjects::ProActivationTest < ActiveSupport::TestCase
   setup do
     @client = ZammadApiClient.new(url: ENV.fetch("TRIAGE_ZAMMAD_URL"), http_token: "token")
     stub_triage
-    # as created in /admin/municipalities/new
+    # as created in /admin/municipalities/new, its boundary at its location mapped there
     @municipality = Municipality.create!(name: "Nižná", district: districts(:za_kraj), latitude: 48.5, longitude: 17.5, active: false)
+    municipality_boundaries(:unmatched_municipality).update!(municipality: @municipality)
   end
 
   test "call creates the responsible subject of a municipality created in the admin, their Triage setup without an organization and the Backoffice connection" do

@@ -475,7 +475,7 @@ back: when a step fails, the steps printed before it are done.
 First create the municipality in `/admin/municipalities/new` (unless it exists, archived) and map its boundary in
 `/admin/municipality_boundaries`, the tasks don't create municipalities. They take its id (`MUNICIPALITY_ID`, see
 `/admin/municipalities`), as do `upgrade_to_pro` and `downgrade_to_basic`. Without a boundary no issue can be
-reported in the municipality.
+reported in the municipality, the activations warn about it (⚠ municipality) and go on.
 
 `activate_basic` creates the municipality's responsible subject in the portal, and in Triage the volunteer's
 group, the 700 trigger and the municipality's organization with its users, then activates it. Triage emails the

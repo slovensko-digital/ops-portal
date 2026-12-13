@@ -85,8 +85,9 @@ namespace :responsible_subjects do
   ACTIVATE_BASIC_HELP = <<~HELP.freeze
     Activates a municipality as a BASIC (pro: false) responsible subject in the portal and in Triage. The municipality
     has to exist and not be active: archived on production, or created in /admin/municipalities/new, with its boundary
-    mapped in /admin/municipality_boundaries, the task doesn't look at boundaries. NAME below is its name. Its
-    responsible subject of type Mesto is reused, or created.
+    mapped in /admin/municipality_boundaries. Without one the checklist warns (⚠ municipality), no issue can be
+    reported in it until it is mapped, the task goes on. NAME below is its name. Its responsible subject of type Mesto
+    is reused, or created.
     A municipality with city parts (Banská Bystrica, Trenčín) is activated as a whole: its responsible subject covers
     them all, the city parts are activated with it and the 700 trigger matches their tickets too.
 

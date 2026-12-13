@@ -3,9 +3,10 @@
 #
 # The municipality MUNICIPALITY_ID (see ResponsibleSubjects::MunicipalityLookup) has to exist and not be active: on
 # production the archived ones and those created in the admin (/admin/municipalities/new), locally the ones the dev
-# seeds leave inactive. Its boundaries are mapped in the admin too, the activation doesn't look at them. Its
-# responsible subject is the one of type Mesto, reused when it has one, otherwise created; others of the municipality
-# (Iný subjekt, e.g. its city police) are left as they are. A municipality with city parts (Banská Bystrica, Trenčín)
+# seeds leave inactive. Its boundaries are mapped in the admin too, the activation only warns when it has none: no issue
+# can be reported in it until it does (Municipality.find_by_coordinates). Its responsible subject is the one of type
+# Mesto, reused when it has one, otherwise created; others of the municipality (Iný subjekt, e.g. its city police) are
+# left as they are. A municipality with city parts (Banská Bystrica, Trenčín)
 # is supported when its responsible subject covers them all: the activation activates them with it and the 700 trigger
 # matches their tickets too. One whose city parts have their own responsible subjects (Bratislava, Košice) is not.
 #
@@ -63,12 +64,32 @@ module ResponsibleSubjects::MunicipalitySetup
   def municipality_heading
     entry = if municipality
       errors = municipality_record_errors
-      checklist_entry(errors.any? ? :stop : :ok, describe_municipality(municipality), link: portal_link(:admin_municipality_url, municipality),
-        action: errors.presence || "reuse", changes: attribute_changes(municipality, active: true, archived: false))
+      status = if errors.any?
+        :stop
+      else
+        municipality_mapped? ? :ok : :fix
+      end
+      checklist_entry(status, describe_municipality(municipality), link: portal_link(:admin_municipality_url, municipality),
+        action: errors.presence || [ "reuse", *unmapped_municipality_warning ],
+        changes: attribute_changes(municipality, active: true, archived: false))
     else
       checklist_entry(:stop, @municipality_id.to_s.presence, link: portal_link(:admin_municipalities_url), action: missing_municipality_error)
     end
     checklist_heading("municipality", entry)
+  end
+
+  # it has a boundary of its own or one of its city parts', mapped in the admin (MunicipalityBoundary#map_to)
+  def municipality_mapped?
+    return @municipality_mapped if defined?(@municipality_mapped)
+
+    @municipality_mapped = MunicipalityBoundary.where(municipality: municipality).where(MunicipalityBoundary::MATCHED_SQL).exists?
+  end
+
+  # nil when it has a boundary, the activation goes on without one
+  def unmapped_municipality_warning
+    return if municipality_mapped?
+
+    "it has no boundary, no issue can be reported in it until it is mapped in /admin/municipality_boundaries"
   end
 
   # the city parts the responsible subject covers, activated with the municipality, the 700 trigger matches their tickets
@@ -216,7 +237,8 @@ module ResponsibleSubjects::MunicipalitySetup
       errors << "Municipality #{name} has several #{RESPONSIBLE_SUBJECT_TYPE} responsible subjects: " \
                 "#{existing_responsible_subjects.map { describe_responsible_subject(_1) }.join("; ")}, this task activates only one"
     elsif (responsible_subject = existing_responsible_subject)
-      errors << responsible_subject_name_error(responsible_subject) if responsible_subject_name_error(responsible_subject)
+      name_error = responsible_subject_name_error(responsible_subject)
+      errors << name_error if name_error
       errors << "Responsible subject #{responsible_subject.subject_name} is already active" if responsible_subject.active?
       if responsible_subject.external_id.present?
         errors << "Responsible subject #{responsible_subject.subject_name} already has Triage user #{responsible_subject.external_id}"

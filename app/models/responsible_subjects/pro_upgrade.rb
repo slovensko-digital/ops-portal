@@ -89,8 +89,8 @@ class ResponsibleSubjects::ProUpgrade
       errors << municipality_lookup_error
     elsif responsible_subject.nil?
       errors << "#{responsible_subject_lookup_error}, activate it with responsible_subjects:activate_pro"
-    elsif responsible_subject_name_error(responsible_subject)
-      errors << responsible_subject_name_error(responsible_subject)
+    elsif (name_error = responsible_subject_name_error(responsible_subject))
+      errors << name_error
     elsif responsible_subject.pro?
       errors << "Responsible subject #{name} is already PRO"
     elsif !responsible_subject.active?

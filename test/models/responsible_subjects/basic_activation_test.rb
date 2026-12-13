@@ -9,8 +9,9 @@ class ResponsibleSubjects::BasicActivationTest < ActiveSupport::TestCase
   setup do
     @client = ZammadApiClient.new(url: ENV.fetch("TRIAGE_ZAMMAD_URL"), http_token: "token")
     stub_triage
-    # as created in /admin/municipalities/new
+    # as created in /admin/municipalities/new, its boundary at its location mapped there
     @municipality = Municipality.create!(name: "Nižná", district: districts(:za_kraj), latitude: 48.5, longitude: 17.5, active: false)
+    municipality_boundaries(:unmatched_municipality).update!(municipality: @municipality)
   end
 
   test "call creates the responsible subject of a municipality created in the admin and their Triage setup, then activates them" do
@@ -452,6 +453,20 @@ class ResponsibleSubjects::BasicActivationTest < ActiveSupport::TestCase
 
       #{ResponsibleSubjects::Checklist::LEGEND}
     PLAN
+  end
+
+  test "plan warns about a municipality without a boundary and goes on, one of a city part is enough" do
+    municipality_boundaries(:unmatched_municipality).update!(municipality: nil)
+
+    activation = build_activation
+    assert_entry activation, "municipality", "Nižná (#{@municipality.id})", :fix,
+      "it has no boundary, no issue can be reported in it until it is mapped in /admin/municipality_boundaries"
+    assert_equal "Nižná, Žilinský kraj: ✓ ready", activation.plan.first
+    assert_empty activation.problems
+
+    city_part = MunicipalityDistrict.create!(name: "Nižná - Juh", municipality: @municipality, active: false)
+    municipality_boundaries(:bratislava_unmatched_district).update!(municipality: @municipality, municipality_district: city_part)
+    assert_entry build_activation, "municipality", "Nižná (#{@municipality.id})", :ok, "reuse"
   end
 
   test "plan links the records to the portal and Triage of the environment" do

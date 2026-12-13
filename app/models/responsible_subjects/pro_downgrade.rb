@@ -81,8 +81,8 @@ class ResponsibleSubjects::ProDowngrade
       errors << municipality_lookup_error
     elsif responsible_subject.nil?
       errors << responsible_subject_lookup_error
-    elsif responsible_subject_name_error(responsible_subject)
-      errors << responsible_subject_name_error(responsible_subject)
+    elsif (name_error = responsible_subject_name_error(responsible_subject))
+      errors << name_error
     elsif !responsible_subject.pro?
       errors << "Responsible subject #{name} is not PRO"
     elsif !responsible_subject.active?

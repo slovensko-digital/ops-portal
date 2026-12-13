@@ -16,8 +16,9 @@ with its boundary mapped in `/admin/municipality_boundaries`: without one
 can be reported in it. The task takes its id (`MUNICIPALITY_ID`, in
 `/admin/municipalities`), as do `activate_pro`, `upgrade_to_pro` and
 `downgrade_to_basic` (`ResponsibleSubjects::MunicipalityLookup`). It doesn't
-create municipalities nor look at their boundaries. NAME below is the
-municipality's name.
+create municipalities. Without a boundary, its own or one of its city parts',
+the checklist marks the municipality ⚠ and the task goes on, the boundary can
+be mapped later. NAME below is the municipality's name.
 
 Needs `TRIAGE_ZAMMAD_ADMIN_API_TOKEN`. Code:
 `lib/tasks/responsible_subjects.rake`,
