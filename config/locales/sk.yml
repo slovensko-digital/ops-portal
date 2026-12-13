@@ -135,6 +135,8 @@ sk:
         name: Názov
         district: Kraj
         aliases_text: Aliasy
+        latitude: Zemepisná šírka
+        longitude: Zemepisná dĺžka
       issue:
         title: Názov
         description: Popis

@@ -86,7 +86,7 @@ class MunicipalityTest < ActiveSupport::TestCase
   test "a municipality created in the admin needs a name unique in its kraj, ignoring case" do
     rajec = municipalities(:Rajec)
 
-    municipality = Municipality.new(name: "RAJEC", district: rajec.district)
+    municipality = Municipality.new(name: "RAJEC", district: rajec.district, latitude: 48.2, longitude: 17.1)
     assert_not municipality.valid?(:admin)
     assert_includes municipality.errors.details[:name], { error: :taken }
 
@@ -99,6 +99,14 @@ class MunicipalityTest < ActiveSupport::TestCase
 
     assert_not municipality.valid?(:admin)
     assert_includes municipality.errors.details[:aliases_text], { error: :aliases_taken, aliases: "rajec" }
+  end
+
+  test "a municipality created in the admin needs a location" do
+    municipality = Municipality.new(name: "Nižná", district: districts(:za_kraj))
+
+    assert_not municipality.valid?(:admin)
+    assert_includes municipality.errors.details[:latitude], { error: :blank }
+    assert_includes municipality.errors.details[:longitude], { error: :blank }
   end
 
   test "a municipality saved outside of the admin is not checked for a unique name and aliases" do

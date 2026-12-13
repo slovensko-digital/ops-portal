@@ -59,7 +59,8 @@ class Municipality < ApplicationRecord
   # A municipality created in the admin (Admin::MunicipalitiesController#create) needs a name unique in its kraj: the
   # activation (ResponsibleSubjects::MunicipalitySetup) finds it by them. Its aliases are the legacy URL slugs
   # (Legacy::RedirectsController), which find the municipality by one of them, so no other municipality may have one.
-  validates :name, :district, presence: true, on: :admin
+  # Its location finds the municipalities whose boundary the activation pairs (ResponsibleSubjects::MunicipalitySetup).
+  validates :name, :district, :latitude, :longitude, presence: true, on: :admin
   validate :name_unique_in_district, :aliases_unique, on: :admin
 
   normalizes :name, with: ->(name) { name.strip }

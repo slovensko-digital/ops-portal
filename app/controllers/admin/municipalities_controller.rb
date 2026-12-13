@@ -29,6 +29,18 @@ class Admin::MunicipalitiesController < ApplicationController
     end
   end
 
+  # the municipalities on OpenStreetMap named like the new one, the admin picks its location from them; cached, as
+  # Nominatim allows no more than a search a second and the admin's typing searches the same names again
+  def locations
+    query = params[:query].to_s.squish
+    places = Rails.cache.fetch([ "admin/municipalities/locations", query.downcase ], expires_in: 1.day) do
+      OsmClient.search_municipalities(query)
+    end
+    render json: places
+  rescue Faraday::Error
+    head :bad_gateway
+  end
+
   private
 
   def districts
@@ -40,6 +52,6 @@ class Admin::MunicipalitiesController < ApplicationController
   end
 
   def municipality_params
-    params.expect(municipality: [ :name, :district_id, :aliases_text ])
+    params.expect(municipality: [ :name, :district_id, :latitude, :longitude, :aliases_text ])
   end
 end

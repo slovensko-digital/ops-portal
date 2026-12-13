@@ -40,13 +40,33 @@
       .admin-page .badge-old_portal { background: #fff3cd; }
       .admin-page .badge-pro { background: #cfe2ff; }
       .admin-page .pagination { position: sticky; bottom: 0; display: flex; justify-content: flex-end; align-items: center; gap: 12px; margin-top: 12px; padding: 8px 0; background: #fff; border-top: 1px solid #e5e5e5; }
+      /* the details or fields on the left, the location on the map on the right, one under the other on a narrow screen */
+      .admin-page .admin-columns { display: grid; grid-template-columns: minmax(0, 480px) minmax(0, 560px); gap: 12px 24px; width: 100%; }
+      @media (max-width: 900px) { .admin-page .admin-columns { grid-template-columns: minmax(0, 480px); } }
       .admin-page dl { display: grid; grid-template-columns: 200px 1fr; gap: 4px 16px; margin: 0; }
       .admin-page dt { color: #666; }
       .admin-page dd { margin: 0; }
       .admin-page .admin-toolbar-action { margin-left: auto; }
-      .admin-page .admin-form { display: flex; flex-direction: column; align-items: flex-start; gap: 12px; max-width: 480px; }
+      .admin-page .admin-button { display: inline-flex; align-items: center; gap: 4px; padding: 3px 8px 3px 6px; border: 1px solid #bbb; border-radius: 4px; background: #efefef; color: #222; text-decoration: none; }
+      .admin-page .admin-button:hover, .admin-page .admin-button:focus-visible { background: #e3e3e3; border-color: #999; }
+      .admin-page .admin-form { display: flex; flex-direction: column; align-items: flex-start; gap: 12px; max-width: 1064px; }
+      .admin-page .admin-form-column { display: flex; flex-direction: column; gap: 12px; }
+      .admin-page .admin-suggest { position: relative; }
+      /* above the map, whose controls use z-index 1000 */
+      .admin-page .admin-suggestions { position: absolute; top: 100%; left: 0; right: 0; z-index: 1001; margin-top: 2px; border: 1px solid #ccc; border-radius: 3px; background: #fff; box-shadow: 0 4px 12px rgba(0, 0, 0, .15); }
+      .admin-page .admin-suggestions p { padding: 6px 8px; }
       .admin-page .admin-form label { display: flex; flex-direction: column; gap: 2px; width: 100%; color: #666; font-size: 12px; }
       .admin-page .admin-form input[type=text], .admin-page .admin-form select { padding: 4px 8px; font: inherit; font-size: 14px; color: #222; }
+      .admin-page .admin-form p { margin: 0; }
+      .admin-page .admin-location { display: flex; flex-direction: column; gap: 4px; width: 100%; color: #666; font-size: 12px; }
+      .admin-page .admin-location-results { margin: 0; padding: 0; list-style: none; }
+      .admin-page .admin-location-results button { display: block; width: 100%; padding: 6px 8px; border: 0; border-bottom: 1px solid #eee; background: none; font: inherit; font-size: 14px; color: #222; text-align: left; cursor: pointer; }
+      .admin-page .admin-location-results li:last-child button { border-bottom: 0; }
+      .admin-page .admin-location-results button:hover, .admin-page .admin-location-results button:focus-visible { background: #f3f3f3; }
+      .admin-page .admin-location-coordinates { display: flex; gap: 8px; }
+      .admin-page .admin-location input[readonly] { background: #f5f5f5; }
+      .admin-page .admin-location-map { height: 400px; border: 1px solid #ccc; border-radius: 3px; }
+      .admin-page .admin-form .admin-location-map { cursor: crosshair; }
       .admin-page .admin-form input[type=submit] { padding: 4px 12px; font: inherit; font-size: 14px; }
       .admin-page .admin-errors { width: 100%; padding: 8px 12px; border-radius: 3px; background: #f8d7da; }
       .admin-page .admin-errors ul { margin: 0; padding-left: 16px; }
