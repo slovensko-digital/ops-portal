@@ -22,10 +22,29 @@ class Admin::MunicipalitiesController < ApplicationController
     @municipality = Municipality.new(municipality_params.merge(active: false))
 
     if @municipality.save(context: :admin)
-      redirect_to admin_municipality_path(@municipality), notice: "Obec #{@municipality.name} bola vytvorená. Spárujte ju s jej hranicou na mape."
+      redirect_to admin_municipality_path(@municipality), notice: "Obec bola vytvorená."
     else
       @districts = districts
       render :new, status: :unprocessable_content
+    end
+  end
+
+  def edit
+    @municipality = Municipality.find(params[:id])
+    @districts = districts
+  end
+
+  # the fields it is created with; the name of an active one stays, Triage finds its group by it
+  # (SyncIssueToTriageJob#find_municipality_group)
+  def update
+    @municipality = Municipality.find(params[:id])
+    @municipality.assign_attributes(@municipality.active? ? municipality_params.except(:name) : municipality_params)
+
+    if @municipality.save(context: :admin)
+      redirect_to admin_municipality_path(@municipality), notice: "Obec bola upravená."
+    else
+      @districts = districts
+      render :edit, status: :unprocessable_content
     end
   end
 

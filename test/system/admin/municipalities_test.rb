@@ -137,7 +137,7 @@ class Admin::MunicipalitiesTest < ApplicationSystemTestCase
     assert_field "Aliasy", with: "nizna, nizna-tvrdosin, "
     click_button "Vytvoriť obec"
 
-    assert_text "Obec Nižná bola vytvorená. Spárujte ju s jej hranicou na mape."
+    assert_text "Obec bola vytvorená."
     assert_selector "h1", text: "Nižná"
     assert_selector "dd", text: "Neaktívna"
     assert_selector "dd", text: "49.3108177, 19.5211633"
@@ -150,6 +150,61 @@ class Admin::MunicipalitiesTest < ApplicationSystemTestCase
     assert_equal 49.3108177, municipality.latitude
     assert_equal 19.5211633, municipality.longitude
     assert_not municipality.active?
+  end
+
+  test "admin edits an inactive municipality" do
+    vinodol = municipalities(:Vinodol)
+    vinodol.update!(active: false)
+    stub_nominatim_search("[]")
+    login_as(@admin)
+
+    visit admin_municipality_path(vinodol)
+    click_link "Upraviť"
+
+    assert_selector "h1", text: "Upraviť obec Vinodol"
+    assert_field "Zemepisná šírka", with: "48.1892167"
+    assert_selector ".admin-location-map path.leaflet-interactive", count: 1
+    fill_in "Názov", with: "Vinodol nad Nitrou"
+    # links to the old portal use its aliases, they do not follow its name
+    assert_field "Aliasy", with: "vinodol, Vinodol"
+    select "Žilinský kraj", from: "Kraj"
+    fill_in "Aliasy", with: "vinodol, vinodol-nad-nitrou"
+    click_button "Uložiť zmeny"
+
+    assert_text "Obec bola upravená."
+    assert_selector "h1", text: "Vinodol nad Nitrou"
+    vinodol.reload
+    assert_equal "Vinodol nad Nitrou", vinodol.name
+    assert_equal districts(:za_kraj), vinodol.district
+    assert_equal [ "vinodol", "vinodol-nad-nitrou" ], vinodol.aliases
+    assert_equal 48.1892167, vinodol.latitude
+    assert_not vinodol.active?
+  end
+
+  test "admin fixes the location of an active municipality, found by its name, which stays" do
+    vinodol = municipalities(:Vinodol)
+    stub_nominatim_search(file_fixture("webmock/nominatim/vinodol-search.json").read)
+    login_as(@admin)
+
+    visit edit_admin_municipality_path(vinodol)
+
+    assert_field "Názov", with: "Vinodol", readonly: true
+    assert_text "Názov aktívnej obce sa nedá zmeniť, Triage podľa neho hľadá jej skupinu."
+    assert_field "Zemepisná šírka", with: "48.1892167"
+    # the name focused suggests the municipality on the map, as when creating one
+    find_field("Názov").click
+    within(".admin-location-results") { click_button "Vinodol, okres Nitra, Nitriansky kraj, 951 06, Slovensko" }
+    assert_picked_point_in_middle_of_map
+    assert_field "Zemepisná šírka", with: "48.1860691"
+    assert_field "Zemepisná dĺžka", with: "18.2062895"
+    click_button "Uložiť zmeny"
+
+    assert_text "Obec bola upravená."
+    assert_selector "dd", text: "48.1860691, 18.2062895"
+    vinodol.reload
+    assert_equal "Vinodol", vinodol.name
+    assert_equal 48.1860691, vinodol.latitude
+    assert_equal 18.2062895, vinodol.longitude
   end
 
   test "the name of a new municipality fills its aliases with its URL slug" do

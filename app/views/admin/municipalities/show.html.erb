@@ -4,7 +4,13 @@
 <main class="admin-page">
   <p><%= link_to "‹ Obce", admin_municipalities_path %></p>
 
-  <h1><%= @municipality.name %></h1>
+  <div class="admin-heading">
+    <h1><%= @municipality.name %></h1>
+    <%= link_to edit_admin_municipality_path(@municipality), class: "admin-button" do %>
+      <%= lucide_icon("pencil", size: 16) %>
+      Upraviť
+    <% end %>
+  </div>
 
   <div class="admin-columns">
     <section>
