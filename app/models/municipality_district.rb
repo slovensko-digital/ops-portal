@@ -10,8 +10,10 @@
 #  archived        :boolean          default(FALSE), not null
 #  description     :string
 #  genitiv         :string
+#  latitude        :float
 #  logo            :string
 #  lokal           :string
+#  longitude       :float
 #  name            :string
 #  created_at      :datetime         not null
 #  updated_at      :datetime         not null

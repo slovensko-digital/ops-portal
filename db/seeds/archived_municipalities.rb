@@ -37,9 +37,9 @@ ARCHIVED_SEED_MUNICIPALITIES = [
   { name: "Jarok", region: "Nitriansky kraj", latitude: 48.2705, longitude: 17.9590, streets: [ "Hlavná", "Lúčna" ],
     responsible_subjects: [ { id: 33, type: "Mesto", subject_name: "Obec Jarok" } ],
     issues: [ [ "resolved", 2019 ], [ "unresolved", 2020 ], [ "waiting", 2023 ] ] },
-  # Nižná near Piešťany, another Nižná is near Tvrdošín in Žilinský kraj (49.3184, 19.5069), which isn't seeded:
-  # NAME=Nižná DISTRICT="Žilinský kraj" asks to confirm creating a new one. No responsible subject, a Nižná one would
-  # make the new municipality's responsible subject a duplicate.
+  # Nižná near Piešťany, another Nižná near Tvrdošín in Žilinský kraj is seeded inactive (db/seeds/municipalities.rb),
+  # bin/activate-seeded-municipalities activates it by NAME=Nižná DISTRICT="Žilinský kraj" and leaves this one as it is.
+  # No responsible subject, a Nižná one would make the other's responsible subject a duplicate.
   { name: "Nižná", region: "Trnavský kraj", latitude: 48.5279, longitude: 17.6534, streets: [ "Hlavná", "Pod Kalváriou" ],
     responsible_subjects: [],
     issues: [ [ "unresolved", 2018 ], [ "resolved", 2021 ] ] },

@@ -44,7 +44,7 @@ namespace :municipality_boundaries do
     puts "Done. Imported: #{imported}, Matched: #{matched}, Unmatched: #{unmatched}, Ambiguous: #{ambiguous}"
   end
 
-  desc "Download and import district boundaries for municipalities that have districts"
+  desc "Download and import district boundaries for municipalities that have districts, matched to the city parts by their location"
   task download_and_import_districts: :environment do
     municipalities_with_districts = Municipality.joins(:municipality_districts).distinct
     total = municipalities_with_districts.count
@@ -77,9 +77,7 @@ namespace :municipality_boundaries do
 
       imported = 0
       parts.each do |part|
-        district_name = ZbgisAdminBoundaries.district_name(part.name, municipality.name)
-        district = municipality.municipality_districts.find_by(name: district_name)
-        puts "  Warning: district not found: #{district_name}" if district.nil?
+        district = city_part_for_boundary(municipality, part)
 
         import_boundary_wkb(municipality.id, district&.id, part.wkb_hex, boundary_kind: "district")
         imported += 1
@@ -254,6 +252,26 @@ namespace :municipality_boundaries do
     end
 
     [ matched, unmatched, ambiguous ]
+  end
+
+  # The city part of the municipality whose location lies in the boundary, like connect_municipality_boundaries_by_location
+  # matches municipalities. A city part without a location, or a boundary none or several lie in, is matched by its name
+  # in ZBGIS, "Bratislava-Staré Mesto" is Staré Mesto.
+  def city_part_for_boundary(municipality, part)
+    validate_wkb_hex!(part.wkb_hex)
+    located = municipality.municipality_districts.where.not(latitude: nil).where.not(longitude: nil).where(<<~SQL, part.wkb_hex).to_a
+      ST_Covers(
+        ST_Transform(ST_SetSRID(ST_GeomFromWKB(decode(?, 'hex')), #{ZbgisAdminBoundaries::SRID}), 4326),
+        ST_SetSRID(ST_MakePoint(municipality_districts.longitude, municipality_districts.latitude), 4326)
+      )
+    SQL
+    return located.first if located.one?
+
+    puts "  Warning: #{part.name} contains several city parts: #{located.map(&:name).join(", ")}" if located.many?
+    district_name = ZbgisAdminBoundaries.district_name(part.name, municipality.name)
+    district = municipality.municipality_districts.find_by(name: district_name)
+    puts "  Warning: district not found: #{district_name}" if district.nil?
+    district
   end
 
   def geometry_intersects_boundary?(geometry, boundary)

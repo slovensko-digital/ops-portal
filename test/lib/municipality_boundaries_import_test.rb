@@ -112,6 +112,23 @@ class MunicipalityBoundariesImportTest < ActiveSupport::TestCase
     assert_nil imported_boundary.municipality_district
   end
 
+  test "city_part_for_boundary matches the city part whose location lies in the boundary, whatever its name in ZBGIS" do
+    bratislava = municipalities("bratislava")
+    ruzinov = municipality_districts("Ružinov")
+    ruzinov.update!(latitude: 48.155, longitude: 17.165)
+    part = ZbgisAdminBoundaries::Municipality.new(code: "1", name: "Bratislava-Staré Mesto", wkb_hex: zbgis_square_wkb_hex(48.155, 17.165, size: 0.005))
+
+    assert_equal ruzinov, send(:city_part_for_boundary, bratislava, part)
+  end
+
+  test "city_part_for_boundary matches by the name in ZBGIS when no city part with a location lies in the boundary" do
+    bratislava = municipalities("bratislava")
+    stare_mesto = municipality_districts("stare_mesto_ba")
+    part = ZbgisAdminBoundaries::Municipality.new(code: "1", name: "Bratislava-Staré Mesto", wkb_hex: zbgis_square_wkb_hex(48.0, 17.0, size: 0.005))
+
+    assert_equal stare_mesto, send(:city_part_for_boundary, bratislava, part)
+  end
+
   private
 
   # a square around the point as ZBGIS has it: WKB in S-JTSK03

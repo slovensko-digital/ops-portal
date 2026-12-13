@@ -155,7 +155,9 @@ else
 
   # Bratislava gets ~60% of issues, split evenly among its districts, the others' are split among their city parts too
   places = DEV_SEED_MUNICIPALITIES.flat_map do |data|
-    municipality = Municipality.find_by!(name: data[:name])
+    next [] if data[:no_issues]
+
+    municipality = Municipality.find_by!(name: data[:name], district: District.find_by!(name: data[:region]))
     municipality_responsible_subject = ResponsibleSubject.find_by(municipality: municipality, municipality_district: nil)
     weight = data[:name] == "Bratislava" ? 60.0 : 8.0
     if data[:districts]
