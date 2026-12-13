@@ -79,6 +79,11 @@ to `gemini-2.5-flash` with the draft's title, description and address. The
 photo suggestions come from `Ai::GenerateSuggestions`: the `generatesuggestions`
 prompt with the draft's photos.
 
+### AI prompts
+
+The prompts, how they are stored and published, are in
+[12](12-ai-prompts.md).
+
 ### Stuck in Incoming
 
 Tickets are routed only by the `700 - Priradenie podnetu skupine <Obec> <Agent>`
