@@ -47,4 +47,43 @@ class GeminiTest < ActiveSupport::TestCase
 
     assert_equal [], Gemini.generate(messages: [ "data" ], system_prompt: "prompt")
   end
+
+  test "calls the production model by default" do
+    stub_request(:post, %r{/models/gemini-2\.5-flash:generateContent}).to_return(
+      body: file_fixture("webmock/gemini/checks-empty.json").read,
+      headers: { "Content-Type" => "application/json" }
+    )
+
+    Gemini.generate(messages: [ "data" ], system_prompt: "prompt")
+
+    assert_requested :post, %r{/models/gemini-2\.5-flash:generateContent}
+  end
+
+  test "calls the given model" do
+    stub_request(:post, %r{/models/gemini-2\.5-pro:generateContent}).to_return(
+      body: file_fixture("webmock/gemini/checks-empty.json").read,
+      headers: { "Content-Type" => "application/json" }
+    )
+
+    Gemini.generate(messages: [ "data" ], system_prompt: "prompt", model: "gemini-2.5-pro")
+
+    assert_requested :post, %r{/models/gemini-2\.5-pro:generateContent}
+  end
+
+  test "rejects a model name that is not a plain model id" do
+    assert_raises(Gemini::Error) do
+      Gemini.generate(messages: [ "data" ], system_prompt: "prompt", model: "../files")
+    end
+  end
+
+  test "returns the billed tokens, counting thinking as output" do
+    stub_request(:post, @gemini_url).to_return(
+      body: file_fixture("webmock/gemini/checks-parking.json").read,
+      headers: { "Content-Type" => "application/json" }
+    )
+
+    response = Gemini.request(messages: [ "data" ], system_prompt: "prompt")
+
+    assert_equal Gemini::Usage.new(input_tokens: 2000, output_tokens: 200), response.usage
+  end
 end

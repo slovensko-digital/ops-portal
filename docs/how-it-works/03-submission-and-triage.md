@@ -74,6 +74,11 @@ While the request runs, Turbo disables the clicked button and shows
 a warning. This prevents repeat clicks on that button, not concurrent requests
 from separate tabs or clients.
 
+The AI checks come from `Ai::GenerateChecks`: the `generatechecks` prompt, sent
+to `gemini-2.5-flash` with the draft's title, description and address. The
+photo suggestions come from `Ai::GenerateSuggestions`: the `generatesuggestions`
+prompt with the draft's photos.
+
 ### Stuck in Incoming
 
 Tickets are routed only by the `700 - Priradenie podnetu skupine <Obec> <Agent>`

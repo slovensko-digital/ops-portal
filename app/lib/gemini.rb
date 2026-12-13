@@ -1,20 +1,32 @@
 class Gemini
   class Error < StandardError; end
 
-  def self.generate(messages:, system_prompt:, response_schema: nil)
-    conn = Faraday.new(
-      url: "https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent",
-      params: { key: ENV["GEMINI_API_KEY"] },
-      headers: {
-        "content-type": "application/json"
-      }
-    ) do |f|
-      f.adapter :patron
-      f.response :json
-      f.options.timeout = 30
-    end
+  BASE_URL = "https://generativelanguage.googleapis.com/v1beta"
+  DEFAULT_MODEL = "gemini-2.5-flash"
+  MODEL_FORMAT = /\A[a-z0-9][a-z0-9.\-]*\z/
 
-    res = conn.post do |req|
+  # Tokens billed for one request. Thinking tokens are billed as output.
+  Usage = Data.define(:input_tokens, :output_tokens) do
+    def self.from_metadata(metadata)
+      return unless metadata.is_a?(Hash)
+
+      new(
+        input_tokens: metadata["promptTokenCount"].to_i,
+        output_tokens: metadata["candidatesTokenCount"].to_i + metadata["thoughtsTokenCount"].to_i
+      )
+    end
+  end
+
+  Response = Data.define(:result, :usage)
+
+  def self.generate(...)
+    request(...).result
+  end
+
+  def self.request(messages:, system_prompt:, response_schema: nil, model: DEFAULT_MODEL, timeout: 30)
+    raise Error, "Invalid Gemini model #{model.inspect}" unless model.to_s.match?(MODEL_FORMAT)
+
+    res = connection(timeout:).post("models/#{model}:generateContent") do |req|
       body = {
         contents: [
           {
@@ -40,9 +52,25 @@ class Gemini
     raise Error, "Gemini API returned no candidates" if text.blank?
 
     begin
-      JSON.parse(text)
+      result = JSON.parse(text)
     rescue JSON::ParserError => e
       raise Error, "Gemini API returned invalid JSON: #{e.message}"
+    end
+
+    Response.new(result:, usage: Usage.from_metadata(res.body["usageMetadata"]))
+  end
+
+  def self.connection(timeout: 30)
+    Faraday.new(
+      url: "#{BASE_URL}/",
+      params: { key: ENV["GEMINI_API_KEY"] },
+      headers: {
+        "content-type": "application/json"
+      }
+    ) do |f|
+      f.adapter :patron
+      f.response :json
+      f.options.timeout = timeout
     end
   end
 

@@ -56,7 +56,7 @@ class Issues::UserComment < Issues::Comment
   end
 
   def auto_hidden?
-    hidden && ai_evaluation.present? && Issues::ModerateCommentJob.hide?(ai_evaluation)
+    hidden && ai_evaluation.present? && Ai::ModerateComments.hide?(ai_evaluation)
   end
 
   # also for a comment hidden in triage, the score cutoff keeps
