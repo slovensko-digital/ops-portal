@@ -39,8 +39,9 @@ class Admin::AiPromptsTest < ApplicationSystemTestCase
     assert_field "Úvod", with: "checks prompt\n\n---"
     assert_no_text "Nepublikované zmeny"
 
-    assert_select "Model", selected: "gemini-2.5-flash (produkcia)"
-    assert_selector ".model-info", text: "Vstup 0,30 $, výstup 2,50 $ za 1M tokenov"
+    assert_select "Model", selected: "gemini-3.5-flash-lite (produkcia)"
+    assert_selector ".model-info", exact_text: "Vstup 0,30 $, výstup 2,50 $ za 1M tokenov"
+    select "gemini-2.5-flash", from: "Model"
     assert_selector ".model-info .retired", text: "Google ho vyradil 1. 12. 2026"
 
     fill_in "Úvod", with: "edited\nprompt"
@@ -107,7 +108,7 @@ class Admin::AiPromptsTest < ApplicationSystemTestCase
     running = 0
     most_running = 0
     lock = Mutex.new
-    stub_request(:post, %r{/models/gemini-2\.5-flash:generateContent})
+    stub_request(:post, %r{/models/gemini-3\.5-flash-lite:generateContent})
       .with {
         lock.synchronize { most_running = [ most_running, running += 1 ].max }
         sleep 1
@@ -390,7 +391,7 @@ class Admin::AiPromptsTest < ApplicationSystemTestCase
 
   test "admin edits, adds and removes checks in the text of the prompt and the tests run with them" do
     request_bodies = []
-    stub_request(:post, %r{/models/gemini-2\.5-flash:generateContent})
+    stub_request(:post, %r{/models/gemini-3\.5-flash-lite:generateContent})
       .with { request_bodies << JSON.parse(it.body) }
       .to_return(body: file_fixture("webmock/gemini/checks-parking.json").read, headers: { "Content-Type" => "application/json" })
     login_as(@admin)
@@ -576,7 +577,7 @@ class Admin::AiPromptsTest < ApplicationSystemTestCase
 
   test "admin disables a check, the tests run without it and the cases expecting it are marked, then enables it again" do
     request_bodies = []
-    stub_request(:post, %r{/models/gemini-2\.5-flash:generateContent})
+    stub_request(:post, %r{/models/gemini-3\.5-flash-lite:generateContent})
       .with { request_bodies << JSON.parse(it.body) }
       .to_return(body: file_fixture("webmock/gemini/checks-parking.json").read, headers: { "Content-Type" => "application/json" })
     login_as(@admin)

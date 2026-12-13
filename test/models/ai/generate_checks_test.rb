@@ -46,7 +46,7 @@ class Ai::GenerateChecksTest < ActiveSupport::TestCase
   end
 
   test "request sends the prompt without the disabled checks" do
-    stub = stub_request(:post, %r{/models/gemini-2\.5-flash:generateContent})
+    stub = stub_request(:post, %r{/models/gemini-3\.5-flash-lite:generateContent})
       .with { JSON.parse(it.body).dig("system_instruction", "parts", 0, "text") == INTRO + check("Vrak") }
       .to_return(body: file_fixture("webmock/gemini/checks-parking.json").read, headers: { "Content-Type" => "application/json" })
 
