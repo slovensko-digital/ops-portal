@@ -81,11 +81,19 @@ class ResponsibleSubjects::ProUpgradeTest < ActiveSupport::TestCase
     assert_equal 1, @responsible_subject.clients.count
   end
 
-  test "validate! rejects a missing, inactive or PRO responsible subject and one with an active Client" do
-    assert_invalid "Responsible subject Vinodol does not exist, activate it with responsible_subjects:activate_pro", name: "Vinodol"
-    assert_invalid "Responsible subject Mesto Malacky is already PRO", name: "Mesto Malacky"
+  test "validate! rejects a missing municipality, a missing, misnamed, PRO or inactive responsible subject and one with an active Client" do
+    assert_invalid "MUNICIPALITY_ID is missing, find it in /admin/municipalities", municipality_id: ""
+    assert_invalid "Municipality 0 does not exist, find its id in /admin/municipalities", municipality_id: 0
+    assert_invalid "Municipality Vinodol (3) has no Mesto responsible subject, activate it with responsible_subjects:activate_pro",
+      municipality_id: municipalities(:Vinodol).id
 
-    @responsible_subject.update!(active: false)
+    @responsible_subject.update!(subject_name: "Obec Nižná")
+    assert_invalid "Responsible subject \"Obec Nižná\" (#{@responsible_subject.id}) of municipality Nižná is not named Nižná"
+
+    @responsible_subject.update!(subject_name: "Nižná", pro: true)
+    assert_invalid "Responsible subject Nižná is already PRO"
+
+    @responsible_subject.update!(pro: false, active: false)
     assert_invalid "Responsible subject Nižná is not active, activate it with responsible_subjects:activate_pro"
 
     @responsible_subject.update!(active: true)
@@ -118,7 +126,7 @@ class ResponsibleSubjects::ProUpgradeTest < ActiveSupport::TestCase
 
   def build_upgrade(**overrides)
     ResponsibleSubjects::ProUpgrade.new(
-      name: "Nižná",
+      municipality_id: @municipality.id,
       backoffice_url: "http://localhost:8081/",
       connector_webhook_url: "http://localhost:3000/connector/webhook",
       backoffice_api_token: "api-token",

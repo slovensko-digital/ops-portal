@@ -430,12 +430,12 @@ After `bin/activate-seeded-municipalities`:
 | Malacky | PRO when its Backoffice runs, otherwise BASIC | group and 700 trigger, no organization when PRO |
 | Trnava | PRO with `--backoffices=malacky,trnava` (activated BASIC, then upgraded), otherwise BASIC | group and 700 trigger, no organization when PRO |
 | Bratislava and its city parts | BASIC, seeded active | nothing, `activate_basic` doesn't support city parts with their own responsible subjects yet |
-| Zázrivá, Svätý Jur, Liptovská Teplička, Jarok, Nižná (Trnavský kraj), Žilina with its city parts | archived and inactive like on production, with old issues not in Triage (all Archivovaný, before and since 2020), activate them by hand: `bin/rails responsible_subjects:activate_basic NAME=… DISTRICT=… USERS=… TRIAGE_ZAMMAD_AGENT_EMAIL=dobrovolnik@example.org` | nothing |
+| Zázrivá, Svätý Jur, Liptovská Teplička, Jarok, Nižná (Trnavský kraj), Žilina with its city parts | archived and inactive like on production, with old issues not in Triage (all Archivovaný, before and since 2020), activate them by hand: `bin/rails responsible_subjects:activate_basic MUNICIPALITY_ID=… USERS=… TRIAGE_ZAMMAD_AGENT_EMAIL=dobrovolnik@example.org` | nothing |
 
 The archived municipalities are the cases of activating an existing one (`db/seeds/archived_municipalities.rb`):
 Zázrivá is reused with its RS, Svätý Jur also has its city police, which is left as it is, Liptovská Teplička has no
 RS and gets one, Jarok's RS is named `Obec Jarok` and is refused until renamed, and Nižná (Trnavský kraj) shares its name
-with the Nižná in Žilinský kraj that `bin/activate-seeded-municipalities` activates, `DISTRICT` tells them apart. The
+with the Nižná in Žilinský kraj that `bin/activate-seeded-municipalities` activates, their ids tell them apart. The
 one in Žilinský kraj is seeded the way a municipality created in `/admin/municipalities/new` is: inactive, without a
 responsible subject or issues, its boundary mapped by its location. Žilina is activated as a whole with its archived city parts, its 700 trigger matches each of them. A database seeded
 before they were added gets them by `bin/rails runner 'load "db/seeds/archived_municipalities.rb"'` and
@@ -473,15 +473,16 @@ back: when a step fails, the steps printed before it are done.
 ### BASIC
 
 First create the municipality in `/admin/municipalities/new` (unless it exists, archived) and map its boundary in
-`/admin/municipality_boundaries`, the tasks don't create municipalities. Without a boundary the activation only warns,
-no issue can be reported in the municipality until it is mapped.
+`/admin/municipality_boundaries`, the tasks don't create municipalities. They take its id (`MUNICIPALITY_ID`, see
+`/admin/municipalities`), as do `upgrade_to_pro` and `downgrade_to_basic`. Without a boundary no issue can be
+reported in the municipality.
 
 `activate_basic` creates the municipality's responsible subject in the portal, and in Triage the volunteer's
 group, the 700 trigger and the municipality's organization with its users, then activates it. Triage emails the
 municipality's users about its tickets.
 
 ```bash
-bin/rails responsible_subjects:activate_basic NAME="Nižná" DISTRICT="Žilinský kraj" \
+bin/rails responsible_subjects:activate_basic MUNICIPALITY_ID=1234 \
   USERS="podatelna@nizna.sk, starosta@nizna.sk" TRIAGE_ZAMMAD_AGENT_EMAIL=… DRY_RUN=1
 ```
 
@@ -493,10 +494,10 @@ bin/rails responsible_subjects:activate_basic NAME="Nižná" DISTRICT="Žilinsk�
 `Connector::Tenant`, a later `upgrade_to_pro` enables them again. Both ask to confirm, `YES=1` doesn't.
 
 ```bash
-bin/rails responsible_subjects:activate_pro NAME="Stupava" DISTRICT="Bratislavský kraj" \
+bin/rails responsible_subjects:activate_pro MUNICIPALITY_ID=1234 \
   TRIAGE_ZAMMAD_AGENT_EMAIL=… BACKOFFICE_URL=https://stupava.odkazprestarostu.sk/ DRY_RUN=1
-bin/rails responsible_subjects:upgrade_to_pro NAME="Malacky" BACKOFFICE_URL=https://malacky.odkazprestarostu.sk/ DRY_RUN=1
-bin/rails responsible_subjects:downgrade_to_basic NAME="Malacky" USERS="podatelna@malacky.sk, jan.novak@malacky.sk"
+bin/rails responsible_subjects:upgrade_to_pro MUNICIPALITY_ID=1234 BACKOFFICE_URL=https://malacky.odkazprestarostu.sk/ DRY_RUN=1
+bin/rails responsible_subjects:downgrade_to_basic MUNICIPALITY_ID=1234 USERS="podatelna@malacky.sk, jan.novak@malacky.sk"
 ```
 
 `activate_pro` and `upgrade_to_pro` generate the Backoffice's `API_TOKEN` and `WEBHOOK_SECRET` unless you pass
@@ -534,7 +535,7 @@ Backoffice (a PRO municipality), and with Trnava a hand-off from one PRO municip
 3. In the Backoffice, post a public (not internal) note or change the OPS state, it reaches Triage and the portal.
 4. With Trnava: change the responsible subject to Trnava in the Backoffice of Malacky, the ticket shows up in the
    Backoffice of Trnava.
-5. Downgrade and upgrade again: `bin/rails responsible_subjects:downgrade_to_basic NAME=Trnava
+5. Downgrade and upgrade again: `bin/rails responsible_subjects:downgrade_to_basic MUNICIPALITY_ID=<Trnava's id>
    USERS=podatelna@trnava.example.com,jan.novak@trnava.example.com`, Triage emails Trnava again (Mailpit). Then
    `upgrade_to_pro` with Trnava's `BACKOFFICE_*` values from `config/local_backoffices.yml`, the Backoffice of
    Trnava works again.

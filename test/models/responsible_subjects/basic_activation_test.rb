@@ -9,9 +9,8 @@ class ResponsibleSubjects::BasicActivationTest < ActiveSupport::TestCase
   setup do
     @client = ZammadApiClient.new(url: ENV.fetch("TRIAGE_ZAMMAD_URL"), http_token: "token")
     stub_triage
-    # as created in /admin/municipalities/new, its boundary mapped in /admin/municipality_boundaries
+    # as created in /admin/municipalities/new
     @municipality = Municipality.create!(name: "Nižná", district: districts(:za_kraj), latitude: 48.5, longitude: 17.5, active: false)
-    municipality_boundaries(:unmatched_municipality).update!(municipality: @municipality)
   end
 
   test "call creates the responsible subject of a municipality created in the admin and their Triage setup, then activates them" do
@@ -22,7 +21,6 @@ class ResponsibleSubjects::BasicActivationTest < ActiveSupport::TestCase
     municipality = responsible_subject.municipality
     assert_equal @municipality, municipality
     assert_predicate municipality, :active?
-    assert_equal municipality, municipality_boundaries(:unmatched_municipality).reload.municipality
 
     assert_equal "Nižná", responsible_subject.subject_name
     assert_equal "starosta@nizna.sk", responsible_subject.email
@@ -95,28 +93,16 @@ class ResponsibleSubjects::BasicActivationTest < ActiveSupport::TestCase
     assert_nothing_raised { build_activation.validate! }
   end
 
-  test "validate! rejects a municipality that does not exist in DISTRICT, it is created in the admin" do
-    assert_invalid "Municipality Vyšná does not exist in Žilinský kraj, create it in /admin/municipalities/new and map its " \
-      "boundary in /admin/municipality_boundaries", name: "Vyšná"
-    assert_invalid "Municipality Nižná does not exist in Banskobystrický kraj, only in Žilinský kraj (#{@municipality.id}), create it",
-      district_name: "Banskobystrický kraj"
+  test "validate! rejects a missing or unknown MUNICIPALITY_ID, the municipality is created in the admin" do
+    assert_invalid "MUNICIPALITY_ID is missing, find it in /admin/municipalities, or create it in /admin/municipalities/new",
+      municipality_id: ""
+    assert_invalid "Municipality 0 does not exist, find its id in /admin/municipalities, or create it in /admin/municipalities/new",
+      municipality_id: 0
+    assert_invalid "Municipality #{@municipality.id}x does not exist", municipality_id: "#{@municipality.id}x"
   end
 
   test "validate! rejects an active municipality" do
-    assert_invalid "Municipality Vinodol (3) is already active", name: "Vinodol", district_name: "Nitriansky kraj"
-  end
-
-  test "validate! rejects a district that does not exist" do
-    assert_invalid "District \"Liptovský kraj\" does not exist, use one of: Banskobystrický kraj", district_name: "Liptovský kraj"
-  end
-
-  test "validate! rejects a missing DISTRICT even when only one municipality is named NAME" do
-    create_inactive_municipality
-
-    activation = build_activation(district_name: "")
-
-    assert_nil activation.existing_municipality
-    assert_invalid "DISTRICT is missing, use one of: Banskobystrický kraj", district_name: ""
+    assert_invalid "Municipality Vinodol (3) is already active", municipality_id: municipalities(:Vinodol).id
   end
 
   test "validate! rejects invalid and duplicate emails" do
@@ -295,7 +281,7 @@ class ResponsibleSubjects::BasicActivationTest < ActiveSupport::TestCase
 
   test "call changes nothing when invalid" do
     assert_no_difference -> { ResponsibleSubject.count } do
-      assert_raises(ResponsibleSubjects::BasicActivation::Invalid) { build_activation(name: "MÚ Staré Mesto").call }
+      assert_raises(ResponsibleSubjects::BasicActivation::Invalid) { build_activation(municipality_id: municipalities(:Vinodol).id).call }
     end
 
     assert_not_requested :post, zammad_url("users"), query: hash_including({})
@@ -334,22 +320,6 @@ class ResponsibleSubjects::BasicActivationTest < ActiveSupport::TestCase
     assert_not municipality.archived?
   end
 
-  test "call activates a municipality without a boundary, the plan warns that no issue can be reported there until it is mapped" do
-    municipality_boundaries(:unmatched_municipality).update!(municipality: nil)
-    stub_creation
-
-    activation = build_activation
-
-    entry = assert_entry activation, "boundary", "none", :fix, "map it to Nižná in the admin, no issue can be reported in Nižná until then"
-    assert_equal "http://example.com/admin/municipality_boundaries?matched%5B%5D=unmatched", entry.link
-    assert_empty activation.problems
-
-    activation.call
-
-    assert_predicate @municipality.reload, :active?
-    assert_nil municipality_boundaries(:unmatched_municipality).reload.municipality
-  end
-
   test "call creates the responsible subject of an existing municipality that has none" do
     municipality, existing = create_inactive_municipality
     existing.destroy!
@@ -382,7 +352,6 @@ class ResponsibleSubjects::BasicActivationTest < ActiveSupport::TestCase
 
     assert_equal "Nižná, Žilinský kraj: ✗ cannot be activated, 1 problem", activation.plan.first
     assert_entry activation, "municipality", "Nižná (#{municipality.id}), 4 issues", :ok, "reuse", changes: [ "active false → true" ]
-    assert_entry activation, "boundary", municipality_boundaries(:unmatched_municipality).id.to_s, :ok, "keep, mapped to Nižná", changes: []
     assert_entry activation, "responsible subject", "Nižná (#{responsible_subject.id}), Mesto, PRO, 1 issues", :ok, "reuse", changes: [
       "email nizna@not-existing-domain.com → starosta@nizna.sk", "pro true → false", "active false → true", "external_id none → the new Triage user"
     ]
@@ -417,20 +386,15 @@ class ResponsibleSubjects::BasicActivationTest < ActiveSupport::TestCase
   end
 
   test "plan of a municipality created in the admin lists every other record as new, with the values it gets" do
-    boundary_id = municipality_boundaries(:unmatched_municipality).id
-
     assert_equal <<~PLAN, "#{build_activation.plan.join("\n")}\n"
       Nižná, Žilinský kraj: ✓ ready
 
       Portal
         ✓ municipality
             Nižná (#{@municipality.id}), 0 issues
+            ↗ http://example.com/admin/municipalities/#{@municipality.id}
             → reuse
                 active  false → true
-        ✓ boundary
-            #{boundary_id}
-            ↗ http://example.com/admin/municipality_boundaries?boundary=#{boundary_id}
-            → keep, mapped to Nižná
         + responsible subject
             → create
                 subject_name  Nižná
@@ -491,48 +455,20 @@ class ResponsibleSubjects::BasicActivationTest < ActiveSupport::TestCase
   end
 
   test "plan links the records to the portal and Triage of the environment" do
-    boundary_id = municipality_boundaries(:unmatched_municipality).id
-
     with_env("TRIAGE_ZAMMAD_PUBLIC_URL" => "https://triage.preview.example/") do
       assert_equal "https://triage.preview.example/#manage/users/1/id%3A3", checklist_entry(build_activation, "agent").link
     end
     assert_equal "https://example.org/#manage/users/1/id%3A3", checklist_entry(build_activation, "agent").link
-    assert_equal "http://example.com/admin/municipality_boundaries?boundary=#{boundary_id}", checklist_entry(build_activation, "boundary").link
+    assert_equal "http://example.com/admin/municipalities/#{@municipality.id}", checklist_entry(build_activation, "municipality").link
   end
 
   test "plan ends with the problems that stop the activation" do
-    plan = build_activation(name: "Vyšná").plan
+    plan = build_activation(municipality_id: 0).plan
 
-    assert_equal "Vyšná, Žilinský kraj: ✗ cannot be activated, 1 problem", plan.first
-    assert_equal [ "Stops the activation:", "  - Municipality Vyšná does not exist in Žilinský kraj, create it in /admin/municipalities/new " \
-      "and map its boundary in /admin/municipality_boundaries" ], plan.last(2)
-  end
-
-  test "plan lists every boundary mapped to the municipality" do
-    other = MunicipalityBoundary.create!(boundary_kind: "municipality", municipality: @municipality,
-      boundary: "SRID=4326;POLYGON((19.5 49.3, 19.51 49.3, 19.51 49.31, 19.5 49.31, 19.5 49.3))")
-
-    activation = build_activation
-
-    assert_entry activation, "boundary", municipality_boundaries(:unmatched_municipality).id.to_s, :ok, "keep, mapped to Nižná"
-    assert_entry activation, "boundary", other.id.to_s, :ok, "keep, mapped to Nižná"
-    assert_empty activation.problems
-  end
-
-  test "plan warns about a boundary that contains the location of another municipality" do
-    other = Municipality.create!(name: "Vyšná", district: districts(:bb_kraj), latitude: 48.5, longitude: 17.5, active: false)
-
-    assert_entry build_activation, "boundary", "contains the location of Vyšná (#{other.id}), Banskobystrický kraj", :fix,
-      "keep, check it is the boundary of Nižná, not of the municipality it contains"
-  end
-
-  test "plan without DISTRICT lists the municipalities named NAME to pick it from" do
-    municipality, = create_inactive_municipality
-
-    activation = build_activation(district_name: "")
-
-    assert_entry activation, "municipality", "Nižná, DISTRICT missing", :stop, "DISTRICT is missing"
-    assert_entry activation, "named Nižná", "Nižná (#{municipality.id}), Žilinský kraj", :left, "pass DISTRICT=\"Žilinský kraj\" to activate it"
+    assert_equal "Municipality 0: ✗ cannot be activated, 1 problem", plan.first
+    assert_not_includes plan, "Triage"
+    assert_equal [ "Stops the activation:", "  - Municipality 0 does not exist, find its id in /admin/municipalities, or create it in " \
+      "/admin/municipalities/new" ], plan.last(2)
   end
 
   test "plan marks a portal user that is already a responsible subject user and one that is a citizen" do
@@ -651,39 +587,18 @@ class ResponsibleSubjects::BasicActivationTest < ActiveSupport::TestCase
     assert_not build_activation.plan.any? { _1.include?("left as it is") && _1.include?("MÚ Nižná - Juh") }
   end
 
-  # several of the same name in a district cannot exist, a unique index refuses them
-  test "validate! looks the municipality up by NAME in DISTRICT" do
-    municipality, = create_inactive_municipality
+  test "validate! takes the municipality by its id, not by its name" do
     other = Municipality.create!(name: "Nižná", district: districts(:bb_kraj), active: false)
 
-    assert_equal municipality, build_activation.existing_municipality
-    assert_equal other, build_activation(district_name: "Banskobystrický kraj").existing_municipality
-  end
-
-  test "validate! finds the municipality whatever the case of NAME and asks for its exact name" do
-    municipality, = create_inactive_municipality
-
-    activation = build_activation(name: "nižná")
-
-    assert_equal municipality, activation.existing_municipality
-    assert_invalid "Municipality Nižná (#{municipality.id}) is named differently than \"nižná\", pass NAME=\"Nižná\"", name: "nižná"
+    assert_equal @municipality, build_activation.municipality
+    assert_equal other, build_activation(municipality_id: other.id.to_s).municipality
+    assert_equal "Nižná, Banskobystrický kraj: ✓ ready", build_activation(municipality_id: other.id).plan.first
   end
 
   test "validate! rejects a responsible subject named NAME whatever the case that is not the municipality's" do
     other = ResponsibleSubject.create!(subject_name: "NIŽNÁ", responsible_subjects_type: responsible_subjects_types(:city), active: false)
 
     assert_invalid "Responsible subject Nižná (#{other.id}) already exists, it is not the one of municipality Nižná (#{@municipality.id})"
-  end
-
-  test "plan lists a municipality of the same name in another district and leaves it as it is" do
-    other = Municipality.create!(name: "Nižná", district: districts(:bb_kraj), active: false)
-
-    activation = build_activation
-    activation.validate!
-
-    assert_equal @municipality, activation.existing_municipality
-    assert_equal [ other ], activation.municipalities_in_other_districts
-    assert_entry activation, "named Nižná in another district", "Nižná (#{other.id}), Banskobystrický kraj", :left, "left as it is"
   end
 
   test "names_from_email splits meno.priezvisko, otherwise uses the municipality name as the last name" do
@@ -698,8 +613,7 @@ class ResponsibleSubjects::BasicActivationTest < ActiveSupport::TestCase
 
   def build_activation(**overrides)
     ResponsibleSubjects::BasicActivation.new(
-      name: "Nižná",
-      district_name: "žilinský kraj",
+      municipality_id: @municipality.id,
       user_emails: "starosta@nizna.sk, jan.novak@nizna.sk, podatelna@nizna.sk",
       triage_agent_email: "agent@example.org",
       client: @client,

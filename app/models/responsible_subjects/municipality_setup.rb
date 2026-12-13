@@ -1,31 +1,28 @@
-# The portal setup of a municipality shared by BasicActivation and ProActivation: the municipality in its district
-# (kraj) and its responsible subject, both inactive until the Triage setup is done.
+# The portal setup of a municipality shared by BasicActivation and ProActivation: the municipality and its responsible
+# subject, both inactive until the Triage setup is done.
 #
-# The municipality named NAME (case-insensitive) in DISTRICT has to exist and not be active: on production the archived
-# ones and those created in the admin (/admin/municipalities/new), locally the ones the dev seeds leave inactive. Its
-# responsible subject is reused when it has one, otherwise created. DISTRICT is required, names repeat across Slovakia.
-# Its boundaries are the ones mapped to it in the admin (/admin/municipality_boundaries), the activation doesn't change
-# them: one without a boundary is activated too, with a warning, no issue can be reported there until it is mapped (a
-# municipality with several boundaries is fine, every one is listed). Its responsible subject is
-# the one of type Mesto; others of the municipality (Iný subjekt, e.g. its city police) are left as they are. It has to
-# be named NAME too: Triage finds the organization and its users by the responsible subject's name, and the group and
-# the 700 trigger by the municipality's. A municipality with city parts (Banská Bystrica, Trenčín) is supported when its
-# responsible subject covers them all: the activation activates them with it and the 700 trigger matches their tickets
-# too. One whose city parts have their own responsible subjects (Bratislava, Košice) is not.
+# The municipality MUNICIPALITY_ID (see ResponsibleSubjects::MunicipalityLookup) has to exist and not be active: on
+# production the archived ones and those created in the admin (/admin/municipalities/new), locally the ones the dev
+# seeds leave inactive. Its boundaries are mapped in the admin too, the activation doesn't look at them. Its
+# responsible subject is the one of type Mesto, reused when it has one, otherwise created; others of the municipality
+# (Iný subjekt, e.g. its city police) are left as they are. A municipality with city parts (Banská Bystrica, Trenčín)
+# is supported when its responsible subject covers them all: the activation activates them with it and the 700 trigger
+# matches their tickets too. One whose city parts have their own responsible subjects (Bratislava, Košice) is not.
 #
-# portal_headings list the municipality, those of the same name in other districts, the boundary, the responsible
-# subjects and the issues, existing or new, with what the activation changes (see ResponsibleSubjects::Checklist), the
-# rake tasks show them and ask to confirm activating the municipality. It counts the existing municipality's issues that are not in Triage by their original state:
-# an archived municipality's issues are in state Archivovaný, the one they had is archived_state. Those created since
+# portal_headings list the municipality, the responsible subjects and the issues, existing or new, with what the
+# activation changes (see ResponsibleSubjects::Checklist), the rake tasks show them and ask to confirm activating the
+# municipality. It counts the municipality's issues that are not in Triage by their original state: an archived
+# municipality's issues are in state Archivovaný, the one they had is archived_state. Those created since
 # TRIAGE_IMPORT_FROM have to be imported into Triage (import_mode) first, this task doesn't import them and refuses to
-# go on until @issues_imported (IMPORTED=1) says they are, older ones stay only in the portal. Issues in another state than Archivovaný are hidden only while the municipality is archived or its
-# responsible subject inactive (see Issue#archived?), the activation makes them public and open to comments and changes.
+# go on until @issues_imported (IMPORTED=1) says they are, older ones stay only in the portal. Issues in another state
+# than Archivovaný are hidden only while the municipality is archived or its responsible subject inactive (see
+# Issue#archived?), the activation makes them public and open to comments and changes.
 #
-# Expects name, district_name and @issues_imported.
+# Expects @municipality_id and @issues_imported.
 module ResponsibleSubjects::MunicipalitySetup
   include ResponsibleSubjects::Checklist
+  include ResponsibleSubjects::MunicipalityLookup
 
-  RESPONSIBLE_SUBJECT_TYPE = "Mesto"
   # issues created since then are imported into Triage when their municipality is activated
   TRIAGE_IMPORT_FROM = Date.new(2020, 1, 1)
   # an archived issue's original state is its archived_state
@@ -37,48 +34,19 @@ module ResponsibleSubjects::MunicipalitySetup
     END
   SQL
 
-  # the municipality boundaries mapped to the existing municipality in the admin
-  def boundaries
-    @boundaries ||= if existing_municipality
-      MunicipalityBoundary.municipalities.where(municipality: existing_municipality).order(:id).to_a
-    else
-      []
-    end
-  end
-
-  def district
-    @district ||= District.where("lower(name) = lower(?)", district_name).first if district_name.present?
-  end
-
-  # the municipality named NAME in DISTRICT, nil when there is none or more than one
-  def existing_municipality
-    existing_municipalities.first if existing_municipalities.one?
-  end
-
-  # the Mesto responsible subject of the existing municipality as a whole (not of a city part), nil when there is none
-  # or more than one
-  def existing_responsible_subject
-    existing_responsible_subjects.first if existing_responsible_subjects.one?
-  end
-
-  # the city parts of the existing municipality, covered by its responsible subject
+  # the city parts of the municipality, covered by its responsible subject
   def city_parts
-    @city_parts ||= existing_municipality ? existing_municipality.municipality_districts.alphabetical.to_a : []
-  end
-
-  # municipalities named NAME in other districts (kraje) than DISTRICT, which the activation doesn't touch
-  def municipalities_in_other_districts
-    @municipalities_in_other_districts ||= if name.blank? || district.nil?
-      []
-    else
-      municipalities_named_name.where.not(id: existing_municipalities.map(&:id)).order(:id).to_a
-    end
+    @city_parts ||= municipality ? municipality.municipality_districts.alphabetical.to_a : []
   end
 
   private
 
   def checklist_title
-    "#{name.presence || "NAME missing"}, #{district&.name || district_name.presence || "DISTRICT missing"}"
+    if municipality
+      "#{name}, #{municipality.district&.name || "no district"}"
+    else
+      "Municipality #{@municipality_id.to_s.presence || "MUNICIPALITY_ID missing"}"
+    end
   end
 
   # the portal records, see ResponsibleSubjects::Checklist. responsible_subject_attributes: what the activation sets on
@@ -87,28 +55,20 @@ module ResponsibleSubjects::MunicipalitySetup
     [
       municipality_heading,
       city_parts_heading,
-      other_municipalities_heading,
-      boundaries_heading,
       responsible_subject_heading(responsible_subject_attributes),
       issues_heading
     ]
   end
 
   def municipality_heading
-    entries = if name.blank? || district.nil?
-      [ checklist_entry(:stop, checklist_title, action: [ ("NAME is missing" if name.blank?), *district_errors ].compact) ]
-    elsif existing_municipalities.many?
-      existing_municipalities.map do
-        checklist_entry(:stop, describe_municipality(_1), action: "several are named #{name} in #{district.name}, this task cannot tell them apart")
-      end
-    elsif existing_municipality
+    entry = if municipality
       errors = municipality_record_errors
-      checklist_entry(errors.any? ? :stop : :ok, describe_municipality(existing_municipality), action: errors.presence || "reuse",
-        changes: attribute_changes(existing_municipality, active: true, archived: false))
+      checklist_entry(errors.any? ? :stop : :ok, describe_municipality(municipality), link: portal_link(:admin_municipality_url, municipality),
+        action: errors.presence || "reuse", changes: attribute_changes(municipality, active: true, archived: false))
     else
-      checklist_entry(:stop, checklist_title, link: portal_link(:admin_municipalities_url), action: missing_municipality_error)
+      checklist_entry(:stop, @municipality_id.to_s.presence, link: portal_link(:admin_municipalities_url), action: missing_municipality_error)
     end
-    checklist_heading("municipality", entries, plural: "municipalities named #{name} in #{district&.name}")
+    checklist_heading("municipality", entry)
   end
 
   # the city parts the responsible subject covers, activated with the municipality, the 700 trigger matches their tickets
@@ -128,54 +88,6 @@ module ResponsibleSubjects::MunicipalitySetup
     end)
   end
 
-  # those named NAME in other districts, without DISTRICT all of them to pick it from
-  def other_municipalities_heading
-    if district
-      checklist_heading("named #{name} in another district", municipalities_in_other_districts.map do
-        checklist_entry(:left, describe_municipality(_1, district: true), action: "left as it is")
-      end, plural: "named #{name} in other districts")
-    elsif name.present?
-      checklist_heading("named #{name}", municipalities_named_name.order(:id).map do
-        checklist_entry(:left, describe_municipality(_1, district: true), action: "pass DISTRICT=#{_1.district&.name.inspect} to activate it")
-      end)
-    end
-  end
-
-  # the boundaries mapped to the municipality, without one it is activated with a warning
-  def boundaries_heading
-    return unless existing_municipality
-
-    if boundaries.empty?
-      return checklist_heading("boundary", checklist_entry(:fix, "none", link: portal_link(:admin_municipality_boundaries_url, matched: [ "unmatched" ]),
-        action: "map it to #{name} in the admin, no issue can be reported in #{name} until then"))
-    end
-
-    checklist_heading("boundary", boundaries.map do |boundary|
-      others = municipalities_located_in_boundary(boundary)
-      description = [
-        boundary.id,
-        *others.map { "contains the location of #{_1.name} (#{_1.id}), #{_1.district&.name || "no district"}" }
-      ].join(", ")
-      status, action = if others.any?
-        [ :fix, "keep, check it is the boundary of #{name}, not of the municipality it contains" ]
-      else
-        [ :ok, "keep, mapped to #{name}" ]
-      end
-      checklist_entry(status, description, link: portal_link(:admin_municipality_boundaries_url, boundary: boundary.id), action:)
-    end)
-  end
-
-  # municipalities other than the one activated whose location lies in its boundary, the boundary may be theirs
-  def municipalities_located_in_boundary(boundary)
-    Municipality.where.not(id: existing_municipality.id)
-      .where.not(latitude: nil).where.not(longitude: nil)
-      .where(
-        "ST_Covers((SELECT boundary FROM municipality_boundaries WHERE id = ?), " \
-        "ST_SetSRID(ST_MakePoint(municipalities.longitude, municipalities.latitude), 4326))", boundary.id
-      )
-      .order(:id).to_a
-  end
-
   def responsible_subject_heading(attributes)
     entries = if existing_responsible_subjects.many?
       existing_responsible_subjects.map do
@@ -188,7 +100,7 @@ module ResponsibleSubjects::MunicipalitySetup
         changes << Change.new("external_id", nil, "the new Triage user")
       end
       [ checklist_entry(errors.any? ? :stop : :ok, describe_responsible_subject(responsible_subject), action: errors.presence || "reuse", changes:) ]
-    elsif existing_municipality
+    elsif municipality
       [ checklist_entry(:new, action: "create", changes: [
         Value.new("subject_name", name),
         Value.new("type", RESPONSIBLE_SUBJECT_TYPE),
@@ -211,7 +123,7 @@ module ResponsibleSubjects::MunicipalitySetup
 
   # the issues of the municipality and its responsible subject that are not in Triage
   def issues_heading
-    return unless existing_municipality
+    return unless municipality
 
     import = if @issues_imported
       [ :ok, "imported into Triage (IMPORTED=1)" ]
@@ -246,34 +158,13 @@ module ResponsibleSubjects::MunicipalitySetup
     checklist_entry(status, "#{count} #{which}: #{states.join(", ")}", action:, details:)
   end
 
-  def existing_municipalities
-    @existing_municipalities ||= if name.blank? || district.nil?
-      []
-    else
-      municipalities_named_name.where(district: district).order(:id).to_a
-    end
-  end
-
-  # whatever the case, "nižná" finds Nižná
-  def municipalities_named_name
-    Municipality.where("lower(name) = lower(?)", name)
-  end
-
   def responsible_subjects_named_name
     ResponsibleSubject.where("lower(subject_name) = lower(?)", name)
   end
 
-  def existing_responsible_subjects
-    @existing_responsible_subjects ||= if existing_municipality
-      municipality_responsible_subjects.where(responsible_subjects_type: responsible_subjects_type).order(:id).to_a
-    else
-      []
-    end
-  end
-
   # its responsible subjects of other types, which the activation doesn't touch, those of its city parts stop it
   def other_responsible_subjects
-    return [] unless existing_municipality
+    return [] unless municipality
 
     municipality_responsible_subjects.where.not(id: existing_responsible_subjects.map(&:id)).order(:id).to_a - city_part_responsible_subjects
   end
@@ -294,41 +185,14 @@ module ResponsibleSubjects::MunicipalitySetup
     @other_responsible_subjects_named_name ||= responsible_subjects_named_name.where.not(id: existing_responsible_subjects.map(&:id)).order(:id).to_a
   end
 
-  def municipality_responsible_subjects
-    ResponsibleSubject.where(municipality: existing_municipality)
-  end
-
   def municipality_errors
-    errors = []
-    errors << "NAME is missing" if name.blank?
-
-    if existing_municipalities.many?
-      errors << "Several municipalities are named #{name} in #{district.name}: " \
-                "#{existing_municipalities.map { describe_municipality(_1) }.join("; ")}, this task cannot tell them apart"
-    elsif existing_municipality
-      errors.concat(existing_municipality_errors)
-    elsif name.present? && district
-      errors << missing_municipality_error
-    end
-
+    errors = municipality ? existing_municipality_errors : [ missing_municipality_error ]
     errors << "Responsible subject type #{RESPONSIBLE_SUBJECT_TYPE} does not exist" unless responsible_subjects_type
-    errors + district_errors
-  end
-
-  def district_errors
-    if district_name.blank?
-      [ "DISTRICT is missing, use one of: #{District.order(:name).pluck(:name).join(", ")}" ]
-    elsif district.nil?
-      [ "District #{district_name.inspect} does not exist, use one of: #{District.order(:name).pluck(:name).join(", ")}" ]
-    else
-      []
-    end
+    errors
   end
 
   def missing_municipality_error
-    others = municipalities_in_other_districts.map { "#{_1.district&.name || "no district"} (#{_1.id})" }
-    "Municipality #{name} does not exist in #{district.name}#{", only in #{others.join(", ")}" if others.any?}, " \
-      "create it in /admin/municipalities/new and map its boundary in /admin/municipality_boundaries"
+    "#{municipality_lookup_error}, or create it in /admin/municipalities/new"
   end
 
   def existing_municipality_errors
@@ -337,13 +201,9 @@ module ResponsibleSubjects::MunicipalitySetup
 
   def municipality_record_errors
     errors = []
-    if existing_municipality.name != name
-      errors << "Municipality #{existing_municipality.name} (#{existing_municipality.id}) is named differently than " \
-                "#{name.inspect}, pass NAME=#{existing_municipality.name.inspect}, Triage gets its exact name"
-    end
-    errors << "Municipality #{name} (#{existing_municipality.id}) is already active" if existing_municipality.active?
+    errors << "Municipality #{name} (#{municipality.id}) is already active" if municipality.active?
     if city_part_responsible_subjects.any?
-      errors << "Municipality #{name} (#{existing_municipality.id}) has city parts with their own responsible subjects " \
+      errors << "Municipality #{name} (#{municipality.id}) has city parts with their own responsible subjects " \
                 "(#{city_part_responsible_subjects.map(&:subject_name).join(", ")}), this task activates only a municipality " \
                 "whose responsible subject covers all its city parts"
     end
@@ -356,11 +216,7 @@ module ResponsibleSubjects::MunicipalitySetup
       errors << "Municipality #{name} has several #{RESPONSIBLE_SUBJECT_TYPE} responsible subjects: " \
                 "#{existing_responsible_subjects.map { describe_responsible_subject(_1) }.join("; ")}, this task activates only one"
     elsif (responsible_subject = existing_responsible_subject)
-      if responsible_subject.subject_name != name
-        errors << "Responsible subject #{responsible_subject.subject_name.inspect} (#{responsible_subject.id}) of municipality " \
-                  "#{name} is not named #{name}. Triage finds the organization and its users by the responsible subject's " \
-                  "name and the group and the 700 trigger by the municipality's, this task needs them to be the same"
-      end
+      errors << responsible_subject_name_error(responsible_subject) if responsible_subject_name_error(responsible_subject)
       errors << "Responsible subject #{responsible_subject.subject_name} is already active" if responsible_subject.active?
       if responsible_subject.external_id.present?
         errors << "Responsible subject #{responsible_subject.subject_name} already has Triage user #{responsible_subject.external_id}"
@@ -375,13 +231,11 @@ module ResponsibleSubjects::MunicipalitySetup
   end
 
   def other_responsible_subject_named_name_error(responsible_subject)
-    if existing_municipality && responsible_subject.municipality_id == existing_municipality.id && responsible_subject.municipality_district_id.nil?
+    if responsible_subject.municipality_id == municipality.id && responsible_subject.municipality_district_id.nil?
       "Responsible subject #{name} (#{responsible_subject.id}) of municipality #{name} is of type " \
         "#{responsible_subject.responsible_subjects_type&.name.inspect}, only #{RESPONSIBLE_SUBJECT_TYPE} is supported"
-    elsif existing_municipality
-      "Responsible subject #{name} (#{responsible_subject.id}) already exists, it is not the one of municipality #{name} (#{existing_municipality.id})"
     else
-      "Responsible subject #{responsible_subject.subject_name} already exists"
+      "Responsible subject #{name} (#{responsible_subject.id}) already exists, it is not the one of municipality #{name} (#{municipality.id})"
     end
   end
 
@@ -400,18 +254,17 @@ module ResponsibleSubjects::MunicipalitySetup
       "(import_mode, restrict public access to Triage and the Backoffices first) and pass IMPORTED=1" ]
   end
 
-  # the existing municipality's and its responsible subject's issues that are not in Triage
+  # the municipality's and its responsible subject's issues that are not in Triage
   def issues_not_in_triage
-    issues = Issue.where(municipality: existing_municipality)
+    issues = Issue.where(municipality: municipality)
     issues = issues.or(Issue.where(responsible_subject: existing_responsible_subject)) if existing_responsible_subject
     issues.where(triage_external_id: nil, resolution_external_id: nil)
   end
 
-  # "Zázrivá (7), archived, 11 issues", district: with its district
-  def describe_municipality(municipality, district: false)
+  # "Zázrivá (7), archived, 11 issues"
+  def describe_municipality(municipality)
     [
       "#{municipality.name} (#{municipality.id})",
-      (municipality.district&.name || "no district" if district),
       ("active" if municipality.active?),
       ("archived" if municipality.archived?),
       ("on the old portal" if municipality.active_on_old_portal?),
@@ -446,14 +299,14 @@ module ResponsibleSubjects::MunicipalitySetup
       responsible_subject = ResponsibleSubject.create!(
         subject_name: name,
         email: email,
-        municipality: existing_municipality,
+        municipality: municipality,
         responsible_subjects_type: responsible_subjects_type,
         pro: pro,
         active: false
       )
     end
 
-    @log.call("Portal: municipality #{existing_municipality.id}, " \
+    @log.call("Portal: municipality #{municipality.id}, " \
       "#{existing_responsible_subject ? "existing" : "new"} responsible subject #{responsible_subject.id}, both inactive")
 
     responsible_subject
@@ -461,12 +314,8 @@ module ResponsibleSubjects::MunicipalitySetup
 
   # an archived municipality is not archived any more, nor are its city parts
   def activate_portal_records!(responsible_subject)
-    existing_municipality.update!(active: true, archived: false)
-    existing_municipality.municipality_districts.update_all(active: true, archived: false, updated_at: Time.current)
+    municipality.update!(active: true, archived: false)
+    municipality.municipality_districts.update_all(active: true, archived: false, updated_at: Time.current)
     responsible_subject.update!(active: true)
-  end
-
-  def responsible_subjects_type
-    @responsible_subjects_type ||= ResponsibleSubjects::Type.find_by(name: RESPONSIBLE_SUBJECT_TYPE)
   end
 end

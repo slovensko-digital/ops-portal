@@ -9,9 +9,8 @@ class ResponsibleSubjects::ProActivationTest < ActiveSupport::TestCase
   setup do
     @client = ZammadApiClient.new(url: ENV.fetch("TRIAGE_ZAMMAD_URL"), http_token: "token")
     stub_triage
-    # as created in /admin/municipalities/new, its boundary mapped in /admin/municipality_boundaries
+    # as created in /admin/municipalities/new
     @municipality = Municipality.create!(name: "Nižná", district: districts(:za_kraj), latitude: 48.5, longitude: 17.5, active: false)
-    municipality_boundaries(:unmatched_municipality).update!(municipality: @municipality)
   end
 
   test "call creates the responsible subject of a municipality created in the admin, their Triage setup without an organization and the Backoffice connection" do
@@ -103,10 +102,10 @@ class ResponsibleSubjects::ProActivationTest < ActiveSupport::TestCase
   end
 
   test "validate! points an active BASIC responsible subject to upgrade_to_pro" do
-    responsible_subject = responsible_subjects(:pro)
-    responsible_subject.update!(pro: false)
+    ResponsibleSubject.create!(subject_name: "Nižná", municipality: @municipality, responsible_subjects_type: responsible_subjects_types(:city),
+      pro: false, active: true)
 
-    assert_invalid "Responsible subject Mesto Malacky is active as BASIC, make it PRO with responsible_subjects:upgrade_to_pro", name: "Mesto Malacky"
+    assert_invalid "Responsible subject Nižná is active as BASIC, make it PRO with responsible_subjects:upgrade_to_pro"
   end
 
   test "validate! rejects an existing Tenant, invalid URLs and a missing token or secret" do
@@ -130,8 +129,7 @@ class ResponsibleSubjects::ProActivationTest < ActiveSupport::TestCase
 
   def build_activation(**overrides)
     ResponsibleSubjects::ProActivation.new(
-      name: "Nižná",
-      district_name: "žilinský kraj",
+      municipality_id: @municipality.id,
       triage_agent_email: "agent@example.org",
       backoffice_url: "http://localhost:8081/",
       connector_webhook_url: "http://localhost:3000/connector/webhook",

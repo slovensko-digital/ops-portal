@@ -3,7 +3,7 @@
 # plan lists every record it touches, existing or new, and what it changes (see ResponsibleSubjects::Checklist),
 # problems lists what stops it. validate! checks everything up front and raises Invalid with all problems found, nothing is created
 # when anything is wrong. call then creates, in order:
-#   - portal: the existing inactive municipality in its district (kraj) and its responsible subject, reused or created
+#   - portal: the inactive municipality MUNICIPALITY_ID and its responsible subject, reused or created
 #     inactive (see ResponsibleSubjects::MunicipalitySetup), the responsible subject's email is the first user's,
 #   - Triage: the responsible subject user, a group for the agent and an organization for the users, both
 #     named after the municipality, the 700 trigger assigning portal tickets from the municipality and its city parts
@@ -24,13 +24,12 @@ class ResponsibleSubjects::BasicActivation
 
   class Invalid < StandardError; end
 
-  attr_reader :name, :district_name, :user_emails, :triage_agent_email
+  attr_reader :user_emails, :triage_agent_email
 
-  def initialize(name:, district_name:, user_emails:, triage_agent_email:, client:, issues_imported: false,
+  def initialize(municipality_id:, user_emails:, triage_agent_email:, client:, issues_imported: false,
     log: ->(_message) { })
     @issues_imported = issues_imported
-    @name = name.to_s.strip
-    @district_name = district_name.to_s.strip
+    @municipality_id = municipality_id.to_s.strip
     @user_emails = parse_user_emails(user_emails)
     @triage_agent_email = triage_agent_email.to_s.strip
     @client = client
@@ -68,17 +67,18 @@ class ResponsibleSubjects::BasicActivation
     create_organization_with_users!(organization_id: triage_organization&.id, existing_users: organization_members_among_users)
 
     ActiveRecord::Base.transaction { activate_portal_records!(responsible_subject) }
-    @log.call("Portal: municipality #{existing_municipality.id} and responsible subject #{responsible_subject.id} activated")
+    @log.call("Portal: municipality #{municipality.id} and responsible subject #{responsible_subject.id} activated")
 
     responsible_subject
   end
 
   private
 
+  # Triage only with the municipality, its records are named after it
   def checklist_sections
     {
       "Portal" => portal_headings(email: email, pro: false),
-      "Triage" => [ *triage_headings(existing_responsible_subject), *organization_headings ]
+      "Triage" => municipality ? [ *triage_headings(existing_responsible_subject), *organization_headings ] : []
     }
   end
 
