@@ -43,7 +43,7 @@
 #  stats_issues_percentile          :decimal(5, 4)    default(0.0)
 #  stats_verified_issues_count      :integer          default(0)
 #  stats_verified_issues_percentile :decimal(5, 4)    default(0.0)
-#  status                           :integer          default(1), not null
+#  status                           :integer          default("unverified"), not null
 #  timestamp                        :datetime
 #  uuid                             :uuid             not null
 #  imported_at                      :datetime

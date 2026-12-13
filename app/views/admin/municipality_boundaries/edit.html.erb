@@ -1,0 +1,59 @@
+<%= turbo_frame_tag "boundary_mapping" do %>
+  <%= form_with model: [ :admin, @boundary ], method: :patch, class: "boundary-mapping-form",
+                data: { turbo_frame: "_top", action: "submit->boundary-mapping#submit change->boundary-mapping#pick" } do %>
+    <h2>Spárovanie hranice <%= @boundary.id %></h2>
+    <p>Teraz: <strong><%= admin_boundary_mapping(@boundary) %></strong></p>
+
+    <%= hidden_field_tag :return_to, nil, id: nil, data: { boundary_mapping_target: "returnTo" } %>
+
+    <% search_label = @boundary.boundary_kind == "district" ? "Hľadať mestskú časť" : "Hľadať obec" %>
+    <div class="boundary-mapping-list" data-controller="autocomplete">
+      <%= search_field_tag nil, nil, placeholder: search_label, autocomplete: "off", aria: { label: search_label },
+                           data: { controller: "autofocus", autofocus_target: "input",
+                                   autocomplete_target: "input", action: "input->autocomplete#filter keydown.enter->autocomplete#enter" } %>
+
+      <ul data-autocomplete-target="list">
+        <li data-autocomplete-target="item">
+          <label>
+            <%= radio_button_tag :target, "", !@boundary.matched?, id: "target_none", data: { label: "nespárovaná" } %>
+            <span>Nespárovaná</span>
+          </label>
+        </li>
+        <% @municipalities.each do |municipality| %>
+          <li data-autocomplete-target="item">
+            <% if @boundary.boundary_kind == "district" %>
+              <span class="boundary-mapping-group"><%= municipality.name %></span>
+              <ul>
+                <% @districts_by_municipality_id[municipality.id].each do |district| %>
+                  <li>
+                    <label>
+                      <%= radio_button_tag :target, "municipality_district:#{district.id}", @boundary.municipality_district_id == district.id,
+                                           id: "target_municipality_district_#{district.id}",
+                                           data: { label: "mestská časť #{municipality.name} – #{district.name}" } %>
+                      <span><%= district.name %></span>
+                      <small><%= admin_boundary_mapping_note(district, mapped: @mapped_district_ids.include?(district.id)) %></small>
+                    </label>
+                  </li>
+                <% end %>
+              </ul>
+            <% else %>
+              <label>
+                <%= radio_button_tag :target, "municipality:#{municipality.id}", @boundary.municipality_id == municipality.id,
+                                     id: "target_municipality_#{municipality.id}", data: { label: "obec #{municipality.name}" } %>
+                <span><%= municipality.name %></span>
+                <small><%= admin_boundary_mapping_note(municipality, mapped: @mapped_municipality_ids.include?(municipality.id)) %></small>
+              </label>
+            <% end %>
+          </li>
+        <% end %>
+      </ul>
+    </div>
+
+    <p class="boundary-mapping-summary" data-boundary-mapping-target="summary"><%= @boundary.boundary_kind == "district" ? "Vyberte mestskú časť." : "Vyberte obec." %></p>
+
+    <div class="boundary-mapping-actions">
+      <button type="button" data-action="boundary-mapping#close">Zrušiť</button>
+      <button type="submit" disabled data-boundary-mapping-target="submit">Potvrdiť</button>
+    </div>
+  <% end %>
+<% end %>
