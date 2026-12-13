@@ -1,0 +1,53 @@
+# Asks Gemini which checks from the generatechecks prompt a reported problem fails.
+# Used by Issues::Draft::GenerateChecksJob.
+module Ai
+  class GenerateChecks
+    PROMPT_NAME = "generatechecks"
+
+    RESPONSE_SCHEMA = {
+      "type": "ARRAY",
+      "items": {
+        "type": "OBJECT",
+        "properties": {
+          "title": { "type": "STRING" },
+          "info": { "type": "STRING" },
+          "more_info": { "type": "STRING" },
+          "action": { "type": "STRING" },
+          "explanation": { "type": "STRING" }
+        },
+        required: [ "title", "info", "action" ]
+      }
+    }.freeze
+
+
+    def self.generate(...)
+      request(...).result
+    end
+
+    # The Gemini::Response, with the token usage next to the checks.
+    def self.request(title:, description:, address:, system_prompt: Ai::Prompt.get(PROMPT_NAME), **gemini_options)
+      data = { title:, description:, address: }.to_json
+
+      response = Gemini.request(
+        system_prompt:,
+        messages: [ data ],
+        response_schema: RESPONSE_SCHEMA,
+        **gemini_options
+      )
+
+      response.with(result: sanitize_more_info_urls(response.result))
+    end
+
+    def self.sanitize_more_info_urls(checks)
+      return checks unless checks.is_a?(Array)
+
+      checks.each do |check|
+        next unless check.is_a?(Hash) && check.key?("more_info")
+
+        check["more_info"] = nil unless SafeUrl.allowed?(check["more_info"])
+      end
+
+      checks
+    end
+  end
+end
