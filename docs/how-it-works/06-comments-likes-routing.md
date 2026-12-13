@@ -47,7 +47,7 @@ When the editing window closes, `SyncEditableActivityToTriageJob` runs
 `ModerateCommentJob` for each new citizen comment (`UserComment`) and only
 then enqueues the Triage sync. AI scores the comment for inappropriate
 content (`Ai::ModerateComments`, the live `moderatecomments` prompt, see
-[AI prompts](03-submission-and-triage.md#ai-prompts)). If the score is at least `COMMENT_AUTO_HIDE_THRESHOLD` (default
+[AI prompts](12-ai-prompts.md)). If the score is at least `COMMENT_AUTO_HIDE_THRESHOLD` (default
 0.9), the comment is hidden. The portal then shows "Tento komentár bol
 skrytý." in its place. On a separate line, "Dôvod: …" lists the
 categories that scored at least 0.5, using fixed labels
