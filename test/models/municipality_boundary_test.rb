@@ -39,6 +39,22 @@ class MunicipalityBoundaryTest < ActiveSupport::TestCase
     assert_equal 5, points.call(5)
   end
 
+  test "the municipality boundary at a location is an unmatched one before a matched one" do
+    unmatched = municipality_boundaries(:unmatched_municipality)
+    matched = MunicipalityBoundary.create!(boundary_kind: "municipality", municipality: municipalities(:trencin), boundary: unmatched.boundary)
+
+    assert_equal unmatched, MunicipalityBoundary.municipality_boundary_at(48.5, 17.5)
+    unmatched.destroy!
+    assert_equal matched, MunicipalityBoundary.municipality_boundary_at(48.5, 17.5)
+  end
+
+  test "the municipality boundary at a location skips city parts' boundaries and is nil outside of them" do
+    # inside the unmatched Bratislava district boundary, which lies inside Bratislava
+    assert_equal municipality_boundaries(:bratislava), MunicipalityBoundary.municipality_boundary_at(48.08, 17.15)
+    assert_nil MunicipalityBoundary.municipality_boundary_at(49.5, 21.5)
+    assert_nil MunicipalityBoundary.municipality_boundary_at(nil, 17.5)
+  end
+
   test "a district boundary maps to a city part and to its municipality" do
     boundary = municipality_boundaries(:bratislava_unmatched_district)
     vrakuna = municipality_districts(:Vrakuňa)
