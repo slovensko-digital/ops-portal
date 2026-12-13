@@ -27,7 +27,7 @@ flowchart TD
   V -->|DRY_RUN| S[stop]
   V --> Q{confirm y/N<br/>or YES=1}
   Q -->|no| S
-  Q --> A[Portal tx: the municipality NAME,<br/>RS subject_name NAME, pro false, inactive,<br/>or the existing one]
+  Q --> A[Portal: RS subject_name NAME of the municipality,<br/>pro false, inactive, or the existing one]
   A --> B[Triage: RS user ops-rs-id, role Zodpovedný Subjekt]
   B --> C[Triage: group NAME, email podnety@triaz…,<br/>group added to Portal Tech Account,<br/>or the existing one set like a new one]
   C --> D[Triage: organization NAME,<br/>or the existing one set like a new one]
@@ -91,7 +91,7 @@ A PRO municipality has no organization, `activate_pro` takes the users out of
 an existing one and deletes it, like `upgrade_to_pro`
 (`ResponsibleSubjects::OrganizationRemoval`).
 
-### Existing municipality
+### The municipality
 
 The municipality named NAME in DISTRICT (case-insensitive, `nižná` finds
 Nižná, the task then asks for its exact name, which Triage gets) is activated

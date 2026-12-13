@@ -65,7 +65,7 @@ class ResponsibleSubjects::ProActivation
   def call
     validate!
 
-    municipality, responsible_subject = prepare_portal_records(email: nil, pro: true)
+    responsible_subject = prepare_responsible_subject!(email: nil, pro: true)
     create_triage_responsible_subject!(responsible_subject)
     group_id = reuse_or_create_group!
     reuse_or_create_trigger!(group_id, responsible_subject)
@@ -73,11 +73,11 @@ class ResponsibleSubjects::ProActivation
 
     tenant = ActiveRecord::Base.transaction do
       tenant = connect_backoffice!(responsible_subject)
-      activate_portal_records!(municipality, responsible_subject)
+      activate_portal_records!(responsible_subject)
       tenant
     end
     @log.call("Portal: Client #{tenant.ops_api_subject_identifier}, Connector::Tenant #{tenant.id}, " \
-      "municipality #{municipality.id} and responsible subject #{responsible_subject.id} activated as PRO")
+      "municipality #{existing_municipality.id} and responsible subject #{responsible_subject.id} activated as PRO")
 
     tenant
   end

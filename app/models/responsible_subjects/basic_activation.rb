@@ -61,14 +61,14 @@ class ResponsibleSubjects::BasicActivation
   def call
     validate!
 
-    municipality, responsible_subject = prepare_portal_records(email: email, pro: false)
+    responsible_subject = prepare_responsible_subject!(email: email, pro: false)
     create_triage_responsible_subject!(responsible_subject)
     group_id = reuse_or_create_group!
     reuse_or_create_trigger!(group_id, responsible_subject)
     create_organization_with_users!(organization_id: triage_organization&.id, existing_users: organization_members_among_users)
 
-    ActiveRecord::Base.transaction { activate_portal_records!(municipality, responsible_subject) }
-    @log.call("Portal: municipality #{municipality.id} and responsible subject #{responsible_subject.id} activated")
+    ActiveRecord::Base.transaction { activate_portal_records!(responsible_subject) }
+    @log.call("Portal: municipality #{existing_municipality.id} and responsible subject #{responsible_subject.id} activated")
 
     responsible_subject
   end

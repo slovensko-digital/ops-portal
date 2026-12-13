@@ -61,7 +61,7 @@ module ResponsibleSubjects::MunicipalitySetup
     existing_responsible_subjects.first if existing_responsible_subjects.one?
   end
 
-  # the city parts of the existing municipality, covered by its responsible subject, a new municipality has none
+  # the city parts of the existing municipality, covered by its responsible subject
   def city_parts
     @city_parts ||= existing_municipality ? existing_municipality.municipality_districts.alphabetical.to_a : []
   end
@@ -437,36 +437,32 @@ module ResponsibleSubjects::MunicipalitySetup
     ].compact.join(", ")
   end
 
-  # the inactive municipality and its responsible subject, existing or created
-  def prepare_portal_records(email:, pro:)
-    ActiveRecord::Base.transaction do
-      municipality = existing_municipality
-
-      responsible_subject = existing_responsible_subject
-      if responsible_subject
-        responsible_subject.update!(email: email, pro: pro)
-      else
-        responsible_subject = ResponsibleSubject.create!(
-          subject_name: name,
-          email: email,
-          municipality: municipality,
-          responsible_subjects_type: responsible_subjects_type,
-          pro: pro,
-          active: false
-        )
-      end
-
-      @log.call("Portal: municipality #{municipality.id}, " \
-        "#{existing_responsible_subject ? "existing" : "new"} responsible subject #{responsible_subject.id}, both inactive")
-
-      [ municipality, responsible_subject ]
+  # the inactive responsible subject of the municipality, existing or created
+  def prepare_responsible_subject!(email:, pro:)
+    responsible_subject = existing_responsible_subject
+    if responsible_subject
+      responsible_subject.update!(email: email, pro: pro)
+    else
+      responsible_subject = ResponsibleSubject.create!(
+        subject_name: name,
+        email: email,
+        municipality: existing_municipality,
+        responsible_subjects_type: responsible_subjects_type,
+        pro: pro,
+        active: false
+      )
     end
+
+    @log.call("Portal: municipality #{existing_municipality.id}, " \
+      "#{existing_responsible_subject ? "existing" : "new"} responsible subject #{responsible_subject.id}, both inactive")
+
+    responsible_subject
   end
 
   # an archived municipality is not archived any more, nor are its city parts
-  def activate_portal_records!(municipality, responsible_subject)
-    municipality.update!(active: true, archived: false)
-    municipality.municipality_districts.update_all(active: true, archived: false, updated_at: Time.current)
+  def activate_portal_records!(responsible_subject)
+    existing_municipality.update!(active: true, archived: false)
+    existing_municipality.municipality_districts.update_all(active: true, archived: false, updated_at: Time.current)
     responsible_subject.update!(active: true)
   end
 
