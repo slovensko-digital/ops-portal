@@ -7,11 +7,12 @@ module Admin::MunicipalitiesHelper
     "inactive" => "Neaktívna"
   }.freeze
 
-  def admin_municipality_location(municipality)
-    if municipality.latitude.nil? || municipality.longitude.nil?
+  # of a municipality or a city part
+  def admin_municipality_location(record)
+    if record.latitude.nil? || record.longitude.nil?
       "–"
     else
-      "#{municipality.latitude}, #{municipality.longitude}"
+      "#{record.latitude}, #{record.longitude}"
     end
   end
 

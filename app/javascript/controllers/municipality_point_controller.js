@@ -1,7 +1,8 @@
 import {Controller} from "@hotwired/stimulus"
 import L from 'leaflet';
 
-// The location of a municipality on its admin page, the point the admin picked when creating it.
+// The location of a municipality on its admin page, the point the admin picked when creating it, or of a city part on
+// its admin page, the point the district boundary import matches its boundary by.
 // Connects to data-controller="municipality-point"
 export default class extends Controller {
     static values = {latitude: Number, longitude: Number}

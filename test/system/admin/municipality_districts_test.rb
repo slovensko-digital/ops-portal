@@ -41,6 +41,22 @@ class Admin::MunicipalityDistrictsTest < ApplicationSystemTestCase
     assert_selector "h1", text: "Obce"
   end
 
+  test "admin sees a city part's location on the map, when it has one" do
+    bratislava = municipalities(:bratislava)
+    municipality_districts(:stare_mesto_ba).update!(latitude: 48.144, longitude: 17.109)
+    login_as(@admin)
+
+    visit admin_municipality_municipality_district_path(bratislava, municipality_districts(:stare_mesto_ba))
+
+    assert_selector "dd", text: "48.144, 17.109"
+    assert_selector "[data-controller=municipality-point] path.leaflet-interactive", count: 1
+
+    visit admin_municipality_municipality_district_path(bratislava, municipality_districts(:Ružinov))
+
+    assert_text "Mestská časť nemá polohu."
+    assert_no_selector "[data-controller=municipality-point]"
+  end
+
   test "a city part is found only under its own municipality" do
     login_as(@admin)
 
