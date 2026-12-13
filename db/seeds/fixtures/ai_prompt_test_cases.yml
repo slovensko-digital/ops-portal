@@ -1,4 +1,4 @@
-# Test cases for the generatechecks prompt in the admin prompt playground (/admin/prompt_playground).
+# Test cases for the generatechecks prompt in the admin prompt playground (/admin/ai_prompts).
 # Written against the production prompt of 2026-11-26. expected are the check titles
 # the model should return, exactly; an empty list means the issue goes through without a check.
 # Loaded by db/seeds/ai_prompt_test_cases.rb, cases already present (by name) are left as they are.

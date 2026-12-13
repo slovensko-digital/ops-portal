@@ -112,7 +112,7 @@ What doesn't work without the rest of the stack, and in both setups:
   the jobs that send issues there fail in http://localhost:3000/admin/good_job. To work on a flow between the
   portal, Triage and a Backoffice, run the whole stack instead.
 - The new issue wizard's suggestions and checks and the comment moderation need `GEMINI_API_KEY` in `.env`. The seeds
-  publish the AI prompts from `db/seeds/fixtures/ai_prompt_*.md`, edit them at http://localhost:3000/admin/prompt_playground.
+  publish the AI prompts from `db/seeds/fixtures/ai_prompt_*.md`, edit them at http://localhost:3000/admin/ai_prompts.
 - Google and Facebook login need `GOOGLE_*` and `FACEBOOK_*`.
 
 ## Run the stack locally

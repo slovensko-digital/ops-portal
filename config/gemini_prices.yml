@@ -1,7 +1,7 @@
 # Gemini API prices in USD per 1M tokens, paid tier, Standard (not Batch), text input.
 # Output includes thinking tokens. Models priced by prompt size list the tier up to 200k tokens,
 # the issue checks prompt is far below it. A model with a price change lists one entry per period.
-# Shown in the admin prompt playground. Source: https://ai.google.dev/gemini-api/docs/pricing
+# Read by Ai::GeminiPrice, shown in the admin prompt playground. Source: https://ai.google.dev/gemini-api/docs/pricing
 # (checked 2026-11-26), update it when Google changes prices or adds a model.
 gemini-4-carbon:
   - { input: 2.00, output: 10.00 }

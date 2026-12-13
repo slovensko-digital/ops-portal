@@ -15,34 +15,12 @@ class Gemini
         output_tokens: metadata["candidatesTokenCount"].to_i + metadata["thoughtsTokenCount"].to_i
       )
     end
-
-    # USD, nil when the model's price is not known
-    def cost(price)
-      return unless price
-
-      (input_tokens * price.input + output_tokens * price.output) / 1_000_000.0
-    end
   end
 
   Response = Data.define(:result, :usage)
 
-  Price = Data.define(:input, :output)
-
-  PRICES_PATH = Rails.root.join("config/gemini_prices.yml")
-
   def self.generate(...)
     request(...).result
-  end
-
-  # USD per 1M tokens for the model on the given day, nil when config/gemini_prices.yml does not list it.
-  def self.price(model, on: Date.current)
-    periods = Array.wrap(prices[model.to_s])
-    current = periods.select { _1.fetch("from", Date.new(0)) <= on }.max_by { _1.fetch("from", Date.new(0)) }
-    Price.new(input: current["input"].to_f, output: current["output"].to_f) if current
-  end
-
-  def self.prices
-    @prices ||= YAML.safe_load_file(PRICES_PATH, permitted_classes: [ Date ])
   end
 
   def self.request(messages:, system_prompt:, response_schema: nil, model: DEFAULT_MODEL, timeout: 30)

@@ -1,0 +1,20 @@
+<dt>Názov podnetu</dt>
+<dd><%= test_case.title %></dd>
+<dt>Popis</dt>
+<dd><%= test_case.description %></dd>
+<dt>Adresa</dt>
+<dd><%= test_case.address.presence || "–" %></dd>
+<dt>Očakávané kontroly</dt>
+<%# the checks view of the prompt (ai-prompt-checks) marks the checks its draft does not have %>
+<%= tag.dd class: "expected", data: { controller: "ai-prompt-expected-checks", ai_prompt_expected_checks_titles_value: test_case.expected, ai_prompt_expected_checks_name_value: test_case.name } do %>
+  <% if test_case.expected.any? %>
+    <span class="ai-prompt-expected-checks">
+      <% test_case.expected.each do |title| %>
+        <%= tag.span title, class: "expected-check", data: { ai_prompt_expected_checks_target: "check", title: } %>
+      <% end %>
+    </span>
+  <% else %>
+    žiadna, podnet prejde
+  <% end %>
+  <p class="missing-note" data-ai-prompt-expected-checks-target="note" hidden></p>
+<% end %>

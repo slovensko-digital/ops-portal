@@ -2,7 +2,7 @@ class Issues::ModerateCommentJob < ApplicationJob
   queue_as :default
 
   def self.hide?(evaluation)
-    Ai::CommentModeration.hide?(evaluation)
+    Ai::ModerateComments.hide?(evaluation)
   end
 
   def perform(comment)
@@ -27,7 +27,7 @@ class Issues::ModerateCommentJob < ApplicationJob
   private
 
   def llm_evaluate_comment(comment)
-    Ai::CommentModeration.generate(
+    Ai::ModerateComments.generate(
       issue_title: comment.issue.title,
       issue_description: comment.issue.description,
       comment_text: comment.text

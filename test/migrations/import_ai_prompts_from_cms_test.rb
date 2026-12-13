@@ -12,7 +12,7 @@ class ImportAiPromptsFromCmsTest < ActiveSupport::TestCase
 
     migrate
 
-    assert_equal Ai::Prompt::KINDS.keys.sort, Ai::Prompt.pluck(:name).sort
+    assert_equal Ai::Prompt::DEFINITIONS.keys.sort, Ai::Prompt.pluck(:name).sort
     assert_equal "checks prompt from the CMS", Ai::Prompt.raw("generatechecks")
     assert_equal "checks prompt from the CMS", Ai::Prompt.find_by!(name: "generatechecks").draft.content
     assert_equal Rails.root.join("db/seeds/fixtures/ai_prompt_moderatecomments.md").read, Ai::Prompt.raw("moderatecomments")

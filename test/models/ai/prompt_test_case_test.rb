@@ -13,9 +13,9 @@ class Ai::PromptTestCaseTest < ActiveSupport::TestCase
   end
 
   test "is the test case class of its prompt" do
-    assert_instance_of Ai::PromptTestCases::IssueChecks, ai_prompt_test_cases(:parking)
-    assert_instance_of Ai::PromptTestCases::CommentModeration, ai_prompt_test_cases(:insult)
-    assert_instance_of Ai::PromptTestCases::CommentModeration, ai_prompts(:moderatecomments).build_test_case
+    assert_instance_of Ai::PromptTestCases::GenerateChecks, ai_prompt_test_cases(:parking)
+    assert_instance_of Ai::PromptTestCases::ModerateComments, ai_prompt_test_cases(:insult)
+    assert_instance_of Ai::PromptTestCases::ModerateComments, ai_prompts(:moderatecomments).build_test_case
     assert_equal ai_prompts(:moderatecomments), ai_prompts(:moderatecomments).build_test_case(comment_text: "x").prompt
   end
 
@@ -27,14 +27,14 @@ class Ai::PromptTestCaseTest < ActiveSupport::TestCase
   end
 
   test "splits expected values given one per line and drops blanks and duplicates" do
-    test_case = Ai::PromptTestCases::IssueChecks.new(expected: [ "Parkovanie", "", "Vrak\r\n Parkovanie \n" ])
+    test_case = Ai::PromptTestCases::GenerateChecks.new(expected: [ "Parkovanie", "", "Vrak\r\n Parkovanie \n" ])
 
     assert_equal %w[Parkovanie Vrak], test_case.expected
   end
 
   test "renames an expected check in the cases of its prompt that expect it, without a duplicate" do
     test_cases = ai_prompts(:generatechecks).test_cases
-    both = test_cases.create!(type: Ai::PromptTestCases::IssueChecks.sti_name, name: "Vrak na parkovisku", title: "x", description: "x",
+    both = test_cases.create!(type: Ai::PromptTestCases::GenerateChecks.sti_name, name: "Vrak na parkovisku", title: "x", description: "x",
                               expected: %w[Vrak Parkovanie])
 
     renamed = test_cases.rename_expected!("Parkovanie", "Nesprávne parkovanie")
@@ -115,7 +115,7 @@ class Ai::PromptTestCaseTest < ActiveSupport::TestCase
       { "issue_title" => "Výtlk na Hlavnej", "issue_description" => "Na ceste je hlboký výtlk.", "comment_text" => "Starosta je neschopný idiot." },
       JSON.parse(request_body.dig("contents", 0, "parts", 0, "text"))
     )
-    assert_equal Ai::CommentModeration::RESPONSE_SCHEMA.deep_stringify_keys, request_body.dig("generationConfig", "responseSchema")
+    assert_equal Ai::ModerateComments::RESPONSE_SCHEMA.deep_stringify_keys, request_body.dig("generationConfig", "responseSchema")
   end
 
   test "a moderation case not ok passes when the expected criteria are flagged, other criteria may be flagged too" do
@@ -154,10 +154,10 @@ class Ai::PromptTestCaseTest < ActiveSupport::TestCase
   test "the seeded test cases expect only checks from the generatechecks prompt" do
     titles = Rails.root.join("db/seeds/fixtures/ai_prompt_generatechecks.md").read.scan(/^Title:[ \t]*(.+?)[ \t]*$/).flatten
 
-    assert_difference -> { Ai::PromptTestCases::IssueChecks.count }, 24 do
+    assert_difference -> { Ai::PromptTestCases::GenerateChecks.count }, 24 do
       load Rails.root.join("db/seeds/ai_prompt_test_cases.rb")
     end
-    assert_empty Ai::PromptTestCases::IssueChecks.pluck(:expected).flatten - titles
+    assert_empty Ai::PromptTestCases::GenerateChecks.pluck(:expected).flatten - titles
 
     assert_no_difference -> { Ai::PromptTestCase.count } do
       load Rails.root.join("db/seeds/ai_prompt_test_cases.rb")

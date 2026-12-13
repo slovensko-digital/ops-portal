@@ -36,8 +36,8 @@ module Admin::SectionsHelper
         name: "Testovanie promptov",
         description: "Úprava promptov pre Gemini, testovacie prípady a publikovanie verzií",
         icon: "flask-conical",
-        path: admin_prompts_path,
-        current: controller_path.start_with?("admin/prompt")
+        path: admin_ai_prompts_path,
+        current: controller_path.start_with?("admin/ai_prompt")
       ),
       AdminSection.new(
         name: "GoodJob",

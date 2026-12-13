@@ -1,5 +1,5 @@
 # A system prompt sent to Gemini. Admins edit, test and publish prompts in the prompt playground
-# (/admin/prompt_playground). A prompt has:
+# (/admin/ai_prompts). A prompt has:
 # - a draft (Ai::PromptDraft): the working copy, one per prompt, shared by all admins and saved as they type,
 # - versions (Ai::PromptVersion): saved copies of the text, never changed: named by an admin, backups of the
 #   draft taken before it was overwritten, and the versions published,
@@ -25,9 +25,23 @@ module Ai
     class LiveVersionChanged < StandardError
     end
 
-    # The prompts the portal sends, in the order the playground lists them, by the class that sends each one.
-    # The class gives its LABEL, its test_case_class (nil: the prompt has no test cases) and checks_editor?.
-    KINDS = [ Ai::IssueChecks, Ai::DraftSuggestions, Ai::CommentModeration ].index_by { it::PROMPT_NAME }.freeze
+    # What the playground knows of each prompt the portal sends, in the order it lists them. The classes that send
+    # the prompts (Ai::GenerateChecks, Ai::GenerateSuggestions, Ai::ModerateComments) know nothing of the playground.
+    # test_case_class: nil when the prompt has no test cases (how to judge photo suggestions is not settled yet).
+    # checks_editor: the playground shows the checks dictionary of the prompt as a list of checks and edits them
+    # one by one, it writes them back into the text.
+    Definition = Data.define(:name, :label, :test_case_class, :checks_editor) do
+      def checks_editor? = checks_editor
+    end
+
+    DEFINITIONS = [
+      Definition.new(name: Ai::GenerateChecks::PROMPT_NAME, label: "Kontroly podnetu",
+                     test_case_class: Ai::PromptTestCases::GenerateChecks, checks_editor: true),
+      Definition.new(name: Ai::GenerateSuggestions::PROMPT_NAME, label: "Návrhy podnetu z fotiek",
+                     test_case_class: nil, checks_editor: false),
+      Definition.new(name: Ai::ModerateComments::PROMPT_NAME, label: "Moderovanie komentárov",
+                     test_case_class: Ai::PromptTestCases::ModerateComments, checks_editor: false)
+    ].index_by(&:name).freeze
 
     has_one :draft, class_name: "Ai::PromptDraft", inverse_of: :prompt
     has_many :versions, -> { order(created_at: :desc, id: :desc) }, class_name: "Ai::PromptVersion", inverse_of: :prompt
@@ -35,9 +49,9 @@ module Ai
     has_one :live_publication, -> { order(published_at: :desc, id: :desc) }, class_name: "Ai::PromptPublication"
     has_many :test_cases, -> { order(:created_at) }, class_name: "Ai::PromptTestCase", inverse_of: :prompt
 
-    validates :name, inclusion: { in: KINDS.keys }
+    validates :name, inclusion: { in: DEFINITIONS.keys }
 
-    scope :in_playground_order, -> { in_order_of(:name, KINDS.keys) }
+    scope :in_playground_order, -> { in_order_of(:name, DEFINITIONS.keys) }
 
     def self.get(prompt_name)
       replace_placeholders(raw(prompt_name))
@@ -84,25 +98,15 @@ module Ai
       name
     end
 
-    # The class that sends the prompt, see KINDS.
-    def kind
-      KINDS.fetch(name)
+    # See DEFINITIONS.
+    def definition
+      DEFINITIONS.fetch(name)
     end
 
-    def label
-      kind::LABEL
-    end
-
-    def test_case_class
-      kind.test_case_class
-    end
+    delegate :label, :test_case_class, :checks_editor?, to: :definition
 
     def testable?
       test_case_class.present?
-    end
-
-    def checks_editor?
-      kind.checks_editor?
     end
 
     # A test case of the prompt's test case class.

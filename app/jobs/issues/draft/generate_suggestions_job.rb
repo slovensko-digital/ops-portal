@@ -10,7 +10,7 @@ class Issues::Draft::GenerateSuggestionsJob < ApplicationJob
   private
 
   def generate_suggestions(draft)
-    Ai::DraftSuggestions.generate(photos: draft.photos)
+    Ai::GenerateSuggestions.generate(photos: draft.photos)
   rescue Gemini::Error
     []
   end

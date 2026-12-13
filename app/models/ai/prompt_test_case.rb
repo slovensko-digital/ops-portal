@@ -28,7 +28,7 @@ module Ai
 
       # USD, nil when the run failed or the model's price is not known
       def cost
-        usage&.cost(Gemini.price(model))
+        Ai::GeminiPrice.for(model)&.cost(usage) if usage
       end
     end
 
