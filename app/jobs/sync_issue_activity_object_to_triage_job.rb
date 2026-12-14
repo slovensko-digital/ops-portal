@@ -76,6 +76,8 @@ class SyncIssueActivityObjectToTriageJob < ApplicationJob
       sender: "Agent"
     )
     client.update_ticket!(issue_update.issue.resolution_external_id, { "ops_state" => "resolved", "state" => "closed" })
+    # no Triage webhook approves it; last, so it is posted to R only once R is resolved (trigger 150 won't reopen it)
+    issue_update.update!(confirmed: true, verification_status: :approved)
   end
 
   def find_or_create_triage_portal_user!(user, client, user_group: nil)
