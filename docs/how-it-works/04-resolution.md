@@ -92,6 +92,7 @@ sequenceDiagram
   P->>TZ: after edit window: create U-<update id>, group + owner from R, child of R
   alt author resolves own issue
     P->>TZ: U accepted + closed, R ops_state=resolved, closed (auto_resolve_by_author!)
+    P->>TZ: approve the update, post it as article on R (after R is resolved, so trigger 150 doesn't reopen it)
   else needs review
     V->>TZ: U: accepted / rejected + issue_resolved yes/no
     TZ->>P: ticket.updated (U) → UpdatePortalIssueUpdateFromTriageJob
