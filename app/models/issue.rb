@@ -140,7 +140,10 @@ class Issue < ApplicationRecord
   end
 
   before_save :recalculate_computed_fields
-  after_update :notify_subscribers
+  after_update :notify_subscribers, unless: :importing
+
+  # set by SyncIssueToTriageJob importing an issue: its subscribers heard of it long ago
+  attr_accessor :importing
 
   def imported?
     imported_at.present?

@@ -82,6 +82,58 @@ namespace :responsible_subjects do
     ENVIRONMENT
   end
 
+  PRE_ACTIVATE_HELP = <<~HELP.freeze
+    Prepares an archived municipality for importing its issues into Triage (triage:import_archived_issues), before
+    activate_basic or activate_pro, the same for both. It activates nothing.
+
+    Usage:
+      bin/rails responsible_subjects:pre_activate \\
+        MUNICIPALITY_ID=1234 \\
+        TRIAGE_ZAMMAD_AGENT_EMAIL=jozef.mak@odkazprestarostu.sk \\
+        DRY_RUN=1
+
+    Arguments:
+      MUNICIPALITY_ID, TRIAGE_ZAMMAD_AGENT_EMAIL, DRY_RUN and YES as in responsible_subjects:activate_basic. The agent
+      owns all the municipality's tickets, the imported ones too: pass the same one to the activation.
+
+    Environment:
+      TRIAGE_ZAMMAD_ADMIN_API_TOKEN  required, see responsible_subjects:activate_basic
+
+    Creates, or reuses and sets as it would create them:
+      Portal  the municipality's responsible subject NAME of type Mesto, inactive
+      Triage  the responsible subject's user, group NAME without an email address (nothing is sent from it until the
+              activation sets it), accessible to the agent and the Portal Tech Account role, and the trigger
+              "700 - Priradenie podnetu skupine NAME <agent>" assigning the municipality's tickets to the group, the
+              agent and the responsible subject
+
+    It prints the checklist of activate_basic and stops on the same problems, except the issues to import. Then:
+      bin/rails triage:import_archived_issues MUNICIPALITY_ID=1234
+      bin/rails responsible_subjects:activate_basic MUNICIPALITY_ID=1234 ... IMPORTED=1
+  HELP
+
+  desc "Prepare an archived municipality for importing its issues into Triage, run without arguments for help"
+  task pre_activate: :environment do
+    required = %w[MUNICIPALITY_ID TRIAGE_ZAMMAD_AGENT_EMAIL]
+    if ENV["HELP"].present? || required.all? { ENV[_1].blank? }
+      puts PRE_ACTIVATE_HELP
+      next
+    end
+
+    pre_activation = ResponsibleSubjects::PreActivation.new(
+      municipality_id: ENV["MUNICIPALITY_ID"],
+      triage_agent_email: ENV["TRIAGE_ZAMMAD_AGENT_EMAIL"],
+      client: triage_admin_client.call,
+      log: ->(message) { puts message }
+    )
+
+    question = ("Check above that municipality #{pre_activation.name} is the one to prepare." if pre_activation.municipality)
+    next unless review.call(pre_activation, question)
+
+    pre_activation.call
+    puts "Done. Import its issues: bin/rails triage:import_archived_issues MUNICIPALITY_ID=#{pre_activation.municipality.id}"
+    print_triage_fixes.call(pre_activation)
+  end
+
   ACTIVATE_BASIC_HELP = <<~HELP.freeze
     Activates a municipality as a BASIC (pro: false) responsible subject in the portal and in Triage. The municipality
     has to exist and not be active: archived on production, or created in /admin/municipalities/new, with its boundary
@@ -168,7 +220,8 @@ namespace :responsible_subjects do
               (meno.priezvisko@... is Meno Priezvisko, otherwise the first name is the part before @ and the
               last name is NAME)
       Portal  a responsible subject user for every one of USERS, then activates the municipality and its city
-              parts (no longer archived) and the responsible subject
+              parts (no longer archived), the responsible subject and the inactive subscriptions of its issues in
+              another state than Archivovaný, their subscribers are notified again
 
     Triage changes cannot be rolled back. When a step fails, the steps printed before it are done and have to be
     finished or removed by hand.
@@ -238,8 +291,8 @@ namespace :responsible_subjects do
       Triage  the responsible subject's user, group NAME for the agent and the 700 trigger, as
               responsible_subjects:activate_basic. No organization and no users, the municipality works its tickets
               in the Backoffice
-      Portal  the Client and Connector::Tenant of the Backoffice, then activates the municipality and the responsible
-              subject with pro true
+      Portal  the Client and Connector::Tenant of the Backoffice, then activates the municipality, the responsible
+              subject with pro true and the subscriptions, as responsible_subjects:activate_basic
 
     Prints the environment of the Backoffice deployment at the end.
 

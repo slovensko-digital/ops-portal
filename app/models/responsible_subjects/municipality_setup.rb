@@ -14,7 +14,7 @@
 # activation changes (see ResponsibleSubjects::Checklist), the rake tasks show them and ask to confirm activating the
 # municipality. It counts the municipality's issues that are not in Triage by their original state: an archived
 # municipality's issues are in state Archivovaný, the one they had is archived_state. Those created since
-# TRIAGE_IMPORT_FROM have to be imported into Triage (import_mode) first, this task doesn't import them and refuses to
+# TRIAGE_IMPORT_FROM have to be imported into Triage first (PreActivation, triage:import_archived_issues), this task doesn't import them and refuses to
 # go on until @issues_imported (IMPORTED=1) says they are, older ones stay only in the portal. Issues in another state
 # than Archivovaný are hidden only while the municipality is archived or its responsible subject inactive (see
 # Issue#archived?), the activation makes them public and open to comments and changes.
@@ -51,11 +51,13 @@ module ResponsibleSubjects::MunicipalitySetup
       municipality_heading,
       city_parts_heading,
       responsible_subject_heading(responsible_subject_attributes),
-      issues_heading
+      issues_heading,
+      subscriptions_heading
     ]
   end
 
-  def municipality_heading
+  # activate: false for PreActivation, which leaves them inactive
+  def municipality_heading(activate: true)
     entry = if municipality
       errors = municipality_record_errors
       status = if errors.any?
@@ -65,7 +67,7 @@ module ResponsibleSubjects::MunicipalitySetup
       end
       checklist_entry(status, describe_municipality(municipality), link: portal_link(:admin_municipality_url, municipality),
         action: errors.presence || [ "reuse", *unmapped_municipality_warning ],
-        changes: attribute_changes(municipality, active: true, archived: false))
+        changes: (activate ? attribute_changes(municipality, active: true, archived: false) : []))
     else
       checklist_entry(:stop, @municipality_id.to_s.presence, link: portal_link(:admin_municipalities_url), action: missing_municipality_error)
     end
@@ -87,7 +89,7 @@ module ResponsibleSubjects::MunicipalitySetup
   end
 
   # the city parts the responsible subject covers, activated with the municipality, the 700 trigger matches their tickets
-  def city_parts_heading
+  def city_parts_heading(activate: true)
     checklist_heading("city part", city_parts.map do |city_part|
       responsible_subjects = city_part_responsible_subjects.select { _1.municipality_district_id == city_part.id }
       description = [
@@ -98,19 +100,19 @@ module ResponsibleSubjects::MunicipalitySetup
         checklist_entry(:stop, description, action: "has its own responsible subject, this task activates only city parts covered by #{name}")
       else
         checklist_entry(:ok, description, action: "covered by #{name}, its tickets (#{name}::#{city_part.name}) go to the 700 trigger",
-          changes: attribute_changes(city_part, active: true, archived: false))
+          changes: (activate ? attribute_changes(city_part, active: true, archived: false) : []))
       end
     end)
   end
 
-  def responsible_subject_heading(attributes)
+  def responsible_subject_heading(attributes, activate: true)
     entries = if existing_responsible_subjects.many?
       existing_responsible_subjects.map do
         checklist_entry(:stop, describe_responsible_subject(_1), action: "several of type #{RESPONSIBLE_SUBJECT_TYPE}, this task activates only one")
       end
     elsif (responsible_subject = existing_responsible_subject)
       errors = responsible_subject_record_errors
-      changes = attribute_changes(responsible_subject, **attributes, active: true)
+      changes = attribute_changes(responsible_subject, activate ? attributes.merge(active: true) : attributes)
       if responsible_subject.external_id.blank?
         changes << Change.new("external_id", nil, "the new Triage user")
       end
@@ -121,7 +123,7 @@ module ResponsibleSubjects::MunicipalitySetup
         Value.new("type", RESPONSIBLE_SUBJECT_TYPE),
         *attributes.map { |attribute, value| Value.new(attribute.to_s, value) },
         Value.new("external_id", "the new Triage user"),
-        Value.new("active", true)
+        Value.new("active", activate)
       ]) ]
     else
       []
@@ -143,7 +145,7 @@ module ResponsibleSubjects::MunicipalitySetup
     import = if @issues_imported
       [ :ok, "imported into Triage (IMPORTED=1)" ]
     else
-      [ :stop, "import them into Triage first (import_mode), then pass IMPORTED=1" ]
+      [ :stop, "import them into Triage first (responsible_subjects:pre_activate, then triage:import_archived_issues), then pass IMPORTED=1" ]
     end
     checklist_heading("issues not in Triage", [
       issues_entry(issues_to_import, "created since #{TRIAGE_IMPORT_FROM.year}", *import, links: !@issues_imported),
@@ -152,6 +154,22 @@ module ResponsibleSubjects::MunicipalitySetup
       issues_entry(issues_not_in_triage.where.not(state: Issues::State.find_by(key: "archived")), "in another state than Archivovaný",
         :fix, "check them, they are public and open to comments and changes once the municipality is active", links: true)
     ], plural: "issues not in Triage")
+  end
+
+  # the subscriptions of its issues out of the archive, inactive while the municipality was archived: the activation
+  # activates them, their subscribers are notified about the issues again
+  def subscriptions_heading
+    return unless municipality
+
+    count = subscriptions_to_activate.count
+    return if count.zero?
+
+    checklist_heading("subscriptions", checklist_entry(:ok, "#{count} inactive, of issues in another state than Archivovaný",
+      action: "activate them, their subscribers are notified again", changes: [ Change.new("active", false, true) ]))
+  end
+
+  def subscriptions_to_activate
+    IssueSubscription.where(active: false, issue: Issue.where(municipality: municipality).where.not(state: Issues::State.archived))
   end
 
   # "6 created since 2020: Vyriešený 2, Čakajúci 1, …" by their original state, nil when there are none. links: one
@@ -264,7 +282,7 @@ module ResponsibleSubjects::MunicipalitySetup
     return [] if count.zero?
 
     [ "#{count} issues of municipality #{name} created since #{TRIAGE_IMPORT_FROM} are not in Triage, import them " \
-      "(import_mode, restrict public access to Triage and the Backoffices first) and pass IMPORTED=1" ]
+      "(bin/rails responsible_subjects:pre_activate, then triage:import_archived_issues MUNICIPALITY_ID=#{municipality.id}) and pass IMPORTED=1" ]
   end
 
   # the municipality's and its responsible subject's issues that are not in Triage
@@ -325,10 +343,12 @@ module ResponsibleSubjects::MunicipalitySetup
     responsible_subject
   end
 
-  # an archived municipality is not archived any more, nor are its city parts
+  # an archived municipality is not archived any more, nor are its city parts, the subscriptions of its issues are active
   def activate_portal_records!(responsible_subject)
     municipality.update!(active: true, archived: false)
     municipality.municipality_districts.update_all(active: true, archived: false, updated_at: Time.current)
     responsible_subject.update!(active: true)
+    subscriptions = subscriptions_to_activate.update_all(active: true, updated_at: Time.current)
+    @log.call("Portal: #{subscriptions} subscriptions activated") if subscriptions.positive?
   end
 end

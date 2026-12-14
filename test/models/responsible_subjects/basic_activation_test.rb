@@ -321,6 +321,24 @@ class ResponsibleSubjects::BasicActivationTest < ActiveSupport::TestCase
     assert_not municipality.archived?
   end
 
+  test "call activates the subscriptions of the issues out of the archive, those of archived issues stay inactive" do
+    municipality, = create_inactive_municipality
+    imported = issues(:without_triage_external_id)
+    imported.update_columns(municipality_id: municipality.id, state_id: issues_states(:resolved).id)
+    archived = issues(:legacy1)
+    archived.update_columns(municipality_id: municipality.id, state_id: issues_states(:archived).id)
+    of_imported = IssueSubscription.find_or_initialize_by(issue: imported, subscriber: users(:one)).tap { _1.update!(active: false) }
+    of_archived = IssueSubscription.find_or_initialize_by(issue: archived, subscriber: users(:one)).tap { _1.update!(active: false) }
+    stub_creation
+
+    activation = build_activation(issues_imported: true)
+    assert_entry activation, "subscriptions", "1 inactive", :ok, "activate them", changes: [ "active false → true" ]
+    activation.call
+
+    assert_predicate of_imported.reload, :active?
+    assert_not_predicate of_archived.reload, :active?
+  end
+
   test "call creates the responsible subject of an existing municipality that has none" do
     municipality, existing = create_inactive_municipality
     existing.destroy!
@@ -357,7 +375,7 @@ class ResponsibleSubjects::BasicActivationTest < ActiveSupport::TestCase
       "email nizna@not-existing-domain.com → starosta@nizna.sk", "pro true → false", "active false → true", "external_id none → the new Triage user"
     ]
     to_import = assert_entry activation, "issues not in Triage", "2 created since 2020: Vyriešený 1, Čakajúci 1", :stop,
-      "import them into Triage first (import_mode), then pass IMPORTED=1"
+      "import them into Triage first (responsible_subjects:pre_activate, then triage:import_archived_issues), then pass IMPORTED=1"
     assert_equal [
       "↗ http://example.com/dopyty/#{issues(:one).id}  Vyriešený, 2020",
       "↗ http://example.com/dopyty/#{issues(:two).id}  Čakajúci, 2023"
@@ -366,7 +384,7 @@ class ResponsibleSubjects::BasicActivationTest < ActiveSupport::TestCase
     assert_entry activation, "issues not in Triage", "1 in another state than Archivovaný: V riešení 1", :fix,
       "check them, they are public and open to comments and changes once the municipality is active"
     assert_includes activation.problems, "2 issues of municipality Nižná created since 2020-01-01 are not in Triage, import them " \
-      "(import_mode, restrict public access to Triage and the Backoffices first) and pass IMPORTED=1"
+      "(bin/rails responsible_subjects:pre_activate, then triage:import_archived_issues MUNICIPALITY_ID=#{activation.municipality.id}) and pass IMPORTED=1"
 
     imported = build_activation(issues_imported: true)
     assert_entry imported, "issues not in Triage", "2 created since 2020", :ok, "imported into Triage (IMPORTED=1)"

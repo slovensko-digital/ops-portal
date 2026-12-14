@@ -525,24 +525,29 @@ class ZammadApiClientTest < ActiveSupport::TestCase
     )
   end
 
-  # check_import_mode!
+  # import
 
-  test "check_import_mode! raises when import mode is off" do
-    stub_zammad(:get, "settings", body: [ { name: "import_mode", state_current: { value: false } } ])
+  test "an import client sends every request with the import header, the gem's and its own" do
+    client = ZammadApiClient.new(url: ENV.fetch("TRIAGE_ZAMMAD_URL"), http_token: "token", import: true)
+    stub_zammad(:get, "tickets/42", fixture: "zammad/ticket_resolution")
+    stub_zammad(:get, "links", body: {})
+    stub_zammad(:get, "ticket_attachment/42/101/501", body: "image-bytes")
 
-    error = assert_raises(RuntimeError) { @client.check_import_mode! }
-    assert_equal "Import mode OFF", error.message
+    client.client.ticket.find(42)
+    client.get_ticket_resolution_parent_links(42)
+    client.download_attachment(42, 101, 501)
+
+    assert_requested :get, zammad_url("tickets/42"), query: hash_including({}), headers: { "X-Ops-Import" => "true" }
+    assert_requested :get, zammad_url("links"), query: hash_including({}), headers: { "X-Ops-Import" => "true" }
+    assert_requested :get, zammad_url("ticket_attachment/42/101/501"), query: hash_including({}), headers: { "X-Ops-Import" => "true" }
   end
 
-  test "check_import_mode! checks Zammad at most once a minute unless forced" do
-    settings = stub_zammad(:get, "settings", fixture: "zammad/settings")
+  test "a client sends no import header" do
+    stub_zammad(:get, "links", body: {})
 
-    @client.check_import_mode!
-    @client.check_import_mode!
-    assert_requested settings, times: 1
+    @client.get_ticket_resolution_parent_links(42)
 
-    @client.check_import_mode!(force: true)
-    assert_requested settings, times: 2
+    assert_not_requested :get, zammad_url("links"), query: hash_including({}), headers: { "X-Ops-Import" => "true" }
   end
 
   # Links
@@ -591,7 +596,7 @@ class ZammadApiClientTest < ActiveSupport::TestCase
   test "raw_api_request re-raises connection failures" do
     stub_request(:get, zammad_url("settings")).to_timeout
 
-    assert_raises(Faraday::Error) { @client.check_import_mode! }
+    assert_raises(Faraday::Error) { @client.raw_api_request(:get, "settings") }
   end
 
   # create_ticket_from_issue_update!

@@ -159,7 +159,7 @@ Portal
           external_id  none → the new Triage user
   ✗ issues not in Triage
       ✗ 6 created since 2020: Neriešený 1, V riešení 1, Vyriešený 1, Zamietnutý 1, Zaslaný zodpovednému 1, Čakajúci 1
-        → import them into Triage first (import_mode), then pass IMPORTED=1
+        → import them into Triage first (responsible_subjects:pre_activate, then triage:import_archived_issues), then pass IMPORTED=1
             ↗ http://localhost:3000/dopyty/300326  Vyriešený, 2020
             …
       · 4 created before 2020: Vyriešený 2, Neriešený 1, Uzavretý 1
@@ -218,14 +218,15 @@ Triage (no `triage_external_id` and no `resolution_external_id`) by their
 original state. On production all issues of an archived municipality are in
 state Archivovaný, the state they had is `archived_state_id`. Those created
 since 1 January 2020 (`created_at`, `MunicipalitySetup::TRIAGE_IMPORT_FROM`,
-`Issue.to_import_into_triage`) have to be imported into Triage (`import_mode`)
-first, restrict public access to Triage and the Backoffices while importing;
-older ones are not imported and stay only in the portal. The admin page of an
-archived municipality or city part shows its issues by original state and how
-many of them are to import (`Issues::StateCounts`), before running the task;
-it counts only the issues of the municipality or city part, the task also
-those of its RS. The task doesn't import them: it refuses such a
-municipality until `IMPORTED=1` says they are imported.
+`Issue.to_import_into_triage`) have to be imported into Triage first
+(`responsible_subjects:pre_activate`, then `triage:import_archived_issues`, see
+below); older ones are not imported and
+stay only in the portal. The admin page of an archived municipality or city
+part shows its issues by original state and how many of them are to import
+(`Issues::StateCounts`), before running the task; it counts only the issues of
+the municipality or city part, the task also those of its RS. The task doesn't
+import them: it refuses such a municipality until `IMPORTED=1` says they are
+imported.
 `bin/activate-seeded-municipalities` passes `IMPORTED=1`, the seeded issues
 stay only in the portal. Issues in another state than Archivovaný are
 hidden only while the municipality is archived or its RS inactive
@@ -233,6 +234,89 @@ hidden only while the municipality is archived or its RS inactive
 open to comments and changes, and `SyncIssueToTriageJob` would create their
 tickets outside import mode on their next sync, the checklist lists them as
 `in another state than Archivovaný`.
+
+### Before the activation of an archived municipality: pre-activation and import
+
+An archived municipality with issues since 2020 goes through three tasks, each
+run and checked on its own (step by step for the person running them:
+[How to import and activate an archived municipality](../how-to/import-archived-municipality.md)):
+
+```
+bin/rails responsible_subjects:pre_activate MUNICIPALITY_ID=1234 \
+  TRIAGE_ZAMMAD_AGENT_EMAIL=jozef.mak@odkazprestarostu.sk [DRY_RUN=1] [YES=1]
+bin/rails triage:import_archived_issues MUNICIPALITY_ID=1234 [LIMIT=20] [DRY_RUN=1]
+bin/rails responsible_subjects:activate_basic MUNICIPALITY_ID=1234 … IMPORTED=1   # or activate_pro
+```
+
+All three need `TRIAGE_ZAMMAD_ADMIN_API_TOKEN`.
+
+**Pre-activation** (`ResponsibleSubjects::PreActivation`, the same for BASIC
+and PRO) creates, or reuses and sets as it would create them, what the import
+needs in Triage, and activates nothing: the inactive RS of type `Mesto`, its
+Triage user, the group NAME **without an email address**, so nothing can be
+sent from it before the activation, accessible to the agent and to the Portal
+Tech Account role, and the 700 trigger with the agent as owner. It prints the
+activation's checklist, without the issues to import.
+
+**Import** (`Triage::ArchivedIssuesImport`) refuses a municipality that is
+active, or without that pre-activation: no group, a group with an email
+address, no active 700 trigger or more than one, a trigger without an owner.
+The trigger's agent owns every imported ticket, as it owns the municipality's
+new ones: one owner of a municipality's tickets. It imports the oldest issues
+first, so their tickets get Triage ids roughly in the order the issues were
+reported (the jobs run in parallel). `LIMIT` imports only that many, the oldest
+of each original state in turn, to try it on production first; another run
+imports the rest. The old portal's agent of an
+issue (`issues.owner_id`) is not used; agents of the old portal still become
+Triage agents with access to the group as authors of the comments they wrote.
+
+Everyone keeps working while it runs: the portal, Triage and the Backoffices
+stay public, Triage's `import_mode` setting stays off. Instead each request of
+the import carries the header `X-Ops-Import: true`
+(`TriageZammadEnvironment.import_client`), and Triage handles that one request
+as if it were in import mode (`Ops::ImportRequest` in ops-triage-zammad, only
+for a user with `admin.ticket`, the portal's tech account): the ticket and its
+articles keep the portal's `created_at`, no trigger, notification or email runs
+for them, no webhook goes back to the portal. Every other request and job of
+Triage runs as usual.
+
+**Activation** reuses the RS, its Triage user, the group and the trigger, sets
+the group's email address, creates the organization and users (BASIC) or
+connects the Backoffice (PRO) and activates the municipality. It also
+activates the subscriptions of its issues in another state than Archivovaný:
+they come from the old portal inactive (`IssueSubscription#active`, the
+notifications send only to active ones), so their subscribers hear nothing
+until the issues are public. Pass it the same agent: another one gets the
+trigger, so new tickets, while the imported ones keep the pre-activation's.
+
+```mermaid
+flowchart TD
+  A[municipality archived, inactive] --> P[pre_activate: inactive RS, its Triage user,<br/>group without email address, 700 trigger with the owner]
+  P --> D[import: SyncIssueToTriageJob import: true<br/>for each issue since 2020 not in Triage]
+  D --> F[Triage, X-Ops-Import: ticket in group NAME, owned by<br/>the trigger's agent, with its created_at, then its comments]
+  F --> E[portal: state ← archived_state, saved with the ticket's id,<br/>no notification of its subscribers]
+  E --> G[the issue stays hidden:<br/>its municipality is archived]
+  G --> H[activate_basic / activate_pro IMPORTED=1<br/>sets the group's email address, makes the issues public]
+```
+
+Each issue is taken out of the archive (its state becomes its
+`archived_state`) without notifying its subscribers (`Issue#importing`), and
+sent as `SyncIssueToTriageJob` always did with `import: true`. The state is
+saved together with the ticket's id: when the job fails before, the issue stays
+archived and not in Triage, its retry or another run of the task imports it.
+An issue of a city part goes into the group of its city part when Triage has
+one (`Bratislava::Staré Mesto`), otherwise into the municipality's, the one its
+700 trigger routes every city part to (Žilina). An imported update of the old
+portal gets its verification ticket accepted and closed (see 04).
+
+`bin/rails triage:simulate_import MUNICIPALITY_ID=… TRAFFIC_MUNICIPALITY_ID=…`
+(local development and PR previews, `Triage::ImportSimulation`) pre-activates
+a seeded archived municipality with the seeds' volunteer, imports it while
+citizens report and comment issues in an active one for as long as the import
+runs, then checks both: every imported issue is in Triage, still hidden, no
+webhook, notification or email (Mailpit) mentions it, a sample of tickets keep
+their dates and got no trigger article; the new issues were routed by their
+700 trigger and emailed about as usual.
 
 `bin/activate-seeded-municipalities` runs it with `YES=1` for every seeded
 inactive municipality, see "Seeded data" in the README. The seeded issues are

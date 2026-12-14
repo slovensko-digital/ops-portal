@@ -1,8 +1,16 @@
 class SyncIssueToTriageJob < ApplicationJob
-  def perform(issue, client: TriageZammadEnvironment.client, import: false, sync_activities_to_triage_job: SyncIssueActivitiesToTriageJob, sync_activities: true)
-    return if issue.archived?
+  # import: an issue of an archived municipality, taken out of the archive and sent to Triage in import mode, the
+  # municipality stays archived, so the issue stays hidden on the portal until it is activated. owner_id: the Triage
+  # user owning its ticket, the agent of the municipality's 700 trigger (Triage::ArchivedIssuesImport)
+  def perform(issue, client: nil, import: false, owner_id: nil, sync_activities_to_triage_job: SyncIssueActivitiesToTriageJob, sync_activities: true)
+    client ||= import ? TriageZammadEnvironment.import_client : TriageZammadEnvironment.client
+    issue.importing = import
 
-    client.check_import_mode! if import
+    if import
+      take_out_of_archive!(issue)
+    elsif issue.archived?
+      return
+    end
 
     triage_group = find_municipality_group(issue, client) if import
 
@@ -17,7 +25,7 @@ class SyncIssueToTriageJob < ApplicationJob
     else
       begin
         process_type = ISSUE_STATE_TO_PROCESS_TYPE.fetch(issue.state.name)
-        ticket_id = create_new_triage_ticket(issue, triage_group: triage_group, process_type: process_type, client: client, import: import)
+        ticket_id = create_new_triage_ticket(issue, triage_group: triage_group, process_type: process_type, client: client, import: import, owner_id: owner_id)
         raise unless ticket_id
 
         issue.last_synced_at = Time.now
@@ -58,22 +66,24 @@ class SyncIssueToTriageJob < ApplicationJob
       end
     end
 
-    sync_activities_to_triage_job.perform_later(issue, triage_group: triage_group, import: import) if sync_activities
+    sync_activities_to_triage_job.set(priority: priority).perform_later(issue, triage_group: triage_group, import: import) if sync_activities
   end
 
   private
 
-  def create_new_triage_ticket(issue, triage_group:, process_type:, client:, import:)
+  # back to the state it had, kept as archived_state. Saved with the ticket's id, a failure before leaves it archived
+  def take_out_of_archive!(issue)
+    return unless issue.state.key == "archived" && issue.archived_state
+
+    issue.state = issue.archived_state
+  end
+
+  def create_new_triage_ticket(issue, triage_group:, process_type:, client:, import:, owner_id:)
     find_or_create_triage_portal_user!(issue.author, client) unless issue.author&.external_id
 
     issue_number = generate_issue_number(issue, process_type: process_type)
 
     return client.create_ticket_from_issue!(issue, issue_number: issue_number) unless import
-
-    if issue.owner
-      find_or_create_triage_portal_user!(issue.owner, client, customer: false) unless issue.owner.external_id
-      client.add_user_to_group(issue.owner.external_id, triage_group)
-    end
 
     client.create_ticket_from_issue!(
       issue,
@@ -81,20 +91,14 @@ class SyncIssueToTriageJob < ApplicationJob
       process_type: process_type,
       state: ISSUE_OPS_STATE_TO_TRIAGE_STATE.fetch(issue.state.name),
       group: triage_group,
-      owner_id: issue.owner&.external_id
+      owner_id: owner_id
     )
   end
 
-  def find_or_create_triage_portal_user!(user, client, customer: true)
+  def find_or_create_triage_portal_user!(user, client)
     return user if user.external_id
 
-    user.external_id = if customer
-     client.create_customer!(user)
-    else
-     client.create_agent!(user)
-    end
-    user.save!
-
+    user.update!(external_id: client.create_customer!(user))
     user
   end
 
@@ -111,12 +115,15 @@ class SyncIssueToTriageJob < ApplicationJob
     "#{number_prefix}-#{issue.id.to_s.rjust(4, '0')}"
   end
 
+  # the group of the issue's city part when it has one (Bratislava::Staré Mesto), otherwise the municipality's, which
+  # its 700 trigger routes all its city parts to (Žilina)
   def find_municipality_group(issue, client)
-    if issue.municipality_district
-      client.get_groups.select { |group| issue.municipality.name.in?(group.name) && issue.municipality_district.name&.in?(group.name) }[0].name
-    else
-      client.get_groups.select { |group| issue.municipality.name.in?(group.name) }[0].name
-    end
+    names = client.get_groups.map(&:name)
+    municipality = issue.municipality.name
+    district = issue.municipality_district&.name
+    name = (names.find { |n| municipality.in?(n) && district.in?(n) } if district) ||
+      names.find { |n| n == municipality } || names.find { |n| municipality.in?(n) }
+    name or raise "Triage has no group of #{municipality}"
   end
 
   ISSUE_STATE_TO_PROCESS_TYPE = {
