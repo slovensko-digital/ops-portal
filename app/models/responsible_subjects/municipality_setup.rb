@@ -51,7 +51,8 @@ module ResponsibleSubjects::MunicipalitySetup
       municipality_heading,
       city_parts_heading,
       responsible_subject_heading(responsible_subject_attributes),
-      issues_heading
+      issues_heading,
+      subscriptions_heading
     ]
   end
 
@@ -153,6 +154,22 @@ module ResponsibleSubjects::MunicipalitySetup
       issues_entry(issues_not_in_triage.where.not(state: Issues::State.find_by(key: "archived")), "in another state than Archivovaný",
         :fix, "check them, they are public and open to comments and changes once the municipality is active", links: true)
     ], plural: "issues not in Triage")
+  end
+
+  # the subscriptions of its issues out of the archive, inactive while the municipality was archived: the activation
+  # activates them, their subscribers are notified about the issues again
+  def subscriptions_heading
+    return unless municipality
+
+    count = subscriptions_to_activate.count
+    return if count.zero?
+
+    checklist_heading("subscriptions", checklist_entry(:ok, "#{count} inactive, of issues in another state than Archivovaný",
+      action: "activate them, their subscribers are notified again", changes: [ Change.new("active", false, true) ]))
+  end
+
+  def subscriptions_to_activate
+    IssueSubscription.where(active: false, issue: Issue.where(municipality: municipality).where.not(state: Issues::State.archived))
   end
 
   # "6 created since 2020: Vyriešený 2, Čakajúci 1, …" by their original state, nil when there are none. links: one
@@ -326,10 +343,12 @@ module ResponsibleSubjects::MunicipalitySetup
     responsible_subject
   end
 
-  # an archived municipality is not archived any more, nor are its city parts
+  # an archived municipality is not archived any more, nor are its city parts, the subscriptions of its issues are active
   def activate_portal_records!(responsible_subject)
     municipality.update!(active: true, archived: false)
     municipality.municipality_districts.update_all(active: true, archived: false, updated_at: Time.current)
     responsible_subject.update!(active: true)
+    subscriptions = subscriptions_to_activate.update_all(active: true, updated_at: Time.current)
+    @log.call("Portal: #{subscriptions} subscriptions activated") if subscriptions.positive?
   end
 end

@@ -277,9 +277,12 @@ Triage runs as usual.
 
 **Activation** reuses the RS, its Triage user, the group and the trigger, sets
 the group's email address, creates the organization and users (BASIC) or
-connects the Backoffice (PRO) and activates the municipality. Pass it the same
-agent: another one gets the trigger, so new tickets, while the imported ones
-keep the pre-activation's.
+connects the Backoffice (PRO) and activates the municipality. It also
+activates the subscriptions of its issues in another state than Archivovaný:
+they come from the old portal inactive (`IssueSubscription#active`, the
+notifications send only to active ones), so their subscribers hear nothing
+until the issues are public. Pass it the same agent: another one gets the
+trigger, so new tickets, while the imported ones keep the pre-activation's.
 
 ```mermaid
 flowchart TD

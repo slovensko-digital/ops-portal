@@ -321,6 +321,24 @@ class ResponsibleSubjects::BasicActivationTest < ActiveSupport::TestCase
     assert_not municipality.archived?
   end
 
+  test "call activates the subscriptions of the issues out of the archive, those of archived issues stay inactive" do
+    municipality, = create_inactive_municipality
+    imported = issues(:without_triage_external_id)
+    imported.update_columns(municipality_id: municipality.id, state_id: issues_states(:resolved).id)
+    archived = issues(:legacy1)
+    archived.update_columns(municipality_id: municipality.id, state_id: issues_states(:archived).id)
+    of_imported = IssueSubscription.find_or_initialize_by(issue: imported, subscriber: users(:one)).tap { _1.update!(active: false) }
+    of_archived = IssueSubscription.find_or_initialize_by(issue: archived, subscriber: users(:one)).tap { _1.update!(active: false) }
+    stub_creation
+
+    activation = build_activation(issues_imported: true)
+    assert_entry activation, "subscriptions", "1 inactive", :ok, "activate them", changes: [ "active false → true" ]
+    activation.call
+
+    assert_predicate of_imported.reload, :active?
+    assert_not_predicate of_archived.reload, :active?
+  end
+
   test "call creates the responsible subject of an existing municipality that has none" do
     municipality, existing = create_inactive_municipality
     existing.destroy!

@@ -220,7 +220,8 @@ namespace :responsible_subjects do
               (meno.priezvisko@... is Meno Priezvisko, otherwise the first name is the part before @ and the
               last name is NAME)
       Portal  a responsible subject user for every one of USERS, then activates the municipality and its city
-              parts (no longer archived) and the responsible subject
+              parts (no longer archived), the responsible subject and the inactive subscriptions of its issues in
+              another state than Archivovaný, their subscribers are notified again
 
     Triage changes cannot be rolled back. When a step fails, the steps printed before it are done and have to be
     finished or removed by hand.
@@ -290,8 +291,8 @@ namespace :responsible_subjects do
       Triage  the responsible subject's user, group NAME for the agent and the 700 trigger, as
               responsible_subjects:activate_basic. No organization and no users, the municipality works its tickets
               in the Backoffice
-      Portal  the Client and Connector::Tenant of the Backoffice, then activates the municipality and the responsible
-              subject with pro true
+      Portal  the Client and Connector::Tenant of the Backoffice, then activates the municipality, the responsible
+              subject with pro true and the subscriptions, as responsible_subjects:activate_basic
 
     Prints the environment of the Backoffice deployment at the end.
 
