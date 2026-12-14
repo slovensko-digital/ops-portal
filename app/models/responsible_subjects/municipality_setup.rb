@@ -234,9 +234,6 @@ module ResponsibleSubjects::MunicipalitySetup
       name_error = responsible_subject_name_error(responsible_subject)
       errors << name_error if name_error
       errors << "Responsible subject #{responsible_subject.subject_name} is already active" if responsible_subject.active?
-      if responsible_subject.external_id.present?
-        errors << "Responsible subject #{responsible_subject.subject_name} already has Triage user #{responsible_subject.external_id}"
-      end
     end
 
     errors
