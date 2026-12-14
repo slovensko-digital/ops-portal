@@ -41,13 +41,14 @@ class Triage::ArchivedIssuesImport
     Issue.where(municipality: municipality).to_import_into_triage
   end
 
-  # limit: only that many, e.g. to try the import on production first, the newest of each original state in turn so a
-  # few cover them all. Another run imports the rest
+  # oldest first, so their tickets get Triage ids roughly in the order the issues were reported. limit: only that many,
+  # e.g. to try the import on production first, the oldest of each original state in turn so a few cover them all.
+  # Another run imports the rest
   def issues_to_import(limit: nil)
-    return issues.to_a if limit.nil?
+    return issues.order(:created_at, :id).to_a if limit.nil?
 
-    ranked = issues.select("issues.*, ROW_NUMBER() OVER (PARTITION BY #{Issue::ORIGINAL_STATE_ID_SQL} ORDER BY issues.created_at DESC) AS state_rank")
-    Issue.from(ranked, :issues).order(Arel.sql("state_rank, #{Issue::ORIGINAL_STATE_ID_SQL}")).limit(limit).to_a
+    ranked = issues.select("issues.*, ROW_NUMBER() OVER (PARTITION BY #{Issue::ORIGINAL_STATE_ID_SQL} ORDER BY issues.created_at, issues.id) AS state_rank")
+    Issue.from(ranked, :issues).order(Arel.sql("state_rank, #{Issue::ORIGINAL_STATE_ID_SQL}")).limit(limit).sort_by { [ _1.created_at, _1.id ] }
   end
 
   def group

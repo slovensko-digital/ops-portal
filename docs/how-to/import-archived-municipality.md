@@ -67,10 +67,11 @@ Try it on a few issues first:
 bin/kamal rake -d production triage:import_archived_issues MUNICIPALITY_ID=1234 LIMIT=20
 ```
 
-It imports 20 of them, the newest of each original state in turn, and prints their ids. When their jobs are done,
+It imports 20 of them, the oldest of each original state in turn, and prints their ids. When their jobs are done,
 check them in Triage: in the group, owned by the volunteer, with their dates, the responsible subject's replies,
 accepted verification tickets of the updates, the photos, and that nobody got an email. They stay hidden on the
-portal. Then run it without `LIMIT` for the rest: it imports only the issues that are still not in Triage.
+portal. Then run it without `LIMIT` for the rest: it imports only the issues that are still not in Triage, oldest
+first, so their tickets get Triage ids roughly in the order the issues were reported.
 
 It only enqueues the jobs and ends. They run in the background after the portal's own jobs, so new issues of other
 municipalities still reach Triage first. Žilina's 8,000 issues took about an hour on a test environment.

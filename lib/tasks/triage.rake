@@ -13,9 +13,9 @@ namespace :triage do
   desc <<~DESC
     Imports the issues of an archived municipality into Triage, Triage keeps running as usual (Triage::ArchivedIssuesImport):
       TRIAGE_ZAMMAD_ADMIN_API_TOKEN=... bin/rails triage:import_archived_issues MUNICIPALITY_ID=7 [LIMIT=20] [DRY_RUN=1]
-    After responsible_subjects:pre_activate, the agent of its 700 trigger owns the tickets. LIMIT imports only that many,
-    the newest of each original state in turn, to try it first; a run without it imports the rest. Then activate it
-    with IMPORTED=1.
+    After responsible_subjects:pre_activate, the agent of its 700 trigger owns the tickets. Oldest first. LIMIT imports
+    only that many, the oldest of each original state in turn, to try it first; a run without it imports the rest. Then
+    activate it with IMPORTED=1.
   DESC
   task import_archived_issues: :environment do
     import = Triage::ArchivedIssuesImport.new(municipality: municipality.("MUNICIPALITY_ID"), client: admin_client.())

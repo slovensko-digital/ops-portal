@@ -262,9 +262,11 @@ activation's checklist, without the issues to import.
 active, or without that pre-activation: no group, a group with an email
 address, no active 700 trigger or more than one, a trigger without an owner.
 The trigger's agent owns every imported ticket, as it owns the municipality's
-new ones: one owner of a municipality's tickets. `LIMIT` imports only that
-many, the newest of each original state in turn, to try it on production
-first; another run imports the rest. The old portal's agent of an
+new ones: one owner of a municipality's tickets. It imports the oldest issues
+first, so their tickets get Triage ids roughly in the order the issues were
+reported (the jobs run in parallel). `LIMIT` imports only that many, the oldest
+of each original state in turn, to try it on production first; another run
+imports the rest. The old portal's agent of an
 issue (`issues.owner_id`) is not used; agents of the old portal still become
 Triage agents with access to the group as authors of the comments they wrote.
 
