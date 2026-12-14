@@ -64,7 +64,7 @@
           <th>Názov</th>
           <th>Stav</th>
           <th>Vlastný zodpovedný subjekt</th>
-          <th>Podnety</th>
+          <th class="number">Podnety</th>
         </tr>
       </thead>
       <tbody>
@@ -74,7 +74,7 @@
             <td><%= link_to municipality_district.name, admin_municipality_municipality_district_path(@municipality, municipality_district) %></td>
             <td><%= admin_municipality_state(municipality_district) %></td>
             <td><%= render "admin/responsible_subjects/links", responsible_subjects: municipality_district.responsible_subjects %></td>
-            <td><%= municipality_district.issues_count %></td>
+            <td class="number"><%= municipality_district.issues_count %></td>
           </tr>
         <% end %>
       </tbody>
