@@ -16,4 +16,10 @@ class Issues::UpdateTest < ActiveSupport::TestCase
     update.verification_status = :approved
     assert_predicate update, :confirmed?
   end
+
+  test "imported_confirmed? counts only an update confirmed in the old portal" do
+    assert_predicate Issues::Update.new(legacy_id: 123, published: true), :imported_confirmed?
+    assert_not_predicate Issues::Update.new(legacy_id: 123, published: false), :imported_confirmed?
+    assert_not_predicate Issues::Update.new(published: true, verification_status: :approved, confirmed: true), :imported_confirmed?
+  end
 end

@@ -199,7 +199,7 @@ class ZammadApiClient
 
     ops_state = "waiting"
     state = "new"
-    if issue_update.resolves_issue? && issue_update.author == issue.author
+    if issue_update.imported_confirmed? || (issue_update.resolves_issue? && issue_update.author == issue.author)
       ops_state = "accepted"
       state = "closed"
     end
