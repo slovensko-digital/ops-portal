@@ -227,6 +227,22 @@ class Issue < ApplicationRecord
     where("ST_DWithin(ST_Point(issues.longitude, issues.latitude, 4326)::geography, ST_Point(?, ?, 4326)::geography, ?)", lon, lat, distance)
   end
 
+  def self.nearby_verification_candidates(lat, lon)
+    latitude = Float(lat, exception: false)
+    longitude = Float(lon, exception: false)
+    return none unless latitude&.finite? && longitude&.finite?
+    return none unless latitude.between?(-90, 90) && longitude.between?(-180, 180)
+
+    searchable.issue
+      .where(state: Issues::State.where(key: %w[unresolved in_progress]))
+      .within_distance_from_point(latitude, longitude, 500)
+  end
+
+  # Only fully classified, non-legacy issues are eligible for the initial MVP.
+  def self.eligible_verification_candidates(lat, lon)
+    nearby_verification_candidates(lat, lon).merge(Issues::VerificationEligibility.scope)
+  end
+
   def self.within_bbox(bbox)
     where("ST_Point(longitude, latitude, 4326) && ST_MakeEnvelope(?, ?, ?, ?, 4326)", *bbox.first(4))
   end

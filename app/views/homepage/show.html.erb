@@ -15,6 +15,23 @@
     </div>
   </div>
 
+  <div class="report-suggestion-block" data-controller="nearby-verification"
+       data-nearby-verification-url-value="<%= issues_path %>">
+    <div class="report-suggestion-con">
+      <div class="title">Chcem pomôcť v mojom okolí</div>
+      <div class="subtitle">Nájdite podnety na overenie do 500 m od vašej polohy.</div>
+      <button type="button" class="button button-report-suggestion-block"
+              data-nearby-verification-target="button"
+              data-action="nearby-verification#locate">Nájsť podnety na overenie</button>
+      <button type="button" class="button" data-action="nearby-verification#chooseLocation">Vybrať polohu na mape</button>
+      <div hidden style="height: 320px" data-nearby-verification-target="map" aria-label="Mapa výberu polohy"></div>
+      <button type="button" class="button" hidden disabled
+              data-nearby-verification-target="confirm"
+              data-action="nearby-verification#confirmLocation">Vyhľadať v zvolenom okolí</button>
+      <p role="status" data-nearby-verification-target="status"></p>
+    </div>
+  </div>
+
   <!-- Ako na to -->
   <%= render "carousel" %>
 

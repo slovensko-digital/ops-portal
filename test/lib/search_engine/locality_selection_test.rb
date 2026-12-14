@@ -21,6 +21,23 @@ class SearchEngine::LocalitySelectionTest < ActiveSupport::TestCase
     assert_equal "Nitra", localities.label("Nitra")
   end
 
+  test "normalizes repeated locality values while preserving selection order" do
+    localities = SearchEngine::LocalitySelection.new([ " Bratislava-Petržalka ", "Nitra", "Bratislava-Petržalka", "", nil ])
+
+    assert_equal [ "Bratislava-Petržalka", "Nitra" ], localities.values
+    assert_equal [ municipalities(:Nitra) ], localities.municipalities
+    assert_equal [ municipality_districts(:Petržalka) ], localities.districts
+  end
+
+  test "an unknown district does not resolve to its municipality" do
+    localities = SearchEngine::LocalitySelection.new([ "Bratislava-Neexistujúca" ])
+
+    assert_empty localities.municipalities
+    assert_empty localities.districts
+    assert_nil localities.single_locality
+    assert_equal "Bratislava-Neexistujúca", localities.label("Bratislava-Neexistujúca")
+  end
+
   test "a single locality is the only municipality or district selected" do
     assert_equal municipalities(:Nitra), SearchEngine::LocalitySelection.new([ "Nitra", " Nitra " ]).single_locality
     assert_equal municipality_districts(:Petržalka), SearchEngine::LocalitySelection.new([ "Bratislava-Petržalka" ]).single_locality

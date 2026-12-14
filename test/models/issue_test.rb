@@ -3,6 +3,60 @@ require "test_helper"
 class IssueTest < ActiveSupport::TestCase
   include ActiveJob::TestHelper
 
+  test "nearby verification candidates are limited to open issues within 500 metres" do
+    issue = issues(:two)
+    issue.update_columns(latitude: 48.15, longitude: 17.11, municipality_id: municipalities(:Piešťany).id)
+    scope = Issue.where(id: issue.id)
+
+    %i[unresolved in_progress].each do |state|
+      issue.update_columns(state_id: issues_states(state).id)
+      assert_equal [ issue.id ], scope.nearby_verification_candidates(48.15, 17.11).ids
+      assert_equal [ issue.id ], scope.nearby_verification_candidates(48.154, 17.11).ids
+      assert_empty scope.nearby_verification_candidates(48.155, 17.11)
+    end
+
+    %i[resolved waiting rejected].each do |state|
+      issue.update_columns(state_id: issues_states(state).id)
+      assert_empty scope.nearby_verification_candidates(48.15, 17.11)
+    end
+
+    issue.update_columns(state_id: issues_states(:in_progress).id, issue_type: :praise)
+    assert_empty scope.nearby_verification_candidates(48.15, 17.11)
+  end
+
+  test "eligible verification candidates exclude recent activity and unsafe classifications" do
+    issue = issues(:two)
+    category = Issues::Category.create!(name: "Mobiliár")
+    subcategory = category.subcategories.create!(name: "kôš")
+    subtype = subcategory.subtypes.create!(name: "poškodený")
+    issue.update_columns(latitude: 48.15, longitude: 17.11, municipality_id: municipalities(:Piešťany).id,
+      category_id: category.id, subcategory_id: subcategory.id, subtype_id: subtype.id,
+      created_at: 12.weeks.ago, resolution_started_at: 12.weeks.ago)
+    activity = issues_comment_activities(:issue_two_activity_comment1)
+    activity.update_columns(created_at: 9.weeks.ago)
+    scope = Issue.where(id: issue.id)
+
+    assert_equal [ issue.id ], scope.eligible_verification_candidates(48.15, 17.11).ids
+    activity.update_columns(created_at: 2.weeks.ago)
+    assert_empty scope.eligible_verification_candidates(48.15, 17.11)
+    activity.update_columns(created_at: 9.weeks.ago)
+
+    unsafe = category.subcategories.create!(name: "rozvodná skriňa")
+    unsafe_type = unsafe.subtypes.create!(name: "nebezpečný kábel")
+    issue.update_columns(subcategory_id: unsafe.id, subtype_id: unsafe_type.id)
+    assert_empty scope.eligible_verification_candidates(48.15, 17.11)
+    issue.update_columns(subtype_id: nil)
+    assert_empty scope.eligible_verification_candidates(48.15, 17.11)
+  end
+
+  test "nearby verification candidates reject invalid coordinates" do
+    assert_empty Issue.nearby_verification_candidates(nil, 17.11)
+    assert_empty Issue.nearby_verification_candidates("invalid", 17.11)
+    assert_empty Issue.nearby_verification_candidates(91, 17.11)
+    assert_empty Issue.nearby_verification_candidates(48.15, 181)
+    assert_empty Issue.nearby_verification_candidates(Float::NAN, 17.11)
+  end
+
   test "is invalid without a municipality" do
     issue = Issue.new(title: "Test issue title", description: "Test issue description that is long enough", category: issues_categories(:one), state: issues_states(:waiting))
     assert_not issue.valid?

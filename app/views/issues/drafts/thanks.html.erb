@@ -15,6 +15,13 @@
     <p>Podnet po schválení zašleme samospráve, ktorá sa ním bude zaoberať.<br>Ďakujeme, že takto pomáhate zlepšovať naše spoločné okolie.</p>
   </div>
 
+  <% if @submitted_issue && @submitted_issue.latitude.present? && @submitted_issue.longitude.present? %>
+    <div class="report-suggestion-description">
+      <p><strong>Chcete pomôcť aj s ďalšími podnetmi v okolí?</strong></p>
+      <%= link_to "Nájsť podnety na overenie do 500 m", issues_path(na_overenie: "#{@submitted_issue.latitude},#{@submitted_issue.longitude}"), class: "button button-transparent" %>
+    </div>
+  <% end %>
+
   <%= link_to "Zobraziť všetky moje podnety", profile_path, class: "button button-transparent" %>
 
 </section>
