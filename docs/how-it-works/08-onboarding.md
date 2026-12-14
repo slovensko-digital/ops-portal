@@ -238,7 +238,8 @@ tickets outside import mode on their next sync, the checklist lists them as
 ### Before the activation of an archived municipality: pre-activation and import
 
 An archived municipality with issues since 2020 goes through three tasks, each
-run and checked on its own:
+run and checked on its own (step by step for the person running them:
+[How to import and activate an archived municipality](../how-to/import-archived-municipality.md)):
 
 ```
 bin/rails responsible_subjects:pre_activate MUNICIPALITY_ID=1234 \
