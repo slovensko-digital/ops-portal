@@ -68,6 +68,11 @@ class Issues::Update < ApplicationRecord
     self.approved? || self.confirmed || self.confirmed_by.present? || (legacy_id.present? && published?)
   end
 
+  # confirmed in the old portal, not by a verification in Triage: its import creates the verification ticket already accepted
+  def imported_confirmed?
+    legacy_id.present? && confirmed?
+  end
+
   def edited?
     last_edited_at.present?
   end

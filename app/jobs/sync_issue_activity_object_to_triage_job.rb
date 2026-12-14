@@ -4,7 +4,7 @@ class SyncIssueActivityObjectToTriageJob < ApplicationJob
       # Triage needs a customer for the verification ticket, an update imported without an author gets none
       if activity_object.external_id.blank? && activity_object.author.present?
         create_portal_issue_verification_process(activity_object, client)
-        auto_resolve_by_author!(activity_object, client) unless activity_object.confirmed?
+        auto_resolve_by_author!(activity_object, client) unless activity_object.imported_confirmed?
       end
 
       return unless activity_object.confirmed? && activity_object.published?
