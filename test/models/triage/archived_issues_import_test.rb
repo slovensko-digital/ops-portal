@@ -33,8 +33,8 @@ class Triage::ArchivedIssuesImportTest < ActiveJob::TestCase
 
     Triage::ArchivedIssuesImport.new(municipality: @municipality, client: client, setup_client: setup_client).run!
 
-    client.verify
-    setup_client.verify
+    assert_mock client
+    assert_mock setup_client
   end
 
   test "refuses an active municipality and a missing group without the admin client" do

@@ -97,7 +97,6 @@ class SyncIssueActivityObjectToTriageJobTest < ActiveJob::TestCase
     # create_ticket_from_issue_update! creates it accepted, the issue's state stays as imported
     triage_zammad_client_mock = Minitest::Mock.new
     triage_zammad_client_mock.expect :create_ticket_from_issue_update!, 99, [ @issue_update ]
-    triage_zammad_client_mock.expect :check_import_mode!, nil
     triage_zammad_client_mock.expect :create_article!, 77, [ @issue.resolution_external_id, @issue_update ], sender: "Customer"
 
     SyncIssueActivityObjectToTriageJob.new.perform(issue: @issue, activity_object: @issue_update, client: triage_zammad_client_mock, import: true)
@@ -111,7 +110,6 @@ class SyncIssueActivityObjectToTriageJobTest < ActiveJob::TestCase
     @issue_update.update!(legacy_id: 123, resolves_issue: false, author: nil)
 
     triage_zammad_client_mock = Minitest::Mock.new
-    triage_zammad_client_mock.expect :check_import_mode!, nil
     triage_zammad_client_mock.expect :create_article!, 77, [ @issue.resolution_external_id, @issue_update ], sender: "Customer"
 
     SyncIssueActivityObjectToTriageJob.new.perform(issue: @issue, activity_object: @issue_update, client: triage_zammad_client_mock, import: true)

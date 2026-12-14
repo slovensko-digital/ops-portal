@@ -31,7 +31,6 @@ class SyncIssueToTriageJobTest < ActiveJob::TestCase
     issue.update_columns(state_id: issues_states(:resolved).id, created_at: 3.years.ago.round, resolution_started_at: nil)
 
     triage_zammad_client_mock = Minitest::Mock.new
-    triage_zammad_client_mock.expect :check_import_mode!, nil
     triage_zammad_client_mock.expect :get_groups, [ OpenStruct.new(name: "Dobrovoľníci::Trenčín") ]
     triage_zammad_client_mock.expect :create_ticket_from_issue!, 99, [ issue ],
       issue_number: "R-#{issue.id}", process_type: "portal_issue_resolution", state: "closed", group: "Dobrovoľníci::Trenčín", owner_id: nil
