@@ -20,6 +20,8 @@
 #  updated_at                   :datetime         not null
 #
 class ResponsibleSubject < ApplicationRecord
+  include WithIssuesCount
+
   has_many :categories, class_name: "ResponsibleSubjects::Category"
   has_many :issues
   has_many :clients

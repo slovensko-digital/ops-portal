@@ -20,7 +20,7 @@
         <dt>Archivovaná</dt><dd><%= admin_yes_no(@municipality_district.archived?) %></dd>
         <dt>Poloha</dt><dd><%= admin_municipality_location(@municipality_district) %></dd>
         <dt>Aliasy</dt><dd><%= admin_list(@municipality_district.aliases) %></dd>
-        <dt>Podnety</dt><dd><%= @municipality_district.issues.count %></dd>
+        <dt>Podnety</dt><dd><%= @issue_state_counts.total %></dd>
         <dt>Hranica</dt>
         <dd><%= render "admin/municipalities/boundary", boundary: @boundary, boundary_at_location: @boundary_at_location %></dd>
         <dt>Legacy ID</dt><dd><%= @municipality_district.legacy_id || "–" %></dd>
@@ -41,9 +41,11 @@
     </section>
   </div>
 
+  <%= render "admin/issue_state_counts", state_counts: @issue_state_counts %>
+
   <h2>Zodpovedné subjekty</h2>
-  <% if @municipality_district.responsible_subjects.any? %>
-    <%= render "admin/responsible_subjects/table", responsible_subjects: @municipality_district.responsible_subjects.sort_by { it.subject_name.to_s } %>
+  <% if @responsible_subjects.any? %>
+    <%= render "admin/responsible_subjects/table", responsible_subjects: @responsible_subjects %>
   <% else %>
     <p class="muted">Nemá vlastný zodpovedný subjekt, patrí pod zodpovedné subjekty obce <%= link_to @municipality.name, admin_municipality_path(@municipality) %>.</p>
   <% end %>

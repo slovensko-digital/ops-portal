@@ -114,6 +114,22 @@ class Issue < ApplicationRecord
   end
   scope :searchable, -> { publicly_visible.not_archived }
 
+  # its state, or for an archived one (the legacy issues of an archived municipality) the state it had, archived_state
+  ORIGINAL_STATE_ID_SQL = <<~SQL.squish
+    CASE
+      WHEN issues.state_id = (SELECT id FROM issues_states WHERE key = 'archived')
+      THEN COALESCE(issues.archived_state_id, issues.state_id)
+      ELSE issues.state_id
+    END
+  SQL
+
+  # neither a triage nor a resolution ticket
+  scope :not_in_triage, -> { where(triage_external_id: nil, resolution_external_id: nil) }
+  # those the activation of an archived municipality has to import into Triage first, see ResponsibleSubjects::MunicipalitySetup
+  scope :to_import_into_triage, -> do
+    not_in_triage.where(created_at: ResponsibleSubjects::MunicipalitySetup::TRIAGE_IMPORT_FROM.in_time_zone..)
+  end
+
   scope :resolution_process, -> { where.not(resolution_external_id: nil) }
   # whatever a responsible subject could have dealt with, public or not: the resolution process,
   # archived legacy issues that passed triage in the old system and accepted praises, private ones too

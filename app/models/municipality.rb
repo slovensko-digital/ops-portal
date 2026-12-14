@@ -25,6 +25,8 @@
 #  updated_at                 :datetime         not null
 #
 class Municipality < ApplicationRecord
+  include WithIssuesCount
+
   belongs_to :district, optional: true
   has_many :municipality_districts
   has_many :streets

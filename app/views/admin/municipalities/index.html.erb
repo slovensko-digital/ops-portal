@@ -38,6 +38,7 @@
           <th>Kraj</th>
           <th>Stav</th>
           <th>Mestské časti</th>
+          <th>Podnety</th>
         </tr>
       </thead>
       <tbody>
@@ -48,6 +49,7 @@
             <td><%= municipality.district&.name || "–" %></td>
             <td><%= admin_municipality_state(municipality) %></td>
             <td><%= admin_yes_no(municipality.has_municipality_districts?) %></td>
+            <td><%= municipality.issues_count %></td>
           </tr>
         <% end %>
       </tbody>

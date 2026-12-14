@@ -47,6 +47,33 @@ class Admin::MunicipalitiesTest < ApplicationSystemTestCase
     assert_selector "h1", text: "Mesto Malacky"
   end
 
+  test "admin sees an archived municipality's issues by the state they had and how many to import into Triage" do
+    vinodol = municipalities(:Vinodol)
+    vinodol.update!(active: false, archived: true)
+    archived = { municipality_id: vinodol.id, state_id: issues_states(:archived).id, triage_external_id: nil, resolution_external_id: nil }
+    issues(:one).update_columns(archived_state_id: issues_states(:resolved).id, created_at: Time.zone.local(2021, 3, 1), **archived)
+    # created before 2020, not imported
+    issues(:two).update_columns(archived_state_id: issues_states(:resolved).id, created_at: Time.zone.local(2019, 6, 1), **archived)
+    issues(:legacy1).update_columns(archived_state_id: issues_states(:waiting).id, created_at: Time.zone.local(2024, 1, 1), **archived)
+    login_as(@admin)
+
+    visit admin_municipalities_path
+    select "Archivovaná", from: "Stav"
+
+    assert_selector "tbody tr", text: "Vinodol Nitriansky kraj Archivovaná nie 3"
+
+    click_link "Vinodol"
+
+    assert_selector "dl", text: /Podnety\s+3/
+    assert_text "Pred aktiváciou obce treba do Triage importovať tie, ktoré vznikli od 1. 1. 2020 a v Triage ešte nie sú."
+    within("table.admin-counts") do
+      assert_selector "thead tr", text: "Pôvodný stav Podnety Na import do Triage"
+      assert_selector "tbody tr", text: "Vyriešený 2 1"
+      assert_selector "tbody tr", text: "Čakajúci 1 1"
+      assert_selector "tfoot tr", text: "Spolu 3 2"
+    end
+  end
+
   test "admin filters municipalities by kraj and state" do
     municipalities(:Vinodol).update!(active: false, archived: true)
     login_as(@admin)
