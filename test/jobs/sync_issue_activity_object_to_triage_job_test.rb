@@ -87,21 +87,23 @@ class SyncIssueActivityObjectToTriageJobTest < ActiveJob::TestCase
     assert_mock triage_zammad_client_mock
   end
 
-  test "import adds an update published in the old portal to the resolution ticket, without a verification ticket" do
-    @issue_update.update!(legacy_id: 123, resolves_issue: false)
+  test "import creates the verification ticket of an update published in the old portal, then adds it to the resolution ticket" do
+    @issue_update.update!(legacy_id: 123)
 
+    # create_ticket_from_issue_update! creates it accepted, the issue's state stays as imported
     triage_zammad_client_mock = Minitest::Mock.new
+    triage_zammad_client_mock.expect :create_ticket_from_issue_update!, 99, [ @issue_update ]
     triage_zammad_client_mock.expect :check_import_mode!, nil
     triage_zammad_client_mock.expect :create_article!, 77, [ @issue.resolution_external_id, @issue_update ], sender: "Customer"
 
     SyncIssueActivityObjectToTriageJob.new.perform(issue: @issue, activity_object: @issue_update, client: triage_zammad_client_mock, import: true)
 
     assert_mock triage_zammad_client_mock
-    assert_nil @issue_update.reload.external_id
+    assert_equal "99", @issue_update.reload.external_id
     assert_equal 77, @issue_update.triage_external_id
   end
 
-  test "import adds an update published in the old portal without an author to the resolution ticket" do
+  test "import adds an update published in the old portal without an author to the resolution ticket, without a verification ticket" do
     @issue_update.update!(legacy_id: 123, resolves_issue: false, author: nil)
 
     triage_zammad_client_mock = Minitest::Mock.new
