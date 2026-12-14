@@ -1,7 +1,7 @@
 class SyncIssueActivityObjectToTriageJob < ApplicationJob
   def perform(issue:, activity_object:, triage_group: nil, client: TriageZammadEnvironment.client, import: false)
     if activity_object.is_a?(Issues::Update)
-      unless activity_object.external_id.present?
+      unless activity_object.external_id.present? || activity_object.confirmed?
         create_portal_issue_verification_process(activity_object, client)
         auto_resolve_by_author!(activity_object, client)
       end
