@@ -116,33 +116,36 @@ class SyncIssueToTriageJobTest < ActiveJob::TestCase
     assert_equal 99, issue.reload.triage_external_id
   end
 
-  test "creates issue with its owner in triage zammad and sets external IDs if not yet created if import mode" do
+  test "import gives the ticket the owner of the municipality's 700 trigger, not the issue's agent of the old portal" do
     issue = issues(:without_triage_external_id)
     issue.update!(owner: legacy_agents(:two))
 
     triage_zammad_client_mock = Minitest::Mock.new
-    triage_zammad_client_mock.expect :get_groups, [
-      OpenStruct.new(name: "Dobrovoľníci::Nitra"),
-      OpenStruct.new(name: "Dobrovoľníci::Trenčín"),
-      OpenStruct.new(name: "Dobrovoľníci::Prešov")
-    ]
-    triage_zammad_client_mock.expect :create_agent!, 9, [ issue.owner ]
-    triage_zammad_client_mock.expect :add_user_to_group, nil, [ 9, "Dobrovoľníci::Trenčín" ]
+    triage_zammad_client_mock.expect :get_groups, [ OpenStruct.new(name: "Dobrovoľníci::Trenčín") ]
     triage_zammad_client_mock.expect :create_ticket_from_issue!, 99, [ issue ],
-      **{
-        issue_number: "T-#{issue.id}",
-        process_type: "portal_issue_triage",
-        state: "new",
-        group: "Dobrovoľníci::Trenčín",
-        owner_id: 9
-      }
+      issue_number: "T-#{issue.id}", process_type: "portal_issue_triage", state: "new", group: "Dobrovoľníci::Trenčín", owner_id: 6
 
-    ZammadApiClient.stub :new, triage_zammad_client_mock do
-      SyncIssueToTriageJob.perform_now(issue, client: triage_zammad_client_mock, import: true)
+    SyncIssueToTriageJob.perform_now(issue, client: triage_zammad_client_mock, import: true, owner_id: 6, sync_activities: false)
+
+    assert_mock triage_zammad_client_mock
+    assert_nil issue.owner.reload.external_id
+    assert_equal 99, issue.reload.triage_external_id
+  end
+
+  test "import leaves the issue archived when its ticket fails, its retry imports it" do
+    issue = issues(:without_triage_external_id)
+    issue.update!(municipality: municipalities(:Rajec), state: issues_states(:archived), archived_state: issues_states(:resolved))
+    failing = Object.new
+    def failing.get_groups = [ OpenStruct.new(name: "Rajec") ]
+    def failing.create_ticket_from_issue!(*) = raise(Faraday::ConnectionFailed, "Triage is down")
+
+    assert_raises(Faraday::ConnectionFailed) do
+      SyncIssueToTriageJob.new.perform(issue, client: failing, import: true, sync_activities: false)
     end
 
-    assert_equal 9, issue.owner.reload.external_id
-    assert_equal 99, issue.reload.triage_external_id
+    assert_equal "archived", issue.reload.state.key
+    assert_nil issue.resolution_external_id
+    assert_includes Triage::ArchivedIssuesImport.new(municipality: issue.municipality, client: nil).issues, issue
   end
 
   test "updates existing issue in resolution process attributes" do

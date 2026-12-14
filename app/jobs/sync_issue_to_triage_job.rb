@@ -1,7 +1,8 @@
 class SyncIssueToTriageJob < ApplicationJob
   # import: an issue of an archived municipality, taken out of the archive and sent to Triage in import mode, the
-  # municipality stays archived, so the issue stays hidden on the portal until it is activated
-  def perform(issue, client: nil, import: false, sync_activities_to_triage_job: SyncIssueActivitiesToTriageJob, sync_activities: true)
+  # municipality stays archived, so the issue stays hidden on the portal until it is activated. owner_id: the Triage
+  # user owning its ticket, the agent of the municipality's 700 trigger (Triage::ArchivedIssuesImport)
+  def perform(issue, client: nil, import: false, owner_id: nil, sync_activities_to_triage_job: SyncIssueActivitiesToTriageJob, sync_activities: true)
     client ||= import ? TriageZammadEnvironment.import_client : TriageZammadEnvironment.client
     issue.importing = import
 
@@ -24,7 +25,7 @@ class SyncIssueToTriageJob < ApplicationJob
     else
       begin
         process_type = ISSUE_STATE_TO_PROCESS_TYPE.fetch(issue.state.name)
-        ticket_id = create_new_triage_ticket(issue, triage_group: triage_group, process_type: process_type, client: client, import: import)
+        ticket_id = create_new_triage_ticket(issue, triage_group: triage_group, process_type: process_type, client: client, import: import, owner_id: owner_id)
         raise unless ticket_id
 
         issue.last_synced_at = Time.now
@@ -70,24 +71,19 @@ class SyncIssueToTriageJob < ApplicationJob
 
   private
 
-  # back to the state it had, kept as archived_state
+  # back to the state it had, kept as archived_state. Saved with the ticket's id, a failure before leaves it archived
   def take_out_of_archive!(issue)
     return unless issue.state.key == "archived" && issue.archived_state
 
-    issue.update!(state: issue.archived_state)
+    issue.state = issue.archived_state
   end
 
-  def create_new_triage_ticket(issue, triage_group:, process_type:, client:, import:)
+  def create_new_triage_ticket(issue, triage_group:, process_type:, client:, import:, owner_id:)
     find_or_create_triage_portal_user!(issue.author, client) unless issue.author&.external_id
 
     issue_number = generate_issue_number(issue, process_type: process_type)
 
     return client.create_ticket_from_issue!(issue, issue_number: issue_number) unless import
-
-    if issue.owner
-      find_or_create_triage_portal_user!(issue.owner, client, customer: false) unless issue.owner.external_id
-      client.add_user_to_group(issue.owner.external_id, triage_group)
-    end
 
     client.create_ticket_from_issue!(
       issue,
@@ -95,20 +91,14 @@ class SyncIssueToTriageJob < ApplicationJob
       process_type: process_type,
       state: ISSUE_OPS_STATE_TO_TRIAGE_STATE.fetch(issue.state.name),
       group: triage_group,
-      owner_id: issue.owner&.external_id
+      owner_id: owner_id
     )
   end
 
-  def find_or_create_triage_portal_user!(user, client, customer: true)
+  def find_or_create_triage_portal_user!(user, client)
     return user if user.external_id
 
-    user.external_id = if customer
-     client.create_customer!(user)
-    else
-     client.create_agent!(user)
-    end
-    user.save!
-
+    user.update!(external_id: client.create_customer!(user))
     user
   end
 

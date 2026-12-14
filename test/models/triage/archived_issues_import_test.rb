@@ -1,6 +1,12 @@
 require "test_helper"
 
 class Triage::ArchivedIssuesImportTest < ActiveJob::TestCase
+  # Triage as responsible_subjects:pre_activate leaves it: the group without an email address, one active 700 trigger
+  FakeTriage = Struct.new(:groups, :triggers) do
+    def find_group_by_name(name) = groups.find { _1.name == name }
+    def get_triggers = triggers
+  end
+
   setup do
     @municipality = municipalities(:Rajec)
     @municipality.update!(active: false)
@@ -9,45 +15,53 @@ class Triage::ArchivedIssuesImportTest < ActiveJob::TestCase
       created_at: Time.zone.local(2021, 5, 1))
     @too_old = issues(:legacy1)
     @too_old.update_columns(municipality_id: @municipality.id, created_at: Time.zone.local(2019, 5, 1), triage_external_id: nil, resolution_external_id: nil)
+    @group = OpenStruct.new(id: 8, name: "Rajec", email_address_id: nil)
+    @trigger = trigger(70, owner_id: 6)
   end
 
-  test "enqueues the import of the issues created since 2020 that are not in Triage" do
-    client = Minitest::Mock.new
-    client.expect :find_group_by_name, OpenStruct.new(id: 8, name: "Rajec"), [ "Rajec" ]
+  test "enqueues the import of the issues created since 2020 that are not in Triage, owned by the agent of the 700 trigger" do
+    import = build_import
 
-    import = Triage::ArchivedIssuesImport.new(municipality: @municipality, client: client)
-
-    assert_enqueued_with(job: SyncIssueToTriageJob, args: [ @to_import, { import: true } ], priority: 100) { import.run! }
+    assert_enqueued_with(job: SyncIssueToTriageJob, args: [ @to_import, { import: true, owner_id: 6 } ], priority: 100) { import.run! }
     assert_enqueued_jobs 1, only: SyncIssueToTriageJob
   end
 
-  test "creates the municipality's group with the admin client when Triage has none" do
-    client = Minitest::Mock.new
-    client.expect :find_group_by_name, nil, [ "Rajec" ]
-    client.expect :find_group_by_name, OpenStruct.new(id: 8, name: "Rajec"), [ "Rajec" ]
-    setup_client = Minitest::Mock.new
-    setup_client.expect :nil?, false
-    setup_client.expect :find_email_address, { "id" => 3 }, [ ResponsibleSubjects::TriageSetup::GROUP_EMAIL_ADDRESS ]
-    setup_client.expect :create_group!, 8, [ "Rajec" ], email_address_id: 3
-    setup_client.expect :add_group_to_role!, nil, [ "Portal Tech Account", 8 ]
+  test "refuses an active municipality and one that was not pre-activated" do
+    @municipality.update!(active: true)
 
-    Triage::ArchivedIssuesImport.new(municipality: @municipality, client: client, setup_client: setup_client).run!
+    errors = build_import(groups: []).errors
 
-    assert_mock client
-    assert_mock setup_client
+    assert_includes errors, "Rajec (#{@municipality.id}) is active, its issues go to Triage as usual"
+    assert_includes errors, "Triage has no group Rajec, run responsible_subjects:pre_activate MUNICIPALITY_ID=#{@municipality.id} first"
+    assert_raises(Triage::ArchivedIssuesImport::Invalid) { build_import(groups: []).run! }
+    assert_no_enqueued_jobs only: SyncIssueToTriageJob
   end
 
-  test "refuses an active municipality and a missing group without the admin client" do
-    @municipality.update!(active: true)
-    client = Minitest::Mock.new
-    client.expect :find_group_by_name, nil, [ "Rajec" ]
+  test "refuses a group that sends emails" do
+    @group.email_address_id = 3
 
-    error = assert_raises(Triage::ArchivedIssuesImport::Invalid) do
-      Triage::ArchivedIssuesImport.new(municipality: @municipality, client: client).run!
-    end
+    assert_match "Triage group Rajec sends emails from email address id 3, run responsible_subjects:pre_activate", build_import.errors.join
+  end
 
-    assert_match "is active", error.message
-    assert_match "TRIAGE_ZAMMAD_ADMIN_API_TOKEN", error.message
-    assert_no_enqueued_jobs only: SyncIssueToTriageJob
+  test "refuses a municipality without one active 700 trigger, its tickets have one owner" do
+    assert_match "no active 700 trigger for Rajec", build_import(triggers: [ trigger(70, owner_id: 6, active: false) ]).errors.join
+    assert_match "2 active 700 triggers for Rajec", build_import(triggers: [ @trigger, trigger(71, owner_id: 7) ]).errors.join
+    assert_match "sets no owner", build_import(triggers: [ trigger(70, owner_id: nil) ]).errors.join
+  end
+
+  private
+
+  def build_import(groups: [ @group ], triggers: [ @trigger ])
+    Triage::ArchivedIssuesImport.new(municipality: @municipality, client: FakeTriage.new(groups, triggers))
+  end
+
+  def trigger(id, owner_id:, active: true)
+    {
+      "id" => id, "name" => "700 - Priradenie podnetu skupine Rajec Agent #{id}", "active" => active,
+      "condition" => { "operator" => "OR", "conditions" => [
+        { "operator" => "AND", "conditions" => [ { "name" => "ticket.address_municipality", "operator" => "is", "value" => [ "Rajec" ] } ] }
+      ] },
+      "perform" => { "ticket.owner_id" => ({ "pre_condition" => "specific", "value" => owner_id } if owner_id) }.compact
+    }
   end
 end

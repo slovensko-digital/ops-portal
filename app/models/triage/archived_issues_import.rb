@@ -2,11 +2,17 @@
 # each request of the import is in import mode on its own (ZammadApiClient import:, Ops::ImportRequest in
 # ops-triage-zammad), the rest of Triage runs its triggers, notifications and emails as usual.
 #
+# Expects responsible_subjects:pre_activate (ResponsibleSubjects::PreActivation) before it: the municipality's group,
+# without an email address so nothing is sent from it, and its one active 700 trigger. The trigger's agent owns every
+# imported ticket, as it owns the municipality's new ones.
+#
 # The issues are those the activation asks to import (created since MunicipalitySetup::TRIAGE_IMPORT_FROM, not in
 # Triage), SyncIssueToTriageJob takes each out of the archive (its archived_state) and creates its ticket in the
-# municipality's group, also for its city parts, as its 700 trigger routes them. The municipality stays archived and inactive, so its issues stay hidden on the portal until
-# responsible_subjects:activate_basic or activate_pro activates it with IMPORTED=1, which reuses the group.
+# municipality's group, also for its city parts. The municipality stays archived and inactive, so its issues stay
+# hidden on the portal until responsible_subjects:activate_basic or activate_pro activates it with IMPORTED=1.
 class Triage::ArchivedIssuesImport
+  include ResponsibleSubjects::TriageSetup
+
   class Invalid < StandardError; end
 
   # after the jobs of the portal's own traffic (ApplicationJob's default 0, smaller runs first): thousands of imported
@@ -15,12 +21,20 @@ class Triage::ArchivedIssuesImport
 
   attr_reader :municipality
 
-  # setup_client: an admin's, to create the group when there is none (TRIAGE_ZAMMAD_ADMIN_API_TOKEN)
-  def initialize(municipality:, client: TriageZammadEnvironment.client, setup_client: nil, sync_issue_job: SyncIssueToTriageJob)
+  # client: an admin's (TRIAGE_ZAMMAD_ADMIN_API_TOKEN), it reads the triggers
+  def initialize(municipality:, client:, sync_issue_job: SyncIssueToTriageJob)
     @municipality = municipality
     @client = client
-    @setup_client = setup_client
     @sync_issue_job = sync_issue_job
+  end
+
+  def name
+    municipality.name
+  end
+
+  # the trigger's, not an agent's of the task
+  def triage_agent_email
+    nil
   end
 
   def issues
@@ -28,33 +42,55 @@ class Triage::ArchivedIssuesImport
   end
 
   def group
-    return @group if defined?(@group)
+    triage_group
+  end
 
-    @group = @client.find_group_by_name(municipality.name)
+  # the Triage user id of the agent the municipality's active 700 trigger assigns its tickets to
+  def owner_id
+    active_triggers.first&.dig("perform", "ticket.owner_id", "value") if active_triggers.one?
   end
 
   def validate!
-    errors = []
-    errors << "#{municipality.name} (#{municipality.id}) is active, its issues go to Triage as usual" if municipality.active?
-    errors << "#{municipality.name} has no issues to import" if issues.none?
-    errors << "Triage has no group #{municipality.name}, TRIAGE_ZAMMAD_ADMIN_API_TOKEN creates it" if !group && @setup_client.nil?
     raise Invalid, errors.join("\n") if errors.any?
+  end
+
+  def errors
+    @errors ||= begin
+      errors = []
+      errors << "#{name} (#{municipality.id}) is active, its issues go to Triage as usual" if municipality.active?
+      errors << "#{name} has no issues to import" if issues.none?
+      errors.concat(pre_activation_errors)
+      errors
+    end
   end
 
   # the imported issues, their jobs are enqueued
   def run!
     validate!
-    ensure_group!
 
-    issues.to_a.each { |issue| @sync_issue_job.set(priority: PRIORITY).perform_later(issue, import: true) }
+    issues.to_a.each { |issue| @sync_issue_job.set(priority: PRIORITY).perform_later(issue, import: true, owner_id: owner_id) }
   end
 
-  def ensure_group!
-    return group if group
+  private
 
-    email_address = @setup_client.find_email_address(ResponsibleSubjects::TriageSetup::GROUP_EMAIL_ADDRESS)
-    group_id = @setup_client.create_group!(municipality.name, email_address_id: email_address.fetch("id"))
-    @setup_client.add_group_to_role!(ResponsibleSubjects::TriageSetup::PORTAL_TECH_ACCOUNT_ROLE, group_id)
-    @group = @client.find_group_by_name(municipality.name)
+  def pre_activation_errors
+    pre_activate = "run responsible_subjects:pre_activate MUNICIPALITY_ID=#{municipality.id} first"
+    return [ "Triage has no group #{name}, #{pre_activate}" ] unless group
+
+    errors = []
+    errors << "Triage group #{name} sends emails from email address id #{group.email_address_id}, #{pre_activate}" if group.email_address_id
+    if active_triggers.empty?
+      errors << "Triage has no active 700 trigger for #{name}, #{pre_activate}"
+    elsif active_triggers.many?
+      errors << "Triage has #{active_triggers.size} active 700 triggers for #{name} " \
+                "(#{active_triggers.map { "#{_1["name"]} (#{_1["id"]})" }.join(", ")}), one owner of the municipality's tickets: deactivate all but one"
+    elsif owner_id.nil?
+      errors << "The 700 trigger #{active_triggers.first["name"]} (#{active_triggers.first["id"]}) sets no owner, #{pre_activate}"
+    end
+    errors
+  end
+
+  def active_triggers
+    @active_triggers ||= triggers_for_municipality.select { _1["active"] }
   end
 end

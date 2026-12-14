@@ -78,7 +78,7 @@ module ResponsibleSubjects::TriageSetup
     elsif name.present?
       checklist_entry(:new, action: "create", changes: [
         Value.new("name", name),
-        Value.new("email address", GROUP_EMAIL_ADDRESS),
+        Value.new("email address", group_email_address_id ? GROUP_EMAIL_ADDRESS : "none"),
         Value.new("access of role #{PORTAL_TECH_ACCOUNT_ROLE}", "full")
       ])
     end
@@ -132,18 +132,24 @@ module ResponsibleSubjects::TriageSetup
     other_trigger_fixes
   end
 
+  # the group sends the emails of the municipality's tickets from it, PreActivation leaves it without one until the
+  # activation
+  def group_email_address_id
+    triage_email_address&.dig("id")
+  end
+
   # the attributes of the existing group that differ from those of a new one, the activation sets them
   def group_update
     return {} unless triage_group
 
-    { email_address_id: triage_email_address&.dig("id"), **ZammadApiClient::GROUP_ATTRIBUTES }
-      .reject { |attribute, value| value.nil? || triage_group.public_send(attribute) == value }
+    { email_address_id: group_email_address_id, **ZammadApiClient::GROUP_ATTRIBUTES }
+      .reject { |attribute, value| triage_group.public_send(attribute) == value }
   end
 
   def group_changes
     group_update.map do |attribute, value|
       if attribute == :email_address_id
-        Change.new("email address", "id #{triage_group.email_address_id || "none"}", "#{GROUP_EMAIL_ADDRESS} (id #{value})")
+        Change.new("email address", "id #{triage_group.email_address_id || "none"}", value ? "#{GROUP_EMAIL_ADDRESS} (id #{value})" : "none")
       else
         Change.new(GROUP_ATTRIBUTE_NAMES.fetch(attribute), triage_group.public_send(attribute), value)
       end
@@ -365,7 +371,7 @@ module ResponsibleSubjects::TriageSetup
   end
 
   def create_group!
-    group_id = @client.create_group!(name, email_address_id: @client.find_email_address(GROUP_EMAIL_ADDRESS)["id"])
+    group_id = @client.create_group!(name, email_address_id: group_email_address_id)
     @client.add_group_to_role!(PORTAL_TECH_ACCOUNT_ROLE, group_id)
     @log.call("Triage: group #{group_id}, accessible to role #{PORTAL_TECH_ACCOUNT_ROLE}")
 

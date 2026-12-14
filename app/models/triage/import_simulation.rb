@@ -6,8 +6,9 @@
 #             Triage: the ticket and its articles keep their created_at, no trigger added an article
 #   traffic   the ticket of a new issue is routed by its 700 trigger, its comment reaches Triage, emails mention it
 #
-# The agent (the volunteer of the seeds) gets the municipality's group first, so an email Triage sent them about an
-# imported ticket would show in Mailpit, as one about a new issue does.
+# It pre-activates the municipality first (ResponsibleSubjects::PreActivation) with the agent (the volunteer of the
+# seeds), who owns the imported tickets then, so an email Triage sent them about one would show in Mailpit, as one
+# about a new issue does.
 #
 # Local development and PR previews only, it creates issues, comments and subscriptions:
 #
@@ -23,7 +24,7 @@ class Triage::ImportSimulation
   def initialize(municipality:, traffic_municipality:, traffic: 10, every: 30.seconds, sample: 30, timeout: 6.hours,
                  agent_email: ENV.fetch("TRIAGE_ZAMMAD_AGENT_EMAIL", "dobrovolnik@example.org"),
                  mailpit_url: ENV["MAILPIT_URL"] || (Preview.enabled? ? "http://mailpit:8025" : "http://localhost:8025"),
-                 setup_client: nil, out: $stdout)
+                 admin_client: TriageZammadEnvironment.admin_client, out: $stdout)
     raise "Only for local development and PR previews" unless Rails.env.local? || Preview.enabled?
 
     @municipality = municipality
@@ -38,7 +39,8 @@ class Triage::ImportSimulation
       conn.response :json
       conn.response :raise_error
     end
-    @import = Triage::ArchivedIssuesImport.new(municipality: municipality, setup_client: setup_client)
+    @admin_client = admin_client
+    @import = Triage::ArchivedIssuesImport.new(municipality: municipality, client: admin_client)
     @client = TriageZammadEnvironment.client
     @out = out
     @results = []
@@ -47,12 +49,12 @@ class Triage::ImportSimulation
 
   # true when every check passed
   def run
+    pre_activate
     @import.validate!
     @template = @traffic_municipality.issues.where.not(state: Issues::State.archived).joins(:photos_attachments).first
     raise "#{@traffic_municipality.name} has no issue with a photo to copy" unless @template
 
     @imported_ids = prepare_imported_issues
-    give_agent_the_group
     @started_at = Time.current
 
     say "Importing #{@imported_ids.size} issues of #{@municipality.name}, a new issue in #{@traffic_municipality.name} " \
@@ -86,11 +88,9 @@ class Triage::ImportSimulation
     @import.issues.pluck(:id)
   end
 
-  def give_agent_the_group
-    group = @import.ensure_group!
-    agent = @client.find_user_by_email(@agent_email) or raise "No Triage user #{@agent_email}"
-    @client.add_user_to_group(agent.id, group.name)
-    say "Triage: #{@agent_email} has the group #{group.name}"
+  def pre_activate
+    ResponsibleSubjects::PreActivation.new(municipality_id: @municipality.id, triage_agent_email: @agent_email, client: @admin_client,
+      log: ->(message) { say message }).call
   end
 
   def run_traffic_until_imported
