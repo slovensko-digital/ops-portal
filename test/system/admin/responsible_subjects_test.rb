@@ -37,7 +37,7 @@ class Admin::ResponsibleSubjectsTest < ApplicationSystemTestCase
     select "Archivovaný", from: "Stav"
 
     assert_text "Nájdených: 1"
-    assert_selector "tbody tr", text: "Zrušený subjekt Iný subjekt – – BASIC Archivovaný"
+    assert_selector "tbody tr", text: "Zrušený subjekt Iný subjekt – – BASIC Archivovaný – 0"
     assert_current_path "/admin/responsible_subjects?query=&type_id=&plan=basic&state=archived"
 
     click_button "Zrušiť filter"
@@ -48,11 +48,17 @@ class Admin::ResponsibleSubjectsTest < ApplicationSystemTestCase
 
     assert_current_path "/admin/responsible_subjects?query=mu+stare&type_id=&plan=&state="
     assert_text "Nájdených: 1"
+    assert_selector "tbody tr", text: "MÚ Staré Mesto Mestská časť – – BASIC Aktívny – 5"
 
     click_link "MÚ Staré Mesto"
 
     assert_selector "h1", text: "MÚ Staré Mesto"
     assert_selector ".badge-basic", text: "BASIC"
+    within("table.admin-counts") do
+      assert_selector "tbody tr:first-child", text: "V riešení 2"
+      assert_selector "tbody tr", text: "Zaslaný zodpovednému 1"
+      assert_selector "tfoot tr", text: "Spolu 5"
+    end
     within(:xpath, "//h2[text()='Používatelia portálu']/following-sibling::table[1]") do
       assert_selector "tr", text: "Mesto Nitra nitra@mesto.sk Zodpovedný subjekt MÚ Staré Mesto Overený 77"
       assert_link "77", href: "https://triage.example.org/#manage/users/1/id%3A77"

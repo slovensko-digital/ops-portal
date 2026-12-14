@@ -26,6 +26,24 @@ class SyncIssueToTriageJobTest < ActiveJob::TestCase
     assert_equal 99, issue.reload.triage_external_id
   end
 
+  test "import of an issue in resolution starts its resolution when it was created, not now" do
+    issue = issues(:without_triage_external_id)
+    issue.update_columns(state_id: issues_states(:resolved).id, created_at: 3.years.ago.round, resolution_started_at: nil)
+
+    triage_zammad_client_mock = Minitest::Mock.new
+    triage_zammad_client_mock.expect :check_import_mode!, nil
+    triage_zammad_client_mock.expect :get_groups, [ OpenStruct.new(name: "Dobrovoľníci::Trenčín") ]
+    triage_zammad_client_mock.expect :create_ticket_from_issue!, 99, [ issue ],
+      issue_number: "R-#{issue.id}", process_type: "portal_issue_resolution", state: "closed", group: "Dobrovoľníci::Trenčín", owner_id: nil
+
+    SyncIssueToTriageJob.perform_now(issue, client: triage_zammad_client_mock, import: true, sync_activities: false)
+
+    issue.reload
+    assert_equal 99, issue.resolution_external_id
+    assert_equal issue.created_at, issue.resolution_started_at
+    assert_equal issue.created_at, issue.effective_at
+  end
+
   test "creates issue in triage zammad and sets its external ID if not yet created" do
     issue = issues(:without_triage_external_id)
 

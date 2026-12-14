@@ -33,7 +33,8 @@ class SyncIssueToTriageJob < ApplicationJob
           issue.triage_external_id = ticket_id
         else
           issue.resolution_external_id = ticket_id
-          issue.resolution_started_at ||= Time.now
+          # an imported ticket keeps the issue's created_at
+          issue.resolution_started_at ||= import ? issue.created_at : Time.now
         end
 
         issue.save!

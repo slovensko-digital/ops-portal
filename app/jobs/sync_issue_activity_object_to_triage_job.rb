@@ -3,9 +3,10 @@ class SyncIssueActivityObjectToTriageJob < ApplicationJob
     client ||= import ? TriageZammadEnvironment.import_client : TriageZammadEnvironment.client
 
     if activity_object.is_a?(Issues::Update)
-      unless activity_object.external_id.present?
+      # Triage needs a customer for the verification ticket, an update imported without an author gets none
+      if activity_object.external_id.blank? && activity_object.author.present?
         create_portal_issue_verification_process(activity_object, client)
-        auto_resolve_by_author!(activity_object, client)
+        auto_resolve_by_author!(activity_object, client) unless activity_object.imported_confirmed?
       end
 
       return unless activity_object.confirmed? && activity_object.published?
@@ -76,6 +77,8 @@ class SyncIssueActivityObjectToTriageJob < ApplicationJob
       sender: "Agent"
     )
     client.update_ticket!(issue_update.issue.resolution_external_id, { "ops_state" => "resolved", "state" => "closed" })
+    # no Triage webhook approves it; last, so it is posted to R only once R is resolved (trigger 150 won't reopen it)
+    issue_update.update!(confirmed: true, verification_status: :approved)
   end
 
   def find_or_create_triage_portal_user!(user, client, user_group: nil)

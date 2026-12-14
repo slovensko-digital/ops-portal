@@ -25,7 +25,7 @@
         <dt>Poloha</dt><dd><%= admin_municipality_location(@municipality) %></dd>
         <dt>Aliasy</dt><dd><%= admin_list(@municipality.aliases) %></dd>
         <dt>Počet obyvateľov</dt><dd><%= @municipality.population || "–" %></dd>
-        <dt>Podnety</dt><dd><%= @municipality.issues.count %></dd>
+        <dt>Podnety</dt><dd><%= @issue_state_counts.total %></dd>
         <dt>Hranica</dt>
         <dd><%= render "admin/municipalities/boundary", boundary: @boundary, boundary_at_location: @boundary_at_location %></dd>
         <dt>Legacy ID</dt><dd><%= @municipality.legacy_id || "–" %></dd>
@@ -46,9 +46,11 @@
     </section>
   </div>
 
+  <%= render "admin/issue_state_counts", state_counts: @issue_state_counts %>
+
   <h2>Zodpovedné subjekty</h2>
-  <% if @municipality.responsible_subjects.any? %>
-    <%= render "admin/responsible_subjects/table", responsible_subjects: @municipality.responsible_subjects.sort_by { [ it.municipality_district_id ? 1 : 0, it.subject_name.to_s ] } %>
+  <% if @responsible_subjects.any? %>
+    <%= render "admin/responsible_subjects/table", responsible_subjects: @responsible_subjects %>
   <% else %>
     <p class="muted">Obec nemá žiadny zodpovedný subjekt.</p>
   <% end %>
@@ -62,6 +64,7 @@
           <th>Názov</th>
           <th>Stav</th>
           <th>Vlastný zodpovedný subjekt</th>
+          <th class="number">Podnety</th>
         </tr>
       </thead>
       <tbody>
@@ -71,6 +74,7 @@
             <td><%= link_to municipality_district.name, admin_municipality_municipality_district_path(@municipality, municipality_district) %></td>
             <td><%= admin_municipality_state(municipality_district) %></td>
             <td><%= render "admin/responsible_subjects/links", responsible_subjects: municipality_district.responsible_subjects %></td>
+            <td class="number"><%= municipality_district.issues_count %></td>
           </tr>
         <% end %>
       </tbody>

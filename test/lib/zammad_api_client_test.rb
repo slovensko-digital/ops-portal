@@ -637,8 +637,21 @@ class ZammadApiClientTest < ActiveSupport::TestCase
     assert_requested :post, zammad_url("tickets"), query: hash_including({}), body: hash_including("ops_state" => "accepted", "state" => "closed")
   end
 
-  test "create_ticket_from_issue_update! creates the Zammad customer for an author without one" do
+  test "create_ticket_from_issue_update! closes the ticket as accepted for an update published in the old portal" do
     update = build_issue_update(resolves_issue: false, author: users(:two))
+    stub_zammad(:get, "tickets/3", fixture: "zammad/ticket_resolution", overrides: { id: 3 })
+    stub_zammad(:post, "users", status: 201, body: { id: 56 })
+    stub_zammad(:post, "tickets", status: 201, body: { id: 700 })
+    stub_ticket_number(700, update.ticket_number)
+    stub_zammad(:post, "links/add", body: {})
+
+    @client.create_ticket_from_issue_update!(update)
+
+    assert_requested :post, zammad_url("tickets"), query: hash_including({}), body: hash_including("ops_state" => "accepted", "state" => "closed")
+  end
+
+  test "create_ticket_from_issue_update! creates the Zammad customer for an author without one, the new update waits for the verification" do
+    update = build_issue_update(resolves_issue: false, author: users(:two), legacy_id: nil)
     stub_zammad(:get, "tickets/3", fixture: "zammad/ticket_resolution", overrides: { id: 3 })
     stub_zammad(:post, "users", status: 201, body: { id: 56 })
     stub_zammad(:post, "tickets", status: 201, body: { id: 700 })
@@ -1122,8 +1135,8 @@ class ZammadApiClientTest < ActiveSupport::TestCase
 
   private
 
-  def build_issue_update(resolves_issue:, author: users(:one))
-    update = Issues::Update.new(text: "Lavička je opravená.", author: author, published: true, resolves_issue: resolves_issue, legacy_id: 1)
+  def build_issue_update(resolves_issue:, author: users(:one), legacy_id: 1)
+    update = Issues::Update.new(text: "Lavička je opravená.", author: author, published: true, resolves_issue: resolves_issue, legacy_id: legacy_id)
     update.build_activity(issue: issues(:two), type: Issues::UpdateActivity)
     update.attachments.attach(io: file_fixture("avatar.png").open, filename: "avatar.png", content_type: "image/png")
     update.save!

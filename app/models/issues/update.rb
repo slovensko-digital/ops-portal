@@ -63,8 +63,14 @@ class Issues::Update < ApplicationRecord
     published && !hidden
   end
 
+  # an update imported from the old portal and published there counts as confirmed
   def confirmed?
-    self.approved? || self.confirmed || self.confirmed_by.present?
+    self.approved? || self.confirmed || self.confirmed_by.present? || (legacy_id.present? && published?)
+  end
+
+  # confirmed in the old portal, not by a verification in Triage: its import creates the verification ticket already accepted
+  def imported_confirmed?
+    legacy_id.present? && confirmed?
   end
 
   def edited?

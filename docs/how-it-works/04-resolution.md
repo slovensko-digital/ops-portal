@@ -92,6 +92,7 @@ sequenceDiagram
   P->>TZ: after edit window: create U-<update id>, group + owner from R, child of R
   alt author resolves own issue
     P->>TZ: U accepted + closed, R ops_state=resolved, closed (auto_resolve_by_author!)
+    P->>TZ: approve the update, post it as article on R (after R is resolved, so trigger 150 doesn't reopen it)
   else needs review
     V->>TZ: U: accepted / rejected + issue_resolved yes/no
     TZ->>P: ticket.updated (U) → UpdatePortalIssueUpdateFromTriageJob
@@ -107,6 +108,11 @@ Edge cases:
   update has already been publicly visible and emailed.
 - The UI offers updates only in the resolution process. The controller
   doesn't enforce this.
+- An update imported from the old portal (`legacy_id`) and published there
+  counts as confirmed (`Overené`): importing its issue into Triage creates its
+  U-ticket accepted and closed and adds it as an article on R, without
+  changing R's state. One without an author gets no U-ticket (Triage needs a
+  customer), only the article.
 - Two paths can set `resolved` (author self-resolve and verification
   accept). Which save sends the mail depends on which one changes `state_id`
   first.

@@ -24,8 +24,7 @@ class Triage::ArchivedIssuesImport
   end
 
   def issues
-    Issue.where(municipality: municipality, triage_external_id: nil, resolution_external_id: nil)
-      .where(created_at: ResponsibleSubjects::MunicipalitySetup::TRIAGE_IMPORT_FROM.in_time_zone..)
+    Issue.where(municipality: municipality).to_import_into_triage
   end
 
   def group

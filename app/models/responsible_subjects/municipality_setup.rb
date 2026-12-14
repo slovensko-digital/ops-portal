@@ -27,13 +27,7 @@ module ResponsibleSubjects::MunicipalitySetup
   # issues created since then are imported into Triage when their municipality is activated
   TRIAGE_IMPORT_FROM = Date.new(2020, 1, 1)
   # an archived issue's original state is its archived_state
-  ORIGINAL_STATE_JOIN = <<~SQL.squish
-    JOIN issues_states original_states ON original_states.id = CASE
-      WHEN issues.state_id = (SELECT id FROM issues_states WHERE key = 'archived')
-      THEN COALESCE(issues.archived_state_id, issues.state_id)
-      ELSE issues.state_id
-    END
-  SQL
+  ORIGINAL_STATE_JOIN = "JOIN issues_states original_states ON original_states.id = #{Issue::ORIGINAL_STATE_ID_SQL}"
 
   # the city parts of the municipality, covered by its responsible subject
   def city_parts
@@ -240,9 +234,6 @@ module ResponsibleSubjects::MunicipalitySetup
       name_error = responsible_subject_name_error(responsible_subject)
       errors << name_error if name_error
       errors << "Responsible subject #{responsible_subject.subject_name} is already active" if responsible_subject.active?
-      if responsible_subject.external_id.present?
-        errors << "Responsible subject #{responsible_subject.subject_name} already has Triage user #{responsible_subject.external_id}"
-      end
     end
 
     errors
@@ -263,7 +254,7 @@ module ResponsibleSubjects::MunicipalitySetup
 
   # those that have to be imported into Triage before the activation
   def issues_to_import
-    issues_not_in_triage.where(created_at: TRIAGE_IMPORT_FROM.in_time_zone..)
+    issues_not_in_triage.to_import_into_triage
   end
 
   def issues_to_import_errors
@@ -280,7 +271,7 @@ module ResponsibleSubjects::MunicipalitySetup
   def issues_not_in_triage
     issues = Issue.where(municipality: municipality)
     issues = issues.or(Issue.where(responsible_subject: existing_responsible_subject)) if existing_responsible_subject
-    issues.where(triage_external_id: nil, resolution_external_id: nil)
+    issues.not_in_triage
   end
 
   # "Zázrivá (7), archived, 11 issues"

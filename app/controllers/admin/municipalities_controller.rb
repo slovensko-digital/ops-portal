@@ -3,13 +3,16 @@ class Admin::MunicipalitiesController < ApplicationController
 
   def index
     @filter = Municipality::AdminFilter.new(**filter_params)
-    @municipalities = @filter.municipalities.page(params[:page]).per(50)
+    @municipalities = @filter.municipalities.with_issues_count.page(params[:page]).per(50)
     @districts = districts
   end
 
   def show
-    @municipality = Municipality.includes(:district, responsible_subjects: [ :responsible_subjects_type, :municipality_district ]).find(params[:id])
-    @municipality_districts = @municipality.municipality_districts.includes(:responsible_subjects).alphabetical
+    @municipality = Municipality.includes(:district).find(params[:id])
+    @responsible_subjects = @municipality.responsible_subjects.with_issues_count.includes(:responsible_subjects_type, :municipality_district)
+      .sort_by { [ it.municipality_district_id ? 1 : 0, it.subject_name.to_s ] }
+    @municipality_districts = @municipality.municipality_districts.with_issues_count.includes(:responsible_subjects).alphabetical
+    @issue_state_counts = Issues::StateCounts.new(@municipality.issues, archived: @municipality.archived?)
     # its own, not one of its city parts', which carry its id too
     @boundary = @municipality.municipality_boundaries.municipalities.first
     @boundary_at_location = MunicipalityBoundary.boundary_at("municipality", @municipality.latitude, @municipality.longitude) if @boundary.nil?
