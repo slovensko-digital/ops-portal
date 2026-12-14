@@ -982,7 +982,7 @@ class ZammadApiClientTest < ActiveSupport::TestCase
 
   test "create_customer! returns the user another job created just before" do
     user = users(:one)
-    [ "This object already exists.", "Invalid user login generation for login ops-user-#{user.id}!" ].each do |error|
+    [ "This object already exists.", "Invalid user login generation for login ops-user-#{user.id}!", "Login has already been taken" ].each do |error|
       stub_zammad(:post, "users", status: 422, body: { error: error })
       stub_zammad(:get, "users/search", body: [ zammad_fixture("zammad/user_portal", id: 55) ])
 
