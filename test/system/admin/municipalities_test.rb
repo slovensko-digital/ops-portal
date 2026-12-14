@@ -60,6 +60,8 @@ class Admin::MunicipalitiesTest < ApplicationSystemTestCase
     visit admin_municipalities_path
     select "Archivovaná", from: "Stav"
 
+    # the filtered list has loaded, a click before it loads is lost when the list reloads
+    assert_current_path "/admin/municipalities?query=&district_id=&state=archived"
     assert_selector "tbody tr", text: "Vinodol Nitriansky kraj Archivovaná nie 3"
 
     click_link "Vinodol"
