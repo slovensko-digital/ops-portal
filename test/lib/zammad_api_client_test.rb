@@ -531,12 +531,15 @@ class ZammadApiClientTest < ActiveSupport::TestCase
     client = ZammadApiClient.new(url: ENV.fetch("TRIAGE_ZAMMAD_URL"), http_token: "token", import: true)
     stub_zammad(:get, "tickets/42", fixture: "zammad/ticket_resolution")
     stub_zammad(:get, "links", body: {})
+    stub_zammad(:get, "ticket_attachment/42/101/501", body: "image-bytes")
 
     client.client.ticket.find(42)
     client.get_ticket_resolution_parent_links(42)
+    client.download_attachment(42, 101, 501)
 
     assert_requested :get, zammad_url("tickets/42"), query: hash_including({}), headers: { "X-Ops-Import" => "true" }
     assert_requested :get, zammad_url("links"), query: hash_including({}), headers: { "X-Ops-Import" => "true" }
+    assert_requested :get, zammad_url("ticket_attachment/42/101/501"), query: hash_including({}), headers: { "X-Ops-Import" => "true" }
   end
 
   test "a client sends no import header" do
