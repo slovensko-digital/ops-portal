@@ -244,7 +244,7 @@ run and checked on its own (step by step for the person running them:
 ```
 bin/rails responsible_subjects:pre_activate MUNICIPALITY_ID=1234 \
   TRIAGE_ZAMMAD_AGENT_EMAIL=jozef.mak@odkazprestarostu.sk [DRY_RUN=1] [YES=1]
-bin/rails triage:import_archived_issues MUNICIPALITY_ID=1234 [DRY_RUN=1]
+bin/rails triage:import_archived_issues MUNICIPALITY_ID=1234 [LIMIT=20] [DRY_RUN=1]
 bin/rails responsible_subjects:activate_basic MUNICIPALITY_ID=1234 … IMPORTED=1   # or activate_pro
 ```
 
@@ -262,7 +262,9 @@ activation's checklist, without the issues to import.
 active, or without that pre-activation: no group, a group with an email
 address, no active 700 trigger or more than one, a trigger without an owner.
 The trigger's agent owns every imported ticket, as it owns the municipality's
-new ones: one owner of a municipality's tickets. The old portal's agent of an
+new ones: one owner of a municipality's tickets. `LIMIT` imports only that
+many, the newest of each original state in turn, to try it on production
+first; another run imports the rest. The old portal's agent of an
 issue (`issues.owner_id`) is not used; agents of the old portal still become
 Triage agents with access to the group as authors of the comments they wrote.
 

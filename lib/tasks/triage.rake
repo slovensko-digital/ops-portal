@@ -12,8 +12,10 @@ namespace :triage do
 
   desc <<~DESC
     Imports the issues of an archived municipality into Triage, Triage keeps running as usual (Triage::ArchivedIssuesImport):
-      TRIAGE_ZAMMAD_ADMIN_API_TOKEN=... bin/rails triage:import_archived_issues MUNICIPALITY_ID=7 [DRY_RUN=1]
-    After responsible_subjects:pre_activate, the agent of its 700 trigger owns the tickets. Then activate it with IMPORTED=1.
+      TRIAGE_ZAMMAD_ADMIN_API_TOKEN=... bin/rails triage:import_archived_issues MUNICIPALITY_ID=7 [LIMIT=20] [DRY_RUN=1]
+    After responsible_subjects:pre_activate, the agent of its 700 trigger owns the tickets. LIMIT imports only that many,
+    the newest of each original state in turn, to try it first; a run without it imports the rest. Then activate it
+    with IMPORTED=1.
   DESC
   task import_archived_issues: :environment do
     import = Triage::ArchivedIssuesImport.new(municipality: municipality.("MUNICIPALITY_ID"), client: admin_client.())
@@ -23,11 +25,14 @@ namespace :triage do
       abort e.message
     end
 
-    puts "#{import.issues.count} issues of #{import.municipality.name} to import into Triage group #{import.group.name} (#{import.group.id}), " \
-      "owned by Triage user #{import.owner_id}"
+    limit = (Integer(ENV["LIMIT"]) rescue abort("LIMIT is not a number")) if ENV["LIMIT"].present?
+    selected = import.issues_to_import(limit:)
+    puts "#{selected.size} of #{import.issues.count} issues of #{import.municipality.name} to import into Triage group " \
+      "#{import.group.name} (#{import.group.id}), owned by Triage user #{import.owner_id}"
+    puts "  #{selected.map(&:id).join(", ")}" if limit
     next puts("Nothing was changed (DRY_RUN).") if ENV["DRY_RUN"].present?
 
-    import.run!
+    import.run!(limit:)
     puts "Their SyncIssueToTriageJob jobs are enqueued, see /admin/good_job."
   end
 

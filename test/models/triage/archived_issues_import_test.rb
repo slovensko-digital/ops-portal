@@ -26,6 +26,20 @@ class Triage::ArchivedIssuesImportTest < ActiveJob::TestCase
     assert_enqueued_jobs 1, only: SyncIssueToTriageJob
   end
 
+  test "a limit imports the newest issue of each original state first, another run the rest" do
+    older_resolved, rejected = issues(:one), issues(:two)
+    [ [ older_resolved, :resolved, 2020 ], [ rejected, :rejected, 2020 ] ].each do |issue, state, year|
+      issue.update_columns(municipality_id: @municipality.id, state_id: issues_states(:archived).id, archived_state_id: issues_states(state).id,
+        created_at: Time.zone.local(year, 3, 1), triage_external_id: nil, resolution_external_id: nil)
+    end
+    import = build_import
+
+    assert_equal [ @to_import, rejected ].to_set, import.issues_to_import(limit: 2).to_set
+    import.run!(limit: 2)
+    assert_enqueued_jobs 2, only: SyncIssueToTriageJob
+    assert_equal 3, import.issues_to_import.size
+  end
+
   test "refuses an active municipality and one that was not pre-activated" do
     @municipality.update!(active: true)
 

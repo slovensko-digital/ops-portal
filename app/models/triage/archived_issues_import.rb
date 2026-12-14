@@ -41,6 +41,15 @@ class Triage::ArchivedIssuesImport
     Issue.where(municipality: municipality).to_import_into_triage
   end
 
+  # limit: only that many, e.g. to try the import on production first, the newest of each original state in turn so a
+  # few cover them all. Another run imports the rest
+  def issues_to_import(limit: nil)
+    return issues.to_a if limit.nil?
+
+    ranked = issues.select("issues.*, ROW_NUMBER() OVER (PARTITION BY #{Issue::ORIGINAL_STATE_ID_SQL} ORDER BY issues.created_at DESC) AS state_rank")
+    Issue.from(ranked, :issues).order(Arel.sql("state_rank, #{Issue::ORIGINAL_STATE_ID_SQL}")).limit(limit).to_a
+  end
+
   def group
     triage_group
   end
@@ -65,10 +74,10 @@ class Triage::ArchivedIssuesImport
   end
 
   # the imported issues, their jobs are enqueued
-  def run!
+  def run!(limit: nil)
     validate!
 
-    issues.to_a.each { |issue| @sync_issue_job.set(priority: PRIORITY).perform_later(issue, import: true, owner_id: owner_id) }
+    issues_to_import(limit:).each { |issue| @sync_issue_job.set(priority: PRIORITY).perform_later(issue, import: true, owner_id: owner_id) }
   end
 
   private
