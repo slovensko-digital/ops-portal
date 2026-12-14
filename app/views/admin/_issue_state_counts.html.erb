@@ -1,0 +1,43 @@
+<%# The issues of a municipality, a city part or a responsible subject by state, Issues::StateCounts %>
+<h2>Podnety podľa stavu</h2>
+<% if state_counts.rows.any? %>
+  <% if state_counts.archived? %>
+    <p class="muted">
+      Archivované podnety sa počítajú podľa stavu, ktorý mali pred archiváciou.
+      Pred aktiváciou obce treba do Triage importovať tie, ktoré vznikli od <%= admin_triage_import_from %> a v Triage ešte nie sú.
+    </p>
+  <% end %>
+  <table class="admin-counts">
+    <thead>
+      <tr>
+        <th><%= state_counts.archived? ? "Pôvodný stav" : "Stav" %></th>
+        <th class="number">Podnety</th>
+        <% if state_counts.archived? %>
+          <th class="number">Na import do Triage</th>
+        <% end %>
+      </tr>
+    </thead>
+    <tbody>
+      <% state_counts.rows.each do |row| %>
+        <tr>
+          <td><%= row.state&.name || "bez stavu" %></td>
+          <td class="number"><%= row.count %></td>
+          <% if state_counts.archived? %>
+            <td class="number"><%= row.to_import %></td>
+          <% end %>
+        </tr>
+      <% end %>
+    </tbody>
+    <tfoot>
+      <tr>
+        <td>Spolu</td>
+        <td class="number"><%= state_counts.total %></td>
+        <% if state_counts.archived? %>
+          <td class="number"><%= state_counts.to_import_total %></td>
+        <% end %>
+      </tr>
+    </tfoot>
+  </table>
+<% else %>
+  <p class="muted">Nemá žiadne podnety.</p>
+<% end %>

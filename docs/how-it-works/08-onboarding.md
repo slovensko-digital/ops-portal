@@ -216,10 +216,14 @@ It also counts the issues of the municipality and its RS that are not in
 Triage (no `triage_external_id` and no `resolution_external_id`) by their
 original state. On production all issues of an archived municipality are in
 state Archivovaný, the state they had is `archived_state_id`. Those created
-since 1 January 2020 (`created_at`, `MunicipalitySetup::TRIAGE_IMPORT_FROM`)
-have to be imported into Triage (`import_mode`) first, restrict public access
-to Triage and the Backoffices while importing; older ones are not imported and
-stay only in the portal. The task doesn't import them: it refuses such a
+since 1 January 2020 (`created_at`, `MunicipalitySetup::TRIAGE_IMPORT_FROM`,
+`Issue.to_import_into_triage`) have to be imported into Triage (`import_mode`)
+first, restrict public access to Triage and the Backoffices while importing;
+older ones are not imported and stay only in the portal. The admin page of an
+archived municipality or city part shows its issues by original state and how
+many of them are to import (`Issues::StateCounts`), before running the task;
+it counts only the issues of the municipality or city part, the task also
+those of its RS. The task doesn't import them: it refuses such a
 municipality until `IMPORTED=1` says they are imported.
 `bin/activate-seeded-municipalities` passes `IMPORTED=1`, the seeded issues
 stay only in the portal. Issues in another state than Archivovaný are

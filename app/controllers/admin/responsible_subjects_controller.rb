@@ -3,13 +3,14 @@ class Admin::ResponsibleSubjectsController < ApplicationController
 
   def index
     @filter = ResponsibleSubject::AdminFilter.new(**filter_params)
-    @responsible_subjects = @filter.responsible_subjects.page(params[:page]).per(50)
+    @responsible_subjects = @filter.responsible_subjects.with_issues_count.page(params[:page]).per(50)
     @types = ResponsibleSubjects::Type.order(:name).pluck(:name, :id)
   end
 
   def show
     @responsible_subject = ResponsibleSubject.includes(:responsible_subjects_type, :district, :municipality, :municipality_district).find(params[:id])
     @portal_users = @responsible_subject.portal_users.includes(:responsible_subject).order(:email)
+    @issue_state_counts = Issues::StateCounts.new(@responsible_subject.issues)
   end
 
   private

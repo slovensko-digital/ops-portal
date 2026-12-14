@@ -89,6 +89,10 @@
       .admin-page .badge-active { background: #d1e7dd; }
       .admin-page .badge-old_portal { background: #fff3cd; }
       .admin-page .badge-pro { background: #cfe2ff; }
+      /* the issues by state on the page of a municipality, a city part or a responsible subject (admin/_issue_state_counts) */
+      .admin-page table.admin-counts { width: auto; min-width: 360px; }
+      .admin-page .admin-counts .number { text-align: right; font-variant-numeric: tabular-nums; }
+      .admin-page .admin-counts tfoot td { border-bottom: 0; font-weight: 600; }
       .admin-page .pagination { position: sticky; bottom: 0; display: flex; justify-content: flex-end; align-items: center; gap: 12px; margin-top: 12px; padding: 8px 0; background: #fff; border-top: 1px solid #e5e5e5; }
       /* the details or fields on the left, the location on the map on the right, one under the other on a narrow screen */
       .admin-page .admin-columns { display: grid; grid-template-columns: minmax(0, 480px) minmax(0, 560px); gap: 12px 24px; width: 100%; }

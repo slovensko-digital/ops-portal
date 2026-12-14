@@ -34,11 +34,13 @@
     </dd>
     <dt>Triage ID</dt><dd><%= admin_triage_user_link(@responsible_subject) %></dd>
     <dt>Aktívni klienti Backoffice</dt><dd><%= @responsible_subject.clients.active.count %></dd>
-    <dt>Podnety</dt><dd><%= @responsible_subject.issues.count %></dd>
+    <dt>Podnety</dt><dd><%= @issue_state_counts.total %></dd>
     <dt>Legacy ID</dt><dd><%= @responsible_subject.legacy_id || "–" %></dd>
     <dt>Vytvorený</dt><dd><%= admin_time(@responsible_subject.created_at) %></dd>
     <dt>Zmenený</dt><dd><%= admin_time(@responsible_subject.updated_at) %></dd>
   </dl>
+
+  <%= render "admin/issue_state_counts", state_counts: @issue_state_counts %>
 
   <h2>Používatelia portálu</h2>
   <% if @portal_users.any? %>

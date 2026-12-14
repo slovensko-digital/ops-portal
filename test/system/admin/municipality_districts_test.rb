@@ -15,26 +15,36 @@ class Admin::MunicipalityDistrictsTest < ApplicationSystemTestCase
     bratislava = municipalities(:bratislava)
     stare_mesto = municipality_districts(:stare_mesto_ba)
     responsible_subjects(:one).update!(municipality: bratislava, municipality_district: stare_mesto)
+    issues(:one).update_columns(municipality_district_id: stare_mesto.id)
+    issues(:two).update_columns(municipality_district_id: stare_mesto.id)
     login_as(@admin)
 
     visit admin_municipality_path(bratislava)
 
     within(:xpath, "//h2[text()='Mestské časti']/following-sibling::table[1]") do
-      assert_selector "tr", text: "Staré Mesto Aktívna MÚ Staré Mesto"
-      assert_selector "tr", text: "Ružinov Aktívna –"
+      assert_selector "tr", text: "Staré Mesto Aktívna MÚ Staré Mesto 2"
+      assert_selector "tr", text: "Ružinov Aktívna – 0"
       click_link "Staré Mesto"
     end
 
     assert_selector "h1", text: "Staré Mesto"
     assert_current_path admin_municipality_municipality_district_path(bratislava, stare_mesto)
     within("nav[aria-label=Admin]") { assert_selector "a[aria-current=page]", count: 1, text: "Obce" }
-    assert_selector "table tr", text: "MÚ Staré Mesto Mestská časť Staré Mesto BASIC Aktívny"
+    assert_selector "table tr", text: "MÚ Staré Mesto Mestská časť Staré Mesto BASIC Aktívny 5"
     assert_no_selector "h2", text: "Používatelia"
+    # active, by the state the issues are in, nothing to import
+    within("table.admin-counts") do
+      assert_selector "tbody tr", text: "Čakajúci 1"
+      assert_selector "tbody tr", text: "V riešení 1"
+      assert_selector "tfoot tr", text: "Spolu 2"
+      assert_no_text "Na import do Triage"
+    end
 
     within("nav[aria-label=Omrvinky]") { click_link "Bratislava" }
     click_link "Ružinov"
 
     assert_text "Nemá vlastný zodpovedný subjekt, patrí pod zodpovedné subjekty obce Bratislava."
+    assert_text "Nemá žiadne podnety."
 
     within("nav[aria-label=Omrvinky]") { click_link "Obce" }
 
