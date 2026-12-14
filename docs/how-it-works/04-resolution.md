@@ -107,6 +107,9 @@ Edge cases:
   update has already been publicly visible and emailed.
 - The UI offers updates only in the resolution process. The controller
   doesn't enforce this.
+- An update imported from the old portal (`legacy_id`) and published there
+  counts as confirmed (`Overené`): importing its issue into Triage adds it as an
+  article on R, without a U-ticket.
 - Two paths can set `resolved` (author self-resolve and verification
   accept). Which save sends the mail depends on which one changes `state_id`
   first.
