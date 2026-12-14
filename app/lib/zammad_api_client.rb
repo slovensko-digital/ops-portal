@@ -528,7 +528,9 @@ class ZammadApiClient
 
   # Zammad's answers to creating a user whose login or email is taken, also by a job that created the same user just
   # before (the import runs several at once)
-  USER_TAKEN_ERRORS = [ "is already used for another user.", "This object already exists.", "Invalid user login generation" ].freeze
+  USER_TAKEN_ERRORS = [
+    "is already used for another user.", "This object already exists.", "Invalid user login generation", "Login has already been taken"
+  ].freeze
 
   def create_customer!(user)
     begin
