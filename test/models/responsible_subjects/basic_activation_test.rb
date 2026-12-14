@@ -504,7 +504,22 @@ class ResponsibleSubjects::BasicActivationTest < ActiveSupport::TestCase
 
     assert_includes error.message, "Municipality Nižná (#{municipality.id}) is already active"
     assert_includes error.message, "Responsible subject Nižná is already active"
-    assert_includes error.message, "Responsible subject Nižná already has Triage user 58"
+  end
+
+  test "call reuses the Triage user the import of the issues created for the responsible subject" do
+    _, existing = create_inactive_municipality
+    existing.update!(external_id: "42")
+    stub_creation
+
+    activation = build_activation
+    assert_entry activation, "responsible subject user", "Triage user 42", :ok, "reuse"
+    assert_not_includes checklist_entry(activation, "responsible subject", existing.subject_name).changes.map(&:to_s).join, "external_id"
+
+    responsible_subject = activation.call
+
+    assert_equal "42", responsible_subject.external_id
+    assert_predicate responsible_subject, :active?
+    assert_not_requested :post, zammad_url("users"), query: hash_including({}), body: hash_including("roles" => [ "Zodpovedný Subjekt" ])
   end
 
   test "validate! rejects a responsible subject named differently than the municipality" do

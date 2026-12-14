@@ -55,8 +55,9 @@ What it refuses, and why:
   organization) and the group and the 700 trigger by the municipality's,
   `upgrade_to_pro` and `downgrade_to_basic` refuse it too.
   Rename the RS, or check it's the right one, and run it again.
-- An existing municipality with several `Mesto` RS (not of a city part), an
-  active RS or one with a Triage user (`external_id`).
+- An existing municipality with several `Mesto` RS (not of a city part), or
+  an active RS. The Triage user of an inactive RS (`external_id`) is reused:
+  importing its issues creates it when they have comments of the RS.
 - **An RS named NAME of another type than `Mesto`**, of the municipality or
   not. The municipality's RS is a `Mesto`.
 - Another RS with the same `subject_name`, emails already used by an RS user

@@ -61,9 +61,10 @@ module ResponsibleSubjects::TriageSetup
   end
 
   def responsible_subject_user_heading(responsible_subject)
+    # importing the issues creates it when they have comments of the responsible subject
     entry = if responsible_subject&.external_id.present?
-      checklist_entry(:stop, "Triage user #{responsible_subject.external_id}", link: triage_link(:users, responsible_subject.external_id),
-        action: "the responsible subject already has it")
+      checklist_entry(:ok, "Triage user #{responsible_subject.external_id}", link: triage_link(:users, responsible_subject.external_id),
+        action: "reuse, the responsible subject already has it")
     else
       checklist_entry(:new, action: "create", changes: [ Value.new("name", name), Value.new("role", "Zodpovedný Subjekt") ])
     end
@@ -336,6 +337,8 @@ module ResponsibleSubjects::TriageSetup
   end
 
   def create_triage_responsible_subject!(responsible_subject)
+    return @log.call("Triage: responsible subject user #{responsible_subject.external_id} reused") if responsible_subject.external_id.present?
+
     responsible_subject.update!(external_id: @client.create_responsible_subject!(responsible_subject))
     @log.call("Triage: responsible subject user #{responsible_subject.external_id}")
   end
