@@ -108,7 +108,7 @@ namespace :responsible_subjects do
 
     It prints the checklist of activate_basic and stops on the same problems, except the issues to import. Then:
       bin/rails triage:import_archived_issues MUNICIPALITY_ID=1234
-      bin/rails responsible_subjects:activate_basic MUNICIPALITY_ID=1234 ... IMPORTED=1
+      bin/rails responsible_subjects:activate_basic MUNICIPALITY_ID=1234 ...
   HELP
 
   desc "Prepare an archived municipality for importing its issues into Triage, run without arguments for help"
@@ -146,21 +146,23 @@ namespace :responsible_subjects do
     Usage:
       bin/rails responsible_subjects:activate_basic \\
         MUNICIPALITY_ID=1234 \\
-        USERS="podatelna@nizna.sk, starosta@nizna.sk, jan.novak@nizna.sk" \\
+        USERS=podatelna@nizna.sk,starosta@nizna.sk,jan.novak@nizna.sk \\
         TRIAGE_ZAMMAD_AGENT_EMAIL=jozef.mak@odkazprestarostu.sk \\
         DRY_RUN=1
 
     Arguments:
       MUNICIPALITY_ID         id of the municipality, see /admin/municipalities
       USERS                   emails of people who log in to the portal on behalf of the responsible subject,
-                              comma separated, the first one is the responsible subject's email and is notified
-                              about the municipality's tickets, the others reply to issues
+                              comma separated without spaces (kamal rake doesn't pass quotes on), the first one is
+                              the responsible subject's email and is notified about the municipality's tickets, the
+                              others reply to issues
       TRIAGE_ZAMMAD_AGENT_EMAIL  email of the Triage Zammad agent (volunteer) who reviews, accepts and rejects
                                  incoming issues from the municipality
       DRY_RUN=1               only validate and list the changes, change nothing
       YES=1                   do not ask to confirm activating the municipality
-      IMPORTED=1              the municipality's issues created since 2020-01-01 that are not in Triage are
-                              imported into Triage (import_mode), required when it has any
+      IMPORTED=1              activate it although some of its issues created since 2020-01-01 are not in Triage,
+                              they stay only in the portal. Not needed when triage:import_archived_issues imported
+                              them all
 
     Environment:
       TRIAGE_ZAMMAD_ADMIN_API_TOKEN  required, a Triage Zammad API token of an admin, with at least the
@@ -193,8 +195,8 @@ namespace :responsible_subjects do
 
     It shows the municipality and its responsible subject with their issues that are not in Triage by their original
     state (archived_state of an archived one), and asks to confirm activating them. Those created since 2020-01-01
-    have to be imported into Triage (import_mode) first, this task doesn't and stops until IMPORTED=1 says they are: restrict
-    public access to Triage and the Backoffices first. Older ones stay only in the portal. Those in another state
+    have to be imported into Triage first (pre_activate, then triage:import_archived_issues), this task doesn't import
+    them and stops while any is not in Triage. Older ones stay only in the portal. Those in another state
     than Archivovaný are public and open to comments and changes once the municipality is active.
 
     A group, 700 trigger or organization NAME that an earlier activation left in Triage is reused (Triage can't
@@ -390,7 +392,7 @@ namespace :responsible_subjects do
     Usage:
       bin/rails responsible_subjects:downgrade_to_basic \\
         MUNICIPALITY_ID=1234 \\
-        USERS="podatelna@malacky.sk, jan.novak@malacky.sk" \\
+        USERS=podatelna@malacky.sk,jan.novak@malacky.sk \\
         DRY_RUN=1
 
     Arguments:

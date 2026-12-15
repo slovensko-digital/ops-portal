@@ -11,7 +11,7 @@ public, Triage's `import_mode` setting stays off. How it works: [08 Onboarding](
 |---|---|---|
 | 1 | `responsible_subjects:pre_activate` | Triage: group without an email address, 700 trigger with the volunteer. Activates nothing |
 | 2 | `triage:import_archived_issues` | Triage: a ticket for every issue since 2020, owned by the volunteer. The issues stay hidden |
-| 3 | `responsible_subjects:activate_basic` or `activate_pro` with `IMPORTED=1` | the municipality is public, the group sends emails, the subscribers are notified again |
+| 3 | `responsible_subjects:activate_basic` or `activate_pro` | the municipality is public, the group sends emails, the subscribers are notified again |
 
 Each step prints what it will do and asks to confirm. Run every step with `DRY_RUN=1` first, it changes nothing.
 
@@ -27,14 +27,15 @@ Each step prints what it will do and asks to confirm. Run every step with `DRY_R
   **PRO**: the URL of its Backoffice, see `responsible_subjects:activate_pro` without arguments.
 - Only one person runs these steps for a municipality at a time.
 
-The commands run the tasks on production with Kamal (`bin/kamal rake`, see `config/deploy.yml`). They use the
+The commands run the tasks on production with Kamal (`kamal rake`, see `config/deploy.yml`). They use the
 Triage admin token the app has (`TRIAGE_ZAMMAD_ADMIN_API_TOKEN`). To try it first, run the same commands with
-`-d staging`.
+`-d staging`. Kamal doesn't pass quotes on to the task: write the arguments without quotes and spaces, e.g.
+`USERS=podatelna@obec.sk,starosta@obec.sk`.
 
 ## Step 1: pre-activation
 
 ```bash
-bin/kamal rake -d production responsible_subjects:pre_activate \
+kamal rake -d production responsible_subjects:pre_activate \
   MUNICIPALITY_ID=1234 TRIAGE_ZAMMAD_AGENT_EMAIL=jozef.mak@odkazprestarostu.sk DRY_RUN=1
 ```
 
@@ -55,7 +56,7 @@ Check in Triage: Admin › Groups › the municipality's group has no *Email*, A
 ## Step 2: import
 
 ```bash
-bin/kamal rake -d production triage:import_archived_issues MUNICIPALITY_ID=1234 DRY_RUN=1
+kamal rake -d production triage:import_archived_issues MUNICIPALITY_ID=1234 DRY_RUN=1
 ```
 
 It prints how many issues it imports, into which group and with which owner (the volunteer's Triage id). When it
@@ -64,7 +65,7 @@ refuses, it says what is missing, usually step 1.
 Try it on a few issues first:
 
 ```bash
-bin/kamal rake -d production triage:import_archived_issues MUNICIPALITY_ID=1234 LIMIT=20
+kamal rake -d production triage:import_archived_issues MUNICIPALITY_ID=1234 LIMIT=20
 ```
 
 It imports 20 of them, the oldest of each original state in turn, and prints their ids. When their jobs are done,
@@ -93,11 +94,11 @@ portal the issues are still hidden.
 BASIC:
 
 ```bash
-bin/kamal rake -d production responsible_subjects:activate_basic \
+kamal rake -d production responsible_subjects:activate_basic \
   MUNICIPALITY_ID=1234 \
-  USERS="podatelna@obec.sk, starosta@obec.sk" \
+  USERS=podatelna@obec.sk,starosta@obec.sk \
   TRIAGE_ZAMMAD_AGENT_EMAIL=jozef.mak@odkazprestarostu.sk \
-  IMPORTED=1 DRY_RUN=1
+  DRY_RUN=1
 ```
 
 PRO: `responsible_subjects:activate_pro` with `BACKOFFICE_URL` instead of `USERS`, the rest is the same.
@@ -108,7 +109,8 @@ Check in the checklist that:
 - the **700 trigger** is reused with no changes (with another volunteer it would change its owner, the imported
   tickets would keep the first one),
 - **issues not in Triage** has no line *created since 2020*: all of them are in Triage. When it has one, the import
-  isn't finished, go back to step 2,
+  isn't finished and the activation stops, go back to step 2. Don't pass `IMPORTED=1` to get past it: it activates
+  the municipality with those issues left only in the portal,
 - **subscriptions**: how many are activated, their subscribers get emails about the issues again,
 - **issues in another state than Archivovaný** (`⚠`): they become public, check them.
 
