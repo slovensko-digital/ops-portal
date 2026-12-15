@@ -159,7 +159,7 @@ Portal
           external_id  none → the new Triage user
   ✗ issues not in Triage
       ✗ 6 created since 2020: Neriešený 1, V riešení 1, Vyriešený 1, Zamietnutý 1, Zaslaný zodpovednému 1, Čakajúci 1
-        → import them into Triage first (responsible_subjects:pre_activate, then triage:import_archived_issues), then pass IMPORTED=1
+        → import them into Triage first (responsible_subjects:pre_activate, then triage:import_archived_issues)
             ↗ http://localhost:3000/dopyty/300326  Vyriešený, 2020
             …
       · 4 created before 2020: Vyriešený 2, Neriešený 1, Uzavretý 1
@@ -199,7 +199,7 @@ Triage
 ✓ ok   + new   · left as it is   ⚠ check it, or change it by hand in Triage   ✗ stops the activation
 
 Stops the activation:
-  - 6 issues of municipality Zázrivá created since 2020-01-01 are not in Triage, import them (…) and pass IMPORTED=1
+  - 6 issues of municipality Zázrivá created since 2020-01-01 are not in Triage, import them (…)
 ```
 
 The links are those of the environment the task runs in: the portal's from
@@ -225,10 +225,11 @@ stay only in the portal. The admin page of an archived municipality or city
 part shows its issues by original state and how many of them are to import
 (`Issues::StateCounts`), before running the task; it counts only the issues of
 the municipality or city part, the task also those of its RS. The task doesn't
-import them: it refuses such a municipality until `IMPORTED=1` says they are
-imported.
-`bin/activate-seeded-municipalities` passes `IMPORTED=1`, the seeded issues
-stay only in the portal. Issues in another state than Archivovaný are
+import them: it refuses such a municipality while any of them is not in
+Triage. Once `triage:import_archived_issues` imported them all, it goes on.
+`IMPORTED=1` activates it anyway, leaving them only in the portal:
+`bin/activate-seeded-municipalities` passes it, the seeded issues are not
+imported. Issues in another state than Archivovaný are
 hidden only while the municipality is archived or its RS inactive
 (`Issue#archived?`, `Issue.not_archived`): activating makes them public and
 open to comments and changes, and `SyncIssueToTriageJob` would create their
@@ -245,7 +246,7 @@ run and checked on its own (step by step for the person running them:
 bin/rails responsible_subjects:pre_activate MUNICIPALITY_ID=1234 \
   TRIAGE_ZAMMAD_AGENT_EMAIL=jozef.mak@odkazprestarostu.sk [DRY_RUN=1] [YES=1]
 bin/rails triage:import_archived_issues MUNICIPALITY_ID=1234 [LIMIT=20] [DRY_RUN=1]
-bin/rails responsible_subjects:activate_basic MUNICIPALITY_ID=1234 … IMPORTED=1   # or activate_pro
+bin/rails responsible_subjects:activate_basic MUNICIPALITY_ID=1234 …   # or activate_pro
 ```
 
 All three need `TRIAGE_ZAMMAD_ADMIN_API_TOKEN`.
@@ -296,7 +297,7 @@ flowchart TD
   D --> F[Triage, X-Ops-Import: ticket in group NAME, owned by<br/>the trigger's agent, with its created_at, then its comments]
   F --> E[portal: state ← archived_state, saved with the ticket's id,<br/>no notification of its subscribers]
   E --> G[the issue stays hidden:<br/>its municipality is archived]
-  G --> H[activate_basic / activate_pro IMPORTED=1<br/>sets the group's email address, makes the issues public]
+  G --> H[activate_basic / activate_pro, all imported<br/>sets the group's email address, makes the issues public]
 ```
 
 Each issue is taken out of the archive (its state becomes its

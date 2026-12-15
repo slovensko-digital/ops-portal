@@ -15,7 +15,8 @@
 # municipality. It counts the municipality's issues that are not in Triage by their original state: an archived
 # municipality's issues are in state Archivovaný, the one they had is archived_state. Those created since
 # TRIAGE_IMPORT_FROM have to be imported into Triage first (PreActivation, triage:import_archived_issues), this task doesn't import them and refuses to
-# go on until @issues_imported (IMPORTED=1) says they are, older ones stay only in the portal. Issues in another state
+# go on while any is not in Triage, unless @issues_imported (IMPORTED=1) leaves them only in the portal (the seeded
+# municipalities). Older ones stay only in the portal. Issues in another state
 # than Archivovaný are hidden only while the municipality is archived or its responsible subject inactive (see
 # Issue#archived?), the activation makes them public and open to comments and changes.
 #
@@ -143,9 +144,9 @@ module ResponsibleSubjects::MunicipalitySetup
     return unless municipality
 
     import = if @issues_imported
-      [ :ok, "imported into Triage (IMPORTED=1)" ]
+      [ :left, "stay only in the portal (IMPORTED=1)" ]
     else
-      [ :stop, "import them into Triage first (responsible_subjects:pre_activate, then triage:import_archived_issues), then pass IMPORTED=1" ]
+      [ :stop, "import them into Triage first (responsible_subjects:pre_activate, then triage:import_archived_issues)" ]
     end
     checklist_heading("issues not in Triage", [
       issues_entry(issues_to_import, "created since #{TRIAGE_IMPORT_FROM.year}", *import, links: !@issues_imported),
@@ -282,7 +283,7 @@ module ResponsibleSubjects::MunicipalitySetup
     return [] if count.zero?
 
     [ "#{count} issues of municipality #{name} created since #{TRIAGE_IMPORT_FROM} are not in Triage, import them " \
-      "(bin/rails responsible_subjects:pre_activate, then triage:import_archived_issues MUNICIPALITY_ID=#{municipality.id}) and pass IMPORTED=1" ]
+      "(bin/rails responsible_subjects:pre_activate, then triage:import_archived_issues MUNICIPALITY_ID=#{municipality.id})" ]
   end
 
   # the municipality's and its responsible subject's issues that are not in Triage

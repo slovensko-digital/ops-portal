@@ -375,7 +375,7 @@ class ResponsibleSubjects::BasicActivationTest < ActiveSupport::TestCase
       "email nizna@not-existing-domain.com → starosta@nizna.sk", "pro true → false", "active false → true", "external_id none → the new Triage user"
     ]
     to_import = assert_entry activation, "issues not in Triage", "2 created since 2020: Vyriešený 1, Čakajúci 1", :stop,
-      "import them into Triage first (responsible_subjects:pre_activate, then triage:import_archived_issues), then pass IMPORTED=1"
+      "import them into Triage first (responsible_subjects:pre_activate, then triage:import_archived_issues)"
     assert_equal [
       "↗ http://example.com/dopyty/#{issues(:one).id}  Vyriešený, 2020",
       "↗ http://example.com/dopyty/#{issues(:two).id}  Čakajúci, 2023"
@@ -384,14 +384,14 @@ class ResponsibleSubjects::BasicActivationTest < ActiveSupport::TestCase
     assert_entry activation, "issues not in Triage", "1 in another state than Archivovaný: V riešení 1", :fix,
       "check them, they are public and open to comments and changes once the municipality is active"
     assert_includes activation.problems, "2 issues of municipality Nižná created since 2020-01-01 are not in Triage, import them " \
-      "(bin/rails responsible_subjects:pre_activate, then triage:import_archived_issues MUNICIPALITY_ID=#{activation.municipality.id}) and pass IMPORTED=1"
+      "(bin/rails responsible_subjects:pre_activate, then triage:import_archived_issues MUNICIPALITY_ID=#{activation.municipality.id})"
 
-    imported = build_activation(issues_imported: true)
-    assert_entry imported, "issues not in Triage", "2 created since 2020", :ok, "imported into Triage (IMPORTED=1)"
-    assert_empty imported.problems
+    left_in_portal = build_activation(issues_imported: true)
+    assert_entry left_in_portal, "issues not in Triage", "2 created since 2020", :left, "stay only in the portal (IMPORTED=1)"
+    assert_empty left_in_portal.problems
   end
 
-  test "call refuses an existing municipality with issues to import into Triage until IMPORTED=1" do
+  test "call refuses an existing municipality with issues to import into Triage, IMPORTED=1 leaves them in the portal" do
     municipality, = create_inactive_municipality
     issues(:one).update_columns(municipality_id: municipality.id, triage_external_id: nil, resolution_external_id: nil,
       state_id: issues_states(:archived).id, archived_state_id: issues_states(:resolved).id, created_at: Time.zone.local(2020, 1, 1))

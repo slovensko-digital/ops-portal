@@ -11,7 +11,7 @@ public, Triage's `import_mode` setting stays off. How it works: [08 Onboarding](
 |---|---|---|
 | 1 | `responsible_subjects:pre_activate` | Triage: group without an email address, 700 trigger with the volunteer. Activates nothing |
 | 2 | `triage:import_archived_issues` | Triage: a ticket for every issue since 2020, owned by the volunteer. The issues stay hidden |
-| 3 | `responsible_subjects:activate_basic` or `activate_pro` with `IMPORTED=1` | the municipality is public, the group sends emails, the subscribers are notified again |
+| 3 | `responsible_subjects:activate_basic` or `activate_pro` | the municipality is public, the group sends emails, the subscribers are notified again |
 
 Each step prints what it will do and asks to confirm. Run every step with `DRY_RUN=1` first, it changes nothing.
 
@@ -98,7 +98,7 @@ kamal rake -d production responsible_subjects:activate_basic \
   MUNICIPALITY_ID=1234 \
   USERS=podatelna@obec.sk,starosta@obec.sk \
   TRIAGE_ZAMMAD_AGENT_EMAIL=jozef.mak@odkazprestarostu.sk \
-  IMPORTED=1 DRY_RUN=1
+  DRY_RUN=1
 ```
 
 PRO: `responsible_subjects:activate_pro` with `BACKOFFICE_URL` instead of `USERS`, the rest is the same.
@@ -109,7 +109,8 @@ Check in the checklist that:
 - the **700 trigger** is reused with no changes (with another volunteer it would change its owner, the imported
   tickets would keep the first one),
 - **issues not in Triage** has no line *created since 2020*: all of them are in Triage. When it has one, the import
-  isn't finished, go back to step 2,
+  isn't finished and the activation stops, go back to step 2. Don't pass `IMPORTED=1` to get past it: it activates
+  the municipality with those issues left only in the portal,
 - **subscriptions**: how many are activated, their subscribers get emails about the issues again,
 - **issues in another state than Archivovaný** (`⚠`): they become public, check them.
 
