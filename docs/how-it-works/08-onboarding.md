@@ -5,7 +5,7 @@
 ```
 bin/rails responsible_subjects:activate_basic \
   MUNICIPALITY_ID=1234 \
-  USERS="podatelna@rajec.sk,jan.novak@rajec.sk" \
+  USERS=podatelna@rajec.sk,jan.novak@rajec.sk \
   TRIAGE_ZAMMAD_AGENT_EMAIL=volunteer@… [DRY_RUN=1] [YES=1] [IMPORTED=1]
 ```
 
@@ -402,7 +402,7 @@ It prints the Backoffice's environment like `activate_pro`.
 
 ```
 bin/rails responsible_subjects:downgrade_to_basic MUNICIPALITY_ID=1234 \
-  USERS="podatelna@malacky.sk,jan.novak@malacky.sk" [DRY_RUN=1] [YES=1]
+  USERS=podatelna@malacky.sk,jan.novak@malacky.sk [DRY_RUN=1] [YES=1]
 ```
 
 For the active PRO RS of type `Mesto` of the municipality, named NAME, with an
