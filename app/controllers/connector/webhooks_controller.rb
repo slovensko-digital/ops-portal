@@ -13,6 +13,8 @@ class Connector::WebhooksController < ActionController::API
       Connector::CreateNewBackofficeActivityFromTriageJob.perform_later(@tenant, data.require(:issue_id), data.require(:activity_id))
     when "issue.updated"
       Connector::UpdateBackofficeIssueFromTriageJob.perform_later(@tenant, data.require(:issue_id))
+    when "activity.visibility_changed"
+      Connector::SyncBackofficeArticleVisibilityFromTriageJob.perform_later(@tenant, data.require(:activity_id), ActiveModel::Type::Boolean.new.cast(data.fetch(:hidden)))
     else
       render text: "Unrecognized webhook event: #{event_type}", status: :unprocessable_entity
     end
@@ -21,11 +23,11 @@ class Connector::WebhooksController < ActionController::API
   private
 
   def webhook_params
-    params.permit(:type, :timestamp, data: [ :subject_id, :issue_id, :activity_id, :activity_type ])
+    params.permit(:type, :timestamp, data: [ :subject_id, :issue_id, :activity_id, :activity_type, :hidden ])
   end
 
   def data
-    params.require(:data).permit(:subject_id, :issue_id, :activity_id, :activity_type)
+    params.require(:data).permit(:subject_id, :issue_id, :activity_id, :activity_type, :hidden)
   end
 
   def set_tenant

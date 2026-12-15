@@ -30,6 +30,20 @@ class ZammadApiClientTest < ActiveSupport::TestCase
     assert_raises(RuntimeError) { @client.get_ticket(42) }
   end
 
+  test "ticket_ops_state returns the ops_state of the ticket" do
+    stub_zammad(:get, "tickets/42", fixture: "zammad/ticket_resolution", overrides: { ops_state: "sent_to_responsible" })
+
+    assert_equal "sent_to_responsible", @client.ticket_ops_state(42)
+  end
+
+  test "current_user_id returns the API token's user and asks only once" do
+    stub_zammad(:get, "users/me", body: { id: 5, login: "ops-portal" })
+
+    assert_equal 5, @client.current_user_id
+    assert_equal 5, @client.current_user_id
+    assert_requested :get, zammad_url("users/me"), times: 1
+  end
+
   test "get_ticket ignores tickets that did not originate on the portal" do
     stub_ticket(origin: nil)
 

@@ -273,6 +273,18 @@ class ZammadApiClient
     ticket.save
   end
 
+  def current_user_id
+    @current_user_id ||= raw_api_request(:get, "users/me")["id"]
+  end
+
+  def ticket_ops_state(ticket_id)
+    @client.ticket.find(ticket_id).ops_state
+  end
+
+  def update_article_internal!(article_id, internal)
+    raw_api_request(:put, "ticket_articles/#{article_id}", { internal: internal })
+  end
+
   def sync_previous_responsible_subject!(ticket_id, previous_responsible_subject)
     ticket = @client.ticket.find(ticket_id)
 

@@ -562,6 +562,32 @@ class Connector::ZammadApiClientTest < ActiveSupport::TestCase
     assert_nothing_raised { @client.check_import_mode! }
   end
 
+  # article visibility
+
+  test "find_article returns the backoffice article" do
+    stub_backoffice(:get, "ticket_articles/9", body: { id: 9, ticket_id: 500, internal: false, preferences: {} })
+
+    assert_equal({ "id" => 9, "ticket_id" => 500, "internal" => false, "preferences" => {} }, @client.find_article(9))
+  end
+
+  test "update_article_visibility! sends internal and the agent flag" do
+    stub_backoffice(:put, "ticket_articles/9", body: { id: 9 })
+
+    @client.update_article_visibility!(9, internal: true, hidden_by_agent: true)
+
+    assert_requested :put, backoffice_url("ticket_articles/9"), query: hash_including({}),
+      body: hash_including("internal" => true, "ops_hidden_by_agent" => true)
+  end
+
+  test "create_internal_note! adds an internal note to the ticket" do
+    stub_backoffice(:post, "ticket_articles", status: 201, body: { id: 602 })
+
+    @client.create_internal_note!(500, "Poznámka")
+
+    assert_requested :post, backoffice_url("ticket_articles"), query: hash_including({}),
+      body: hash_including("ticket_id" => 500, "body" => "Poznámka", "internal" => true, "type" => "note", "content_type" => "text/html")
+  end
+
   test "raw API requests re-raise connection failures" do
     stub_request(:get, backoffice_url("settings")).to_timeout
 

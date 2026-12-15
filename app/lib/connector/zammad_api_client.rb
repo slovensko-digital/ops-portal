@@ -222,6 +222,24 @@ module Connector
       nil
     end
 
+    def find_article(article_id)
+      raw_api_request(:get, "ticket_articles/#{article_id}").first
+    end
+
+    def update_article_visibility!(article_id, internal:, hidden_by_agent:)
+      raw_api_request(:put, "ticket_articles/#{article_id}", params: { internal: internal, ops_hidden_by_agent: hidden_by_agent })
+    end
+
+    def create_internal_note!(ticket_id, body)
+      raw_api_request(:post, "ticket_articles", params: {
+        ticket_id: ticket_id,
+        body: body,
+        content_type: DEFAULT_ARTICLE_CONTENT_TYPE,
+        type: DEFAULT_ARTICLE_TYPE,
+        internal: true
+      })
+    end
+
     def get_activity(ticket_id, activity_id)
       article = get_article(ticket_id, activity_id)
 
