@@ -126,6 +126,9 @@ older than 15 days → public agent note tagged for portal + RS, and
 and the RS gets an email. A later RS reply flips it to `in_progress`
 (trigger 150).
 
+The scheduler is switched off over Christmas, see
+[How to pause the 15-day "Neriešený" in Triage over Christmas](../how-to/pause-triage-for-christmas.md).
+
 ## 6. Closing
 
 Only a volunteer closes (`closed`), or the Zammad state is set to closed. The
