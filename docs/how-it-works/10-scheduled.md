@@ -24,6 +24,9 @@ by `ApplicationJob`'s `after_discard`; nothing re-syncs it.
 | čaká na autora - Zamietnutie po 21 dňoch | daily 9:00 | 21 days | `rejected`, closed, public note |
 | OPS - add all groups to tech role | every 15 min | — | tech account gets every group |
 
+The 15-day "Neriešený" scheduler is switched off over Christmas, see
+[How to pause the 15-day "Neriešený" in Triage over Christmas](../how-to/pause-triage-for-christmas.md).
+
 The reminder windows are one day wide and run once a day. If a run is
 missed (downtime at 9:00), that reminder is skipped. `ops_state_changed_at`
 is stored as now + 1 minute (trigger 900), which shifts the windows a little.
