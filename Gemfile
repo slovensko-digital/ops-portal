@@ -108,7 +108,7 @@ gem "bcrypt", "~> 3.1"
 gem "tilt", "~> 2.4"
 
 # deployment
-gem "kamal", "~> 2.6"
+gem "kamal", "~> 2.13"
 
 # pagination
 gem "kaminari"
